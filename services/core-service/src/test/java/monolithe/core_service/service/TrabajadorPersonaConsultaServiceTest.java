@@ -1,6 +1,6 @@
 package monolithe.core_service.service;
 
-import monolithe.core_service.client.ConsultaDniClient;
+import monolithe.core_service.client.ConsultaDocumentoClient;
 import monolithe.core_service.dto.*;
 import monolithe.core_service.exception.*;
 import org.junit.jupiter.api.*;
@@ -15,7 +15,7 @@ import static org.mockito.ArgumentMatchers.*;
 
 class TrabajadorPersonaConsultaServiceTest {
     private final TrabajadorService workers = mock(TrabajadorService.class);
-    private final ConsultaDniClient dni = mock(ConsultaDniClient.class);
+    private final ConsultaDocumentoClient dni = mock(ConsultaDocumentoClient.class);
     private final JsonMapper mapper = new JsonMapper();
     private final TrabajadorPersonaConsultaService service = new TrabajadorPersonaConsultaService(workers, dni, mapper);
     private final ConsultaPersonaTrabajadorRequest request = new ConsultaPersonaTrabajadorRequest(17, "00000001");
@@ -32,7 +32,7 @@ class TrabajadorPersonaConsultaServiceTest {
 
     @Test
     void consultaDniNuevoSinAsignarIdPersonaYNormalizaNombres() {
-        when(dni.consultar("00000001")).thenReturn(Optional.of(new DatosPersonaCrm("CESAR JAVIER", "ROJAS", "YAIPEN")));
+        when(dni.consultarDni("00000001")).thenReturn(Optional.of(new DatosPersonaCrm("CESAR JAVIER", "ROJAS", "YAIPEN")));
         var response = service.consultar(1L, request);
         assertEquals("ENCONTRADO", response.estado()); assertEquals("DNI", response.fuente());
         assertNull(response.personaRegistrada()); assertEquals("00000001", response.numeroDocumento());
@@ -58,13 +58,13 @@ class TrabajadorPersonaConsultaServiceTest {
 
     @Test
     void unDniNoEncontradoConservaLaCapturaManual() {
-        when(dni.consultar("00000001")).thenReturn(Optional.empty());
+        when(dni.consultarDni("00000001")).thenReturn(Optional.empty());
         assertEquals("NO_ENCONTRADO", service.consultar(1L, request).estado());
     }
 
     @Test
     void unaApiNoDisponibleConservaLaCapturaManual() {
-        when(dni.consultar("00000001")).thenThrow(new ConsultaIdentidadNoDisponibleException());
+        when(dni.consultarDni("00000001")).thenThrow(new ConsultaIdentidadNoDisponibleException());
         var response = service.consultar(1L, request);
         assertEquals("NO_DISPONIBLE", response.estado()); assertNull(response.persona()); assertNull(response.personaRegistrada());
     }

@@ -33,7 +33,10 @@ export function LeadDocumentFields(props: Props) {
     </div>
     <DocumentNumber {...props} />
     <p role="status" aria-live="polite" className="text-xs text-brand-600 sm:col-span-2">
-      {props.lookup.message || 'Completa el documento para consultar los datos de la persona.'}
+      {props.lookup.message || (props.form.tipoDocumento === 'RUC'
+        ? 'Completa el RUC para consultar la razón social.'
+        : 'Completa el documento para consultar los datos de la persona.')}
+      {props.lookup.razonSocial && <span className="mt-1 block break-words font-semibold">{props.lookup.razonSocial}</span>}
     </p>
   </>;
 }

@@ -1,7 +1,7 @@
 package monolithe.core_service.config;
 
-import monolithe.core_service.client.ConsultaDniClient;
-import monolithe.core_service.client.DecolectaDniClient;
+import monolithe.core_service.client.ConsultaDocumentoClient;
+import monolithe.core_service.client.EndpointPeDocumentoClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,8 +16,9 @@ import java.net.HttpURLConnection;
 public class CrmIdentidadConfig {
     /** Registra únicamente el proveedor de identidad con su clave privada. */
     @Bean
-    public ConsultaDniClient consultaDniClient(JsonMapper mapper, @Value("${crm.dni.api-token:}") String token) {
-        return new DecolectaDniClient(crearCliente(), mapper, token);
+    public ConsultaDocumentoClient consultaDocumentoClient(JsonMapper mapper,
+            @Value("${identidad.endpoint-pe.api-token:}") String token) {
+        return new EndpointPeDocumentoClient(crearCliente(), mapper, token);
     }
 
     private RestTemplate crearCliente() {

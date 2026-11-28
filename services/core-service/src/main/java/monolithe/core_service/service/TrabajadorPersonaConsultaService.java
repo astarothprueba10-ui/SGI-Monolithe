@@ -1,7 +1,7 @@
 package monolithe.core_service.service;
 
 import lombok.RequiredArgsConstructor;
-import monolithe.core_service.client.ConsultaDniClient;
+import monolithe.core_service.client.ConsultaDocumentoClient;
 import monolithe.core_service.dto.*;
 import monolithe.core_service.exception.ConsultaIdentidadNoDisponibleException;
 import monolithe.core_service.exception.RecursoNoEncontradoException;
@@ -19,7 +19,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class TrabajadorPersonaConsultaService {
     private final TrabajadorService trabajadores;
-    private final ConsultaDniClient dni;
+    private final ConsultaDocumentoClient documentos;
     private final JsonMapper mapper;
 
     /** Consulta documentos permitidos sin crear personas ni asignarles identificadores ficticios. */
@@ -42,7 +42,7 @@ public class TrabajadorPersonaConsultaService {
     private ConsultaPersonaTrabajadorResponse consultarExterno(ConsultaPersonaTrabajadorRequest request, String tipo) {
         if (!"DNI".equals(tipo)) return ConsultaPersonaTrabajadorResponse.sinDatos(request, "NO_ENCONTRADO");
         try {
-            return dni.consultar(request.numeroDocumento())
+            return documentos.consultarDni(request.numeroDocumento())
                     .map(persona -> ConsultaPersonaTrabajadorResponse.encontrada(request, persona, null))
                     .orElseGet(() -> ConsultaPersonaTrabajadorResponse.sinDatos(request, "NO_ENCONTRADO"));
         } catch (ConsultaIdentidadNoDisponibleException ex) {

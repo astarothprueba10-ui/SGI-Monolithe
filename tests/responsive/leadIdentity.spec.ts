@@ -5,7 +5,8 @@ import { origins, prepareContext } from './fixtures';
 type Document = { tipoDocumento: string; numeroDocumento: string };
 function found(document: Document) {
   const second = document.numeroDocumento.endsWith('2');
-  return { ...document, estado: 'ENCONTRADO', fuente: document.tipoDocumento === 'DNI' ? 'DNI' : 'MONOLITHE',
+  const fuente = ['DNI', 'RUC'].includes(document.tipoDocumento) ? document.tipoDocumento : 'MONOLITHE';
+  return { ...document, estado: 'ENCONTRADO', fuente,
     persona: { nombres: second ? 'ANDREA' : 'LUCÍA MARÍA', apellidoPaterno: second ? 'SEGUNDA' : 'PRUEBA', apellidoMaterno: 'EJEMPLO' },
     mensaje: 'Datos encontrados. Revisa los nombres antes de registrar el lead.' };
 }
@@ -102,6 +103,23 @@ test('un carné de extranjería permite recuperar los datos registrados localmen
   expect(calls).toEqual([{ tipoDocumento: 'CE', numeroDocumento: '000000001' }]);
 });
 
+test('la consulta de RUC muestra la razón social y conserva los nombres del contacto', async ({ page }) => {
+  const { dialog, calls } = await prepare(page, (documento, route) => route.fulfill({ json: {
+    ...documento, estado: 'ENCONTRADO', fuente: 'RUC', persona: null, razonSocial: 'EMPRESA DE PRUEBA S.A.C.',
+    mensaje: 'RUC encontrado. Completa los datos de la persona de contacto.'
+  } }));
+  await dialog.locator('#lead-tipo-documento').selectOption('RUC');
+  await dialog.locator('#lead-nombres').fill('Lucía');
+  await dialog.locator('#lead-numero-documento').fill('20000000001');
+  await expect(dialog.getByRole('status')).toContainText('EMPRESA DE PRUEBA S.A.C.');
+  await expect(dialog.locator('#lead-nombres')).toHaveValue('Lucía');
+  await expect(dialog.locator('#lead-apellido-paterno')).toHaveValue('');
+  expect(calls).toEqual([{ tipoDocumento: 'RUC', numeroDocumento: '20000000001' }]);
+  await assertPageWidth(page);
+  await dialog.locator('#lead-numero-documento').fill('2000000000');
+  await expect(dialog.getByRole('status')).toHaveText('Completa el RUC para consultar la razón social.');
+});
+
 test('la API no disponible conserva el registro manual', async ({ page }) => {
   const { dialog } = await prepare(page, async (document, route) => route.fulfill({ json: {
     ...document, estado: 'NO_DISPONIBLE', fuente: null, persona: null,
@@ -113,17 +131,26 @@ test('la API no disponible conserva el registro manual', async ({ page }) => {
   await expect(page.locator('#lead-nombres')).toHaveValue('Nombre manual');
 });
 
-test('guarda los nombres recuperados con el mismo documento y los datos de contacto manuales', async ({ page }) => {
-  const { dialog, writes } = await prepare(page);
-  await page.locator('#lead-numero-documento').fill('00000001');
-  await expect(page.locator('#lead-nombres')).toHaveValue('Lucía María');
-  await page.locator('#lead-phone-number').fill('987654321');
-  await page.getByPlaceholder('persona@example.com', { exact: true }).fill('prueba@example.com');
-  await dialog.getByRole('button', { name: 'Registrar lead', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  expect(writes).toEqual([expect.objectContaining({ tipoDocumento: 'DNI', numeroDocumento: '00000001',
-    nombres: 'Lucía María', apellidoPaterno: 'Prueba', apellidoMaterno: 'Ejemplo', telefono: '987654321', correo: 'prueba@example.com' })]);
-});
+for (const { tipoDocumento, numeroDocumento, etiqueta } of [
+  { tipoDocumento: 'DNI', numeroDocumento: '00000001', etiqueta: 'DNI' },
+  { tipoDocumento: 'RUC', numeroDocumento: '10000000014', etiqueta: 'RUC 10' }
+]) {
+  test(`guarda el ${etiqueta} con los nombres autocompletados y el contacto manual`, async ({ page }) => {
+    const { dialog, writes } = await prepare(page);
+    await dialog.locator('#lead-tipo-documento').selectOption(tipoDocumento);
+    await dialog.locator('#lead-numero-documento').fill(numeroDocumento);
+    await expect(dialog.locator('#lead-nombres')).toHaveValue('Lucía María');
+    await expect(dialog.locator('#lead-apellido-paterno')).toHaveValue('Prueba');
+    await expect(dialog.locator('#lead-apellido-materno')).toHaveValue('Ejemplo');
+    await dialog.locator('#lead-phone-number').fill('987654321');
+    await dialog.getByPlaceholder('persona@example.com', { exact: true }).fill('prueba@example.com');
+    await dialog.getByRole('button', { name: 'Registrar lead', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    expect(writes).toEqual([expect.objectContaining({ tipoDocumento, numeroDocumento,
+      nombres: 'Lucía María', apellidoPaterno: 'Prueba', apellidoMaterno: 'Ejemplo', telefono: '987654321', correo: 'prueba@example.com'
+    })]);
+  });
+}
 
 test('los nombres escritos manualmente se normalizan al guardar el lead', async ({ page }) => {
   const { dialog, writes } = await prepare(page);
