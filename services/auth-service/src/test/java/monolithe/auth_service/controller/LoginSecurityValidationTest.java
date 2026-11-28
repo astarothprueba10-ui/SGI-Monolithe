@@ -5,6 +5,8 @@ import java.util.List;
 import monolithe.auth_service.dto.MfaChallenge;
 import monolithe.auth_service.dto.LoginFlow;
 import monolithe.auth_service.dto.LoginResponse;
+import monolithe.auth_service.dto.MfaCodeRequest;
+import monolithe.auth_service.dto.MfaEnrollment;
 import monolithe.auth_service.exception.GlobalExceptionHandler;
 import monolithe.auth_service.service.AuditService;
 import monolithe.auth_service.service.AuthenticationService;
@@ -247,6 +249,25 @@ class LoginSecurityValidationTest {
                 .andExpect(jsonPath("$.accessToken").doesNotExist());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"recordarDispositivo\":null"})
+    void preparaLaVinculacionConElRetoYElCodigoDeActivacion(String opcion) throws Exception {
+        String reto = "A".repeat(43);
+        String codigo = "11111111-2222-4333-8444-555555555555";
+        var solicitud = new MfaCodeRequest(reto, codigo);
+        when(authenticationService.prepararMfa(solicitud)).thenReturn(
+                new MfaEnrollment("B".repeat(43), 300, "qr-de-prueba", "clave-de-prueba", "recuperacion-de-prueba"));
+        mockMvc.perform(post("/api/auth/mfa/preparar").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"reto":"%s","codigo":"%s"%s}
+                        """.formatted(reto, codigo, opcion)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.qr").value("qr-de-prueba"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        verify(authenticationService).prepararMfa(solicitud);
+    }
+
     @Test
     void elDispositivoViajaEnUnaCookieSeguraTrasVerificarElCodigo() throws Exception {
         when(authenticationService.confirmarMfa(any(), any(), any(), any()))
@@ -259,6 +280,8 @@ class LoginSecurityValidationTest {
                 .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
                 .andExpect(jsonPath("$.accessToken").value("jwt-prueba"))
                 .andExpect(jsonPath("$.deviceToken").doesNotExist());
+        verify(authenticationService).confirmarMfa(
+                eq(new MfaCodeRequest("A".repeat(43), "654321", true)), any(), any(), any());
     }
 
     private LoginResponse sesionDePrueba() {
