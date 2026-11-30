@@ -4,9 +4,10 @@ import type { LeadFormValues } from '../utils/crmLeadValidation';
 export interface LeadIdentityResponse {
   tipoDocumento: string;
   numeroDocumento: string;
-  estado: 'ENCONTRADO' | 'NO_ENCONTRADO' | 'NO_DISPONIBLE';
-  fuente: 'MONOLITHE' | 'DNI' | null;
+  estado: 'ENCONTRADO' | 'NO_ENCONTRADO' | 'NO_DISPONIBLE' | 'RUC_INVALIDO';
+  fuente: 'MONOLITHE' | 'DNI' | 'RUC' | null;
   persona: { nombres: string; apellidoPaterno: string | null; apellidoMaterno: string | null } | null;
+  razonSocial?: string | null;
   mensaje: string;
 }
 

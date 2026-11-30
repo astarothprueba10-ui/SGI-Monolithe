@@ -7,16 +7,24 @@ Se conservan DNI, carné de extranjería, pasaporte y RUC.
 
 Al completar un documento válido, se espera medio segundo para consultar.
 Primero se buscan los nombres de una persona y un documento activos en Monolithe.
-Si no existe un registro local y el tipo es DNI, se consulta el proveedor externo.
+Si no existe un registro local y el tipo es DNI o RUC, se consulta Endpoint.pe.
 
 | Documento | Fuente de autocompletado |
 | --- | --- |
-| DNI | Monolithe y, si está configurado, Decolecta |
-| CE, pasaporte y RUC | Registros existentes de Monolithe |
+| DNI | Nombres de Monolithe o de Endpoint.pe |
+| RUC 10 | Nombres del titular de Monolithe o del DNI asociado en Endpoint.pe |
+| RUC 20 | Razón social de Endpoint.pe en el mensaje de consulta |
+| CE y pasaporte | Registros existentes de Monolithe |
 
-Se completan nombres, apellido paterno y apellido materno. Los datos escritos
-manualmente se conservan. Teléfono, correo y dirección se completan manualmente;
-la consulta externa de DNI utilizada no entrega esos datos.
+Se completan los campos vacíos de nombres y apellidos. Para un RUC 10 sin
+registro local, se confirma primero el RUC y luego se busca el DNI del titular.
+Si el DNI también requiere una consulta externa, se usan los dos servicios de
+Endpoint.pe. Si no se recuperan los nombres por separado, el mensaje muestra el
+nombre registrado para completar el formulario manualmente. Al guardar se
+mantiene el RUC ingresado como documento del lead.
+
+El resultado externo de un RUC 20 muestra la razón social bajo el documento.
+Los datos de la persona de contacto se completan en el formulario.
 
 Cambiar de documento retira los nombres que se completaron automáticamente,
 conserva las correcciones manuales y descarta las respuestas de consultas anteriores.
@@ -29,46 +37,53 @@ Si no hay coincidencia, falta la clave o falla la red, se puede continuar manual
 El cuerpo contiene `tipoDocumento` y `numeroDocumento`. Se valida el formato antes
 de consultar y se conserva el documento como texto, incluidos los ceros iniciales.
 
-El resultado incluye `estado`, `fuente`, `persona` y `mensaje`, junto al documento.
-Los estados son `ENCONTRADO`, `NO_ENCONTRADO` y `NO_DISPONIBLE`.
+El resultado incluye `estado`, `fuente`, `persona`, `razonSocial` y `mensaje`,
+junto al documento. Los estados son `ENCONTRADO`, `NO_ENCONTRADO`,
+`NO_DISPONIBLE` y `RUC_INVALIDO`. Para la consulta externa se verifica el
+prefijo y el dígito de control del RUC.
 La consulta no crea personas, no verifica documentos ni modifica registros.
 La respuesta usa `Cache-Control: no-store`. La búsqueda SQL selecciona solo nombres,
 usa parámetros y limita el resultado a una persona activa.
 
-El cliente de Decolecta exige que el DNI devuelto coincida con el solicitado,
-no sigue redirecciones y tiene límites de conexión de 3 segundos y lectura de 5.
-El token viaja en Authorization desde el servidor. Las fallas no publican la
-respuesta interna ni las credenciales del proveedor. Los clientes HTTP anteriores
-se conservan sin añadir otro RestTemplate compartido.
+El cliente de Endpoint.pe comprueba que el DNI o RUC devuelto coincida con
+el solicitado. Usa HTTPS con redirecciones deshabilitadas y tiempos de espera
+de 3 segundos para conexión y 5 segundos para lectura. La autorización viaja
+en la cabecera desde el servidor. Los fallos se registran con el tipo de
+documento y un código de diagnóstico.
 
-## Configuración de la consulta externa de DNI
+## Configuración de la consulta externa
 
-Obtener un token con acceso a consulta DNI desde el proveedor:
-
-- https://decolecta.com/profile
-- https://decolecta.gitbook.io/docs
-- https://decolecta.gitbook.io/docs/servicios/integrations-2
-
-Agregar esta variable al archivo local `.secret/supabase.env`, conservando su
-contenido actual y reemplazando el marcador por la clave del proveedor:
+Crea una cuenta en Endpoint.pe y genera una API key con acceso a DNI y RUC.
+Agrega la variable `ENDPOINT_PE_API_TOKEN` al archivo local `.secret/supabase.env`
+y pon la clave generada como valor. Conserva las demás variables del archivo.
+[Panel de Endpoint.pe](https://app.endpoint.pe/)
 
 ```dotenv
-CRM_DNI_API_TOKEN=TU_TOKEN_DE_DECOLECTA
+ENDPOINT_PE_API_TOKEN=TU_CLAVE_DE_ENDPOINT_PE
 ```
 
-Docker Compose carga ese archivo opcional únicamente en core-service. La carpeta
-`.secret/` está excluida de Git. El token no se coloca en variables VITE, código
-fuente, navegador o parámetros de URL. En Linux, usar permisos 600 para el archivo.
+Docker Compose carga el archivo solo en `core-service` y Git ignora la carpeta
+`.secret/`. En Linux, usa permisos 600 para el archivo.
 
-Reconstruir los servicios:
+Reconstruye los servicios desde la raíz del proyecto.
 
 ```powershell
 docker compose up -d --build backoffice core-service
 ```
 
-No se requieren consultas SQL ni migraciones. Sin token, continúan funcionando
-la búsqueda local y el registro manual. No se probó una consulta externa real:
-la activación y la disponibilidad del servicio dependen de la cuenta del proveedor.
+Después de activar el token, prueba un DNI que aún no esté en Monolithe en
+`Nuevo lead` y `Nuevo trabajador`. En `Nuevo lead`, prueba un RUC válido y
+comprueba la razón social. Puedes continuar manualmente cuando el proveedor
+esté fuera de servicio, no tenga coincidencias o agote el saldo.
+
+Para diagnosticar una consulta sin servicio, revisa el motivo registrado en
+`core-service`. Los códigos `TOKEN_AUSENTE`, `HTTP_401`, `HTTP_402` y
+`HTTP_403` indican problemas de configuración, acceso o saldo.
+[Códigos del proveedor](https://endpoint.pe/docs/errores)
+
+```powershell
+docker compose logs --since 15m core-service | Select-String 'CONSULTA_DOCUMENTO_NO_DISPONIBLE'
+```
 
 ## Verificaciones
 
@@ -78,7 +93,7 @@ npm --prefix apps/backoffice run build
 npm --prefix tests/responsive ci
 npm --prefix tests/responsive run install:browser
 npm --prefix tests/responsive test -- --config=leadIdentity.config.ts
-mvn -f services/core-service/pom.xml "-Dtest=CrmPersonaConsultaServiceTest,DecolectaDniClientTest,CrmPersonaConsultaControllerTest" test
+mvn -f services/core-service/pom.xml "-Dtest=CrmPersonaConsultaServiceTest,EndpointPeDocumentoClientTest,CrmPersonaConsultaControllerTest" test
 ```
 
 Pasaron 6 pruebas unitarias del cliente y 60 pruebas de navegador en anchos

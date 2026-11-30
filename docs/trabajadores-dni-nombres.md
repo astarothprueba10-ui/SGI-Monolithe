@@ -60,11 +60,11 @@ El endpoint exige `hr.create`, toma el actor del JWT y devuelve `Cache-Control:
 no-store`. No exige `crm.create`. Se conservan la autorización y las comprobaciones
 de identidad y duplicidad del procedimiento de identificación existente.
 
-Se reutilizan `ConsultaDniClient`, Decolecta y `CRM_DNI_API_TOKEN`, exclusivamente
-en el servidor. No hay claves nuevas en el frontend ni migraciones SQL.
-Si la consulta del CRM ya funciona, se utiliza esa configuración.
+La consulta externa de DNI usa el mismo cliente de Endpoint.pe que el CRM,
+con `ENDPOINT_PE_API_TOKEN` en el servidor. Configura la clave en
+`.secret/supabase.env` siguiendo la [guía de consulta de documentos](crm-documento-autocompletado.md#configuración-de-la-consulta-externa).
 
-Después de aplicar el parche, reconstruir desde la raíz del proyecto:
+Después de aplicar el parche, reconstruye desde la raíz del proyecto.
 
 ```powershell
 docker compose up -d --build backoffice core-service

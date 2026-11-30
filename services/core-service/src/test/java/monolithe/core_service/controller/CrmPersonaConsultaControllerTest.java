@@ -2,7 +2,7 @@ package monolithe.core_service.controller;
 
 import monolithe.core_service.config.CrmIdentidadConfig;
 import monolithe.core_service.config.RestTemplateConfig;
-import monolithe.core_service.client.ConsultaDniClient;
+import monolithe.core_service.client.ConsultaDocumentoClient;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import monolithe.core_service.dto.ConsultaPersonaCrmRequest;
@@ -86,7 +86,7 @@ class CrmPersonaConsultaControllerTest {
             configuration.register(CrmIdentidadConfig.class, RestTemplateConfig.class);
             configuration.refresh();
             assertEquals(1, configuration.getBeansOfType(RestTemplate.class).size());
-            assertNotNull(configuration.getBean(ConsultaDniClient.class));
+            assertNotNull(configuration.getBean(ConsultaDocumentoClient.class));
         }
     }
 

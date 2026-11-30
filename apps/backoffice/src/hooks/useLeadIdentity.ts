@@ -5,7 +5,7 @@ import type { AutomaticLeadNames, LeadIdentityResponse } from '../types/leadIden
 import { sanitizarLead, type LeadFormValues } from '../utils/crmLeadValidation';
 
 type Setter = Dispatch<SetStateAction<LeadFormValues>>;
-type LookupState = { key: string; pending: boolean; message: string };
+type LookupState = { key: string; pending: boolean; message: string; razonSocial?: string | null };
 type LookupContext = { form: LeadFormValues; setForm: Setter; automatic: MutableRefObject<AutomaticLeadNames>;
   latest: MutableRefObject<LeadFormValues>; setState: Dispatch<SetStateAction<LookupState>> };
 
@@ -15,7 +15,8 @@ function applyIdentity(context: LookupContext, response: LeadIdentityResponse, s
   const patch = automaticLeadNames(context.latest.current, response);
   context.automatic.current = { ...context.automatic.current, ...patch };
   context.setForm(previous => ({ ...previous, ...automaticLeadNames(previous, response) }));
-  context.setState({ key: leadDocumentKey(response), pending: false, message: response.mensaje });
+  context.setState({ key: leadDocumentKey(response), pending: false, message: response.mensaje,
+    razonSocial: response.razonSocial });
 }
 
 async function runLookup(context: LookupContext, signal: AbortSignal) {
@@ -34,7 +35,7 @@ function scheduleLookup(context: LookupContext, open: boolean) {
   if (!open) context.automatic.current = {};
   if (!open || !canLookupLead(context.form)) return () => controller.abort();
   const key = leadDocumentKey(context.form);
-  context.setState({ key, pending: true, message: 'Consultando datos de la persona...' });
+  context.setState({ key, pending: true, message: 'Consultando documento...' });
   const timer = window.setTimeout(() => { void runLookup(context, controller.signal); }, 500);
   return () => { window.clearTimeout(timer); controller.abort(); };
 }
@@ -63,5 +64,6 @@ export function useLeadIdentity(open: boolean, form: LeadFormValues, setForm: Se
   const applicable = open && canLookupLead(form);
   const current = state.key === leadDocumentKey(form);
   return { change: (field: 'tipoDocumento' | 'numeroDocumento', value: string) => changeDocument(context, field, value), loading: applicable && (!current || state.pending),
-    message: applicable ? current ? state.message : 'Consultando datos de la persona...' : '' };
+    message: applicable ? current ? state.message : 'Consultando documento...' : '',
+    razonSocial: applicable && current ? state.razonSocial : undefined };
 }
