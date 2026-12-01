@@ -1809,7 +1809,7 @@ export function Sales() {
           : tab === 'Venta'
             ? 'Gestiona las ventas, modalidades de financiamiento y contratos asociados.'
             : tab === 'Agrupadas'
-              ? 'Organiza compras de múltiples lotes por comprador, proyecto y modalidad.'
+              ? 'Consulta expedientes de compras múltiples, sus lotes, ventas y contratos.'
               : 'Gestiona los contratos y documentos comerciales de las operaciones.'}
         actions={
           <div className="flex items-center gap-2">
