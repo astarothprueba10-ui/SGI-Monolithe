@@ -139,3 +139,26 @@ test('publicación presenta errores financieros comprensibles y conserva borrado
   assert.match(sql,/JOIN public\.core_personas pe/);
   assert.doesNotMatch(sql,/UPDATE public\.cfg_fin_politicas_versiones/);
 });
+
+test('las nuevas políticas permiten rango y fija, preservando la lectura histórica y la herencia general',()=>{
+  const ui=read('../src/components/financing/PublicarPoliticaFinancieraPanel.tsx');
+  const auth=read('../../../services/auth-service/src/main/java/monolithe/auth_service/service/FinancingPolicyPublicationService.java');
+  assert.ok(ui.includes('<option value="RANGO">Rango de inicial</option>'));
+  assert.ok(ui.includes('<option value="FIJA">Inicial fija</option>'));
+  assert.ok(ui.includes('<option value="MINIMA" disabled>'));
+  assert.ok(ui.includes("borrador.modoInicial==='MINIMA' && borrador.modoAplicacion!=='GENERAL'"));
+  assert.ok(auth.includes('"MINIMA".equals(borrador.get("modoInicial")) && !heredaGeneral'));
+  assert.ok(auth.includes('"GENERAL".equals(borrador.get("modoAplicacion"))'));
+  assert.ok(ui.includes("etapa === 'totp' && status === 503"));
+});
+
+test('compras agrupadas conserva el expediente como consulta y no crea ni vincula ventas',()=>{
+  const ui=read('../src/components/sales/OperacionesAgrupadasPanel.tsx');
+  const sales=read('../src/pages/Sales.tsx');
+  assert.ok(ui.includes('Expedientes de negociaciones agrupadas'));
+  assert.ok(ui.includes('crmBackend.listarOperacionesAgrupadas'));
+  assert.ok(ui.includes('Abrir expediente'));
+  for(const accion of ['crearOperacionAgrupada','vincularVentaAgrupada','onPrepararVenta','Planificar compra de varios lotes'])
+    assert.ok(!ui.includes(accion),accion);
+  assert.ok(sales.includes('<OperacionesAgrupadasPanel />'));
+});
