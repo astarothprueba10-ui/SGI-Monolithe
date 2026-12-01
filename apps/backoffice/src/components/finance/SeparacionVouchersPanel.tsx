@@ -185,7 +185,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         ) : (
           <Table columnWidths={[120,280,190,220,180,130,145,280]}
             head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Reserva</TH><TH>Lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="right">Acciones</TH></>}>
-            {items.map(row => <TR key={row.id_voucher}>
+            {items.map(row => (<TR key={row.id_voucher}>
                 <TD className="whitespace-nowrap">{fechaSeparacion(row.fecha_carga)}</TD>
                 <TD><p className="break-all font-semibold text-brand-900">{row.codigo_voucher}</p><p className="text-xs text-brand-500">{row.nombre_cliente}</p></TD>
                 <TD><p className="font-medium">{row.codigo_reserva}</p>{row.id_grupo&&<p className="text-xs text-brand-500">Operación acumulada</p>}</TD>
