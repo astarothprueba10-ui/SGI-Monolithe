@@ -25,3 +25,18 @@ test('historial conserva privilegios mínimos del usuario JDBC',()=>{
   assert.match(migration,/REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC, anon, authenticated, service_role/);
   assert.doesNotMatch(migration,/GRANT SELECT/i);
 });
+
+test('historial usa tabla con desplazamiento y paginación común',()=>{
+  assert.match(ui,/<Table columnWidths=\{soloSeparaciones\?/);
+  assert.match(ui,/<Pagination page=\{datos.pagina\} pageSize=\{TAMANO_PAGINA\}/);
+  assert.match(ui,/tamano:TAMANO_PAGINA/);
+  assert.match(ui,/<TH>Fecha<\/TH><TH>Pago \/ cliente<\/TH><TH>Concepto<\/TH><TH>Proyecto \/ lote<\/TH><TH>Método<\/TH>/);
+  assert.match(ui,/!soloSeparaciones&&<TH align="right">Aplicado/);
+  assert.doesNotMatch(ui,/<TH>Estado \/ voucher<\/TH>/);
+});
+test('detalle diferencia separación y efectivo, conserva comprobante',()=>{
+  assert.match(ui,/detalle.tipo==='SEPARACION'\?\[\['Código de reserva',detalle.reserva\]\]/);
+  assert.match(ui,/esEfectivo\(detalle.metodoPago\)\?'No aplica'/);
+  assert.match(ui,/Importe aplicado a venta/);
+  assert.match(ui,/\['Estado del voucher',detalle.estadoVoucher\]/);
+});
