@@ -5,7 +5,9 @@ import { Alert, EmptyState } from '../ui/Feedback';
 import { Button } from '../ui/Button';
 import { Table,TD,TH,TR } from '../ui/Table';
 import { crmBackend,type CrmReservasVencidasRevision } from '../../services/crmBackend';
-import { currency } from '../../utils/format';
+import { Pagination } from '../ui/Pagination';
+import { moneySeparacion } from './separacionesFinanceFormat';
+const PAGE_SIZE = 15;
 
 const fecha=(v:string)=>new Date(v).toLocaleDateString('es-PE',{timeZone:'America/Lima'});
 export function ReservasVencidasPanel(){
@@ -13,17 +15,18 @@ export function ReservasVencidasPanel(){
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
   const [revision,setRevision]=useState(0);
+  const [page,setPage]=useState(1);
   useEffect(()=>{
     let active=true;setLoading(true);setError('');
     void crmBackend.reservasVencidasRevision()
-      .then(x=>{if(active)setDatos(x);})
+      .then(x=>{if(active){setDatos(x);setPage(p=>Math.min(p,Math.max(1,Math.ceil(x.items.length/PAGE_SIZE))));}})
       .catch(e=>{if(active){setDatos(null);setError(e instanceof Error?e.message:'No fue posible consultar separaciones vencidas.');}})
       .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
   },[revision]);
   return <div className="space-y-4">
     <Alert tone="warning" title="Protección de dinero y disponibilidad de lotes">
-      La separación vencida se anula y libera el lote automáticamente. Los pagos y comprobantes se conservan para su revisión financiera.
+      El vencimiento comercial no devuelve dinero ni reactiva la reserva. Los pagos y comprobantes se conservan para revisión financiera.
     </Alert>
     <Card>
       <CardHeader title="Separaciones con plazo vencido"
@@ -34,13 +37,13 @@ export function ReservasVencidasPanel(){
       {loading&&<p className="p-5 text-sm text-brand-500">Consultando separaciones vencidas…</p>}
       {!loading&&!error&&datos?.items.length===0&&
         <EmptyState title="Sin reservas vencidas" description="No existen separaciones fuera de plazo."/>}
-      {!loading&&!error&&Boolean(datos?.items.length)&&<div className="overflow-x-auto">
-        <Table head={<>
+      {!loading&&!error&&Boolean(datos?.items.length)&&<>
+        <Table columnWidths={[145,300,125,200,145,145,250]} head={<>
           <TH>Reserva</TH><TH>Proyecto / lote</TH><TH>Venció</TH>
           <TH>Estado registrado</TH><TH align="right">Monto separación</TH>
           <TH align="right">Pago confirmado</TH><TH>Revisión</TH>
         </>}>
-          {datos?.items.map(item=><TR key={item.idReserva}>
+          {datos?.items.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(item=><TR key={item.idReserva}>
             <TD className="whitespace-nowrap font-semibold text-brand-900">{item.codigo}</TD>
             <TD className="min-w-[200px]">{item.proyecto}
               <span className="block font-mono text-xs font-semibold text-brand-700">{item.codigoLote}</span>
@@ -48,8 +51,8 @@ export function ReservasVencidasPanel(){
             </TD>
             <TD className="whitespace-nowrap text-red-700">{fecha(item.fechaVencimiento)}</TD>
             <TD>{item.estadoReserva === 'VENCIDA' ? 'Anulada · Plazo vencido' : item.estadoReserva}</TD>
-            <TD align="right" className="whitespace-nowrap">{currency(item.montoReserva)}</TD>
-            <TD align="right" className="whitespace-nowrap">{currency(item.montoConfirmado)}</TD>
+            <TD align="right" className="whitespace-nowrap">{moneySeparacion(item.montoReserva)}</TD>
+            <TD align="right" className="whitespace-nowrap">{moneySeparacion(item.montoConfirmado)}</TD>
             <TD>
               {item.requiereRevision?
                 <span className="inline-flex rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">
@@ -62,7 +65,8 @@ export function ReservasVencidasPanel(){
             </TD>
           </TR>)}
         </Table>
-      </div>}
+        <Pagination page={page} pageSize={PAGE_SIZE} total={datos?.items.length??0} onPageChange={setPage}/>
+      </>}
     </Card>
   </div>;
 }

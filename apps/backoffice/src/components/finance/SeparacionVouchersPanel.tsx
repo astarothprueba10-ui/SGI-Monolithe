@@ -5,20 +5,25 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
-import { Badge } from '../ui/Badge';
+import { StatusBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/Feedback';
 import { Modal } from '../ui/Modal';
 import { Gate } from '../auth/PermissionRoute';
-import { currency } from '../../utils/format';
+import { Pagination } from '../ui/Pagination';
+import { moneySeparacion, fechaSeparacion } from './separacionesFinanceFormat';
 import { crmBackend, type CrmSeparacionVoucherItem } from '../../services/crmBackend';
 
-export function SeparacionVouchersPanel() {
+type EstadoVoucher = 'TODOS' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+const PAGE_SIZE = 15;
+export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEstado = false }: { estadoInicial?: EstadoVoucher; fijarEstado?: boolean } = {}) {
   const [items, setItems] = useState<CrmSeparacionVoucherItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'TODOS' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO'>('PENDIENTE');
+  const [statusFilter, setStatusFilter] = useState<EstadoVoucher>(estadoInicial);
   const [search, setSearch] = useState('');
+  const [searchApplied, setSearchApplied] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState('');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
   // Modal Rechazo
@@ -32,20 +37,24 @@ export function SeparacionVouchersPanel() {
 
   const fetchVouchers = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await crmBackend.listarVouchersSeparacion({
         estado: statusFilter,
-        busqueda: search.trim() || undefined,
+        busqueda: searchApplied || undefined,
         pagina: page,
-        tamano: 20
+        tamano: PAGE_SIZE
       });
+      const total = res?.total ?? 0;
+      setTotalCount(total);
+      if (page > Math.max(1, Math.ceil(total / PAGE_SIZE))) { setPage(Math.max(1, Math.ceil(total / PAGE_SIZE))); return; }
       setItems(res?.items ?? []);
-      setTotalPages(res?.paginas ?? 1);
-      setTotalCount(res?.total ?? 0);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al consultar vouchers.';
       toast.error('No se pudieron cargar los comprobantes.', { description: msg });
       setItems([]);
+      setTotalCount(0);
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -53,12 +62,13 @@ export function SeparacionVouchersPanel() {
 
   useEffect(() => {
     void fetchVouchers();
-  }, [statusFilter, page]);
+  }, [statusFilter, page, searchApplied, revision]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
-    void fetchVouchers();
+    setSearchApplied(search.trim());
+    setRevision(n => n + 1);
   };
 
   const handleViewReceipt = async (item: CrmSeparacionVoucherItem) => {
@@ -86,7 +96,7 @@ export function SeparacionVouchersPanel() {
         description: resultado?.message || 'Abono confirmado.'
       });
       setApprovingItem(null);
-      await fetchVouchers();
+      setRevision(n => n + 1);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al aprobar comprobante.';
       toast.error('Error al aprobar', { description: msg });
@@ -114,7 +124,7 @@ export function SeparacionVouchersPanel() {
       setRejectingItem(null);
       setRejectMotive('');
       setRejectNotes('');
-      await fetchVouchers();
+      setRevision(n => n + 1);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al rechazar comprobante.';
       toast.error('Error al rechazar', { description: msg });
@@ -141,22 +151,23 @@ export function SeparacionVouchersPanel() {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          {!fijarEstado && <div className="flex items-center gap-2 w-full sm:w-auto">
             <span className="text-xs text-brand-600 font-medium">Estado:</span>
             <Select
               value={statusFilter}
               onChange={(e) => {
-                setStatusFilter(e.target.value as any);
+                setStatusFilter(e.target.value as EstadoVoucher);
                 setPage(1);
               }}
               className="text-xs"
             >
               <option value="TODOS">Todos los estados</option>
-              <option value="PENDIENTE">Pendientes de auditoria</option>
+              <option value="PENDIENTE">Por revisar</option>
               <option value="APROBADO">Aprobados</option>
               <option value="RECHAZADO">Rechazados</option>
             </Select>
-          </div>
+          </div>}
+          <Button variant="secondary" type="button" disabled={loading} onClick={() => setRevision(n => n + 1)}>Actualizar</Button>
         </form>
       </Card>
 
@@ -166,65 +177,22 @@ export function SeparacionVouchersPanel() {
           <div className="py-12 text-center text-xs text-brand-500">
             Cargando comprobantes de separacion...
           </div>
-        ) : items.length === 0 ? (
+        ) : error ? (<p role="alert" className="p-5 text-sm text-rose-700">{error}</p>) : items.length === 0 ? (
           <EmptyState
-            title="No hay comprobantes de separacion"
-            description="Los vouchers registrados apareceran en esta bandeja para validacion por Finanzas."
+            title="Sin comprobantes para esta consulta"
+            description="No existen comprobantes con los filtros seleccionados."
           />
         ) : (
-          <Table
-            head={
-              <>
-                <TH>Codigo Voucher</TH>
-                <TH>Cliente</TH>
-                <TH>Lote</TH>
-                <TH>Metodo / Operacion</TH>
-                <TH align="right">Monto</TH>
-                <TH>Fecha Carga</TH>
-                <TH>Estado Voucher</TH>
-                <TH align="right">Acciones</TH>
-              </>
-            }
-          >
-            {items.map((row) => (
-              <TR key={row.id_voucher}>
-                <TD className="font-mono text-xs font-semibold text-brand-900">
-                  {row.codigo_voucher}
-                </TD>
-                <TD>
-                  <p className="font-medium text-brand-900 text-xs">{row.nombre_cliente}</p>
-                  <p className="text-[11px] text-brand-500 font-mono">{row.documento_cliente}</p>
-                </TD>
-                <TD className="text-xs font-medium text-brand-800">
-                  {row.lotes_grupo || row.codigo_lote || `Lote #${row.id_lote}`}{row.id_grupo&&<p className="text-xs text-brand-500">Operación acumulada</p>}
-                </TD>
-                <TD className="text-xs">
-                  <p className="font-medium text-brand-900">{row.nombre_metodo_pago || row.metodo_pago}</p>
-                  {row.numero_operacion && (
-                    <p className="text-[11px] text-brand-500 font-mono">OP: {row.numero_operacion}</p>
-                  )}
-                </TD>
-                <TD align="right" className="font-bold text-xs text-brand-900">
-                  {currency(row.monto)}
-                </TD>
-                <TD className="text-xs text-brand-600">
-                  {row.fecha_carga ? new Date(row.fecha_carga).toLocaleDateString('es-PE', {
-                    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
-                  }) : '-'}
-                </TD>
-                <TD>
-                  <Badge
-                    tone={
-                      row.estado_voucher === 'APROBADO'
-                        ? 'brand'
-                        : row.estado_voucher === 'RECHAZADO'
-                        ? 'neutral'
-                        : 'brand'
-                    }
-                  >
-                    {row.nombre_estado_voucher || row.estado_voucher}
-                  </Badge>
-                </TD>
+          <Table columnWidths={[120,280,190,220,180,130,145,280]}
+            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Reserva</TH><TH>Lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="right">Acciones</TH></>}>
+            {items.map(row => <TR key={row.id_voucher}>
+                <TD className="whitespace-nowrap">{fechaSeparacion(row.fecha_carga)}</TD>
+                <TD><p className="break-all font-semibold text-brand-900">{row.codigo_voucher}</p><p className="text-xs text-brand-500">{row.nombre_cliente}</p></TD>
+                <TD><p className="font-medium">{row.codigo_reserva}</p>{row.id_grupo&&<p className="text-xs text-brand-500">Operación acumulada</p>}</TD>
+                <TD>{row.lotes_grupo || row.codigo_lote || `Lote #${row.id_lote}`}</TD>
+                <TD><p>{row.nombre_metodo_pago || row.metodo_pago}</p><p className="text-xs text-brand-500">{row.metodo_pago==='EFECTIVO'?'No aplica':row.numero_operacion||'—'}</p></TD>
+                <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(row.monto)}</TD>
+                <TD><StatusBadge status={row.estado_voucher==='PENDIENTE'?'Por revisar':row.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={row.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/></TD>
                 <TD align="right">
                   <div className="flex items-center justify-end gap-1.5">
                     <Button
@@ -270,31 +238,8 @@ export function SeparacionVouchersPanel() {
           </Table>
         )}
 
-        {/* Paginacion */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between p-3 border-t border-brand-100 text-xs text-brand-600">
-            <span>Total: {totalCount} vouchers</span>
-            <div className="flex gap-1">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Anterior
-              </Button>
-              <span className="px-2 py-1 font-medium">{page} / {totalPages}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Siguiente
-              </Button>
-            </div>
-          </div>
-        )}
+        {!loading && !error && <Pagination page={page} pageSize={PAGE_SIZE} total={totalCount} onPageChange={setPage}/>}
+
       </Card>
 
       {/* Modal Confirmar Aprobacion */}
@@ -322,7 +267,7 @@ export function SeparacionVouchersPanel() {
           <div className="space-y-3 text-xs text-brand-800">
             <p><span className="font-semibold text-brand-950">Cliente:</span> {approvingItem.nombre_cliente}</p>
             <p><span className="font-semibold text-brand-950">Lote:</span> {approvingItem.lotes_grupo || approvingItem.codigo_lote}</p>
-            <p><span className="font-semibold text-brand-950">Monto:</span> {currency(approvingItem.monto)} PEN</p>
+            <p><span className="font-semibold text-brand-950">Monto:</span> {moneySeparacion(approvingItem.monto)}</p>
             <p><span className="font-semibold text-brand-950">Metodo:</span> {approvingItem.nombre_metodo_pago || approvingItem.metodo_pago} {approvingItem.numero_operacion ? `(OP: ${approvingItem.numero_operacion})` : ''}</p>
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900">
               {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Al aprobar, se confirma el pago. Si la reserva venció, permanece anulada; en caso contrario pasa a VIGENTE.'}

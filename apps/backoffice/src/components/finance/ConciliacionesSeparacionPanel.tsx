@@ -11,19 +11,14 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
-import { currency } from '../../utils/format';
+import { Pagination } from '../ui/Pagination';
+import { StatusBadge } from '../ui/Badge';
+import { moneySeparacion, fechaSeparacion } from './separacionesFinanceFormat';
 
 type Estado = 'TODOS' | 'PENDIENTE' | 'CONCILIADO' | 'REQUIERE_REVISION';
 
-const fechaPeru = (valor: string) =>
-    new Date(valor).toLocaleDateString('es-PE', {
-        timeZone: 'America/Lima',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-    });
-
-export function ConciliacionesSeparacionPanel() {
+const PAGE_SIZE = 15;
+export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEstado = false }: { estadoInicial?: Estado; fijarEstado?: boolean } = {}) {
     const [items, setItems] = useState<CrmConciliacionSeparacion[]>([]);
     const [cuentas, setCuentas] =
         useState<CrmConciliacionesResponse['cuentas']>([]);
@@ -33,11 +28,10 @@ export function ConciliacionesSeparacionPanel() {
 
     const [pagoSeleccionado, setPagoSeleccionado] =
         useState<CrmConciliacionSeparacion | null>(null);
-    const [estado, setEstado] = useState<Estado>('TODOS');
+    const [estado, setEstado] = useState<Estado>(estadoInicial);
     const [busqueda, setBusqueda] = useState('');
     const [busquedaAplicada, setBusquedaAplicada] = useState('');
     const [pagina, setPagina] = useState(1);
-    const [paginas, setPaginas] = useState(1);
     const [total, setTotal] = useState(0);
     const [revision, setRevision] = useState(0);
     const [cargando, setCargando] = useState(true);
@@ -55,7 +49,7 @@ export function ConciliacionesSeparacionPanel() {
                     estado,
                     busqueda: busquedaAplicada,
                     pagina,
-                    tamano: 20
+                    tamano: PAGE_SIZE
                 });
 
                 if (!vigente) return;
@@ -64,7 +58,8 @@ export function ConciliacionesSeparacionPanel() {
                 setCuentas(resultado.cuentas ?? []);
                 setCategorias(resultado.categorias ?? []);
                 setTotal(resultado.total ?? 0);
-                setPaginas(Math.max(1, resultado.paginas ?? 1));
+                const ultima = Math.max(1, Math.ceil((resultado.total ?? 0) / PAGE_SIZE));
+                if (pagina > ultima) setPagina(ultima);
             } catch (err) {
                 if (!vigente) return;
 
@@ -120,7 +115,7 @@ export function ConciliacionesSeparacionPanel() {
                         </Button>
                     </div>
 
-                    <Select
+                    {!fijarEstado && <Select
                         value={estado}
                         onChange={(e) => {
                             setEstado(e.target.value as Estado);
@@ -131,7 +126,7 @@ export function ConciliacionesSeparacionPanel() {
                         <option value="PENDIENTE">Pendientes</option>
                         <option value="CONCILIADO">Conciliados</option>
                         <option value="REQUIERE_REVISION">Requieren revisión</option>
-                    </Select>
+                    </Select>}
 
                     <Button
                         type="button"
@@ -160,123 +155,24 @@ export function ConciliacionesSeparacionPanel() {
                         No existen conciliaciones para los filtros seleccionados.
                     </p>
                 ) : (
-                    <Table
-                        head={
-                            <>
-                                <TH>Pago / movimiento</TH>
-                                <TH>Comprador</TH>
-                                <TH>Lote / venta</TH>
-                                <TH>Cuenta receptora</TH>
-                                <TH>Fecha</TH>
-                                <TH align="right">Monto</TH>
-                                <TH>Estado</TH>
-                            </>
-                        }
-                    >
-                        {items.map((item) => (
-                            <TR key={item.id_pago}>
-                                <TD>
-                                    <p className="font-semibold text-brand-900">
-                                        {item.codigo_pago}
-                                    </p>
-                                    <p className="text-xs text-brand-500">
-                                        {item.codigo_movimiento ?? 'Sin movimiento'}
-                                    </p>
-                                </TD>
-
-                                <TD className="text-sm">
-                                    {item.comprador}
-                                </TD>
-
-                                <TD>
-                                    <p className="font-medium">{item.lotes_grupo || item.codigo_lote}</p>
-                                    <p className="text-xs text-brand-500">
-                                        {item.codigo_venta ?? item.codigo_reserva}
-                                    </p>
-                                </TD>
-
-                                <TD>
-                                    <p className="text-xs">
-                                        {item.codigo_cuenta || 'Sin cuenta asignada'}
-                                    </p>
-                                    {item.cuenta_demo && (
-                                        <span className="text-xs font-semibold text-amber-700">
-                                            CUENTA DEMO
-                                        </span>
-                                    )}
-                                </TD>
-
-                                <TD className="text-xs text-brand-600">
-                                    {fechaPeru(item.fecha_operacion)}
-                                </TD>
-
-                                <TD align="right" className="font-semibold">
-                                    {currency(Number(item.monto))}
-                                </TD>
-
-                                <TD>
-                                    <span
-                                        className={
-                                            item.estado_conciliacion === 'CONCILIADO'
-                                                ? 'font-semibold text-emerald-700'
-                                                : item.estado_conciliacion === 'PENDIENTE'
-                                                    ? 'font-semibold text-amber-700'
-                                                    : 'font-semibold text-red-700'
-                                        }
-                                    >
-                                        {item.estado_conciliacion.replace(/_/g, ' ')}
-                                    </span>
-
-                                    {item.estado_conciliacion === 'PENDIENTE' && (
-                                        <Gate permission="finance.edit">
-                                            <div className="mt-2">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="primary"
-                                                    onClick={() => setPagoSeleccionado(item)}
-                                                >
-                                                    Conciliar
-                                                </Button>
-                                            </div>
-                                        </Gate>
-                                    )}
-
-                                </TD>
-                            </TR>
-                        ))}
+                    <Table columnWidths={[125,290,200,180,170,200,140,170,125]}
+                        head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Reserva / venta</TH><TH>Lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Acción</TH></>}>
+                        {items.map(item => <TR key={item.id_pago}>
+                          <TD className="whitespace-nowrap">{fechaSeparacion(item.fecha_operacion)}</TD>
+                          <TD><p className="break-all font-semibold text-brand-900">{item.codigo_pago}</p><p className="text-xs text-brand-500">{item.comprador}</p></TD>
+                          <TD><p>{item.codigo_reserva}</p>{item.codigo_venta&&<p className="text-xs text-brand-500">{item.codigo_venta}</p>}</TD>
+                          <TD>{item.lotes_grupo || item.codigo_lote}</TD>
+                          <TD>{item.metodo_pago==='YAPE_PLIN'?'Yape / Plin':item.metodo_pago}</TD>
+                          <TD><p>{item.codigo_cuenta || 'Sin cuenta asignada'}</p>{item.cuenta_demo&&<p className="text-xs font-semibold text-amber-700">CUENTA DEMO</p>}{item.codigo_movimiento&&<p className="text-xs text-brand-500">{item.codigo_movimiento}</p>}</TD>
+                          <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(item.monto,item.moneda)}</TD>
+                          <TD><StatusBadge status={item.estado_conciliacion==='CONCILIADO'?(item.cuenta_demo?'Conciliado (demo)':'Conciliado'):item.estado_conciliacion==='PENDIENTE'?'Por conciliar':'Requiere revisión'} className={item.estado_conciliacion==='CONCILIADO'&&!item.cuenta_demo?'bg-emerald-50 text-emerald-700 border-emerald-200':'bg-amber-50 text-amber-800 border-amber-200'}/></TD>
+                          <TD>{item.estado_conciliacion==='PENDIENTE'&&<Gate permission="finance.edit"><Button type="button" size="sm" variant="primary" onClick={()=>setPagoSeleccionado(item)}>Conciliar</Button></Gate>}</TD>
+                        </TR>)}
                     </Table>
                 )}
 
-                <div className="flex items-center justify-between border-t border-brand-100 p-4">
-                    <p className="text-xs text-brand-500">
-                        {total} registros
-                    </p>
+                {!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={total} onPageChange={setPagina}/>}
 
-                    <div className="flex items-center gap-2">
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={cargando || pagina <= 1}
-                            onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                        >
-                            Anterior
-                        </Button>
-
-                        <span className="text-xs">
-                            {pagina} / {paginas}
-                        </span>
-
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={cargando || pagina >= paginas}
-                            onClick={() => setPagina((p) => p + 1)}
-                        >
-                            Siguiente
-                        </Button>
-                    </div>
-                </div>
             </Card>
 
             {pagoSeleccionado && (

@@ -15,13 +15,11 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../services/crmBackend';
-import { SeparacionVouchersPanel } from '../components/finance/SeparacionVouchersPanel';
+import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { VouchersCuotasPanel } from '../components/finance/VouchersCuotasPanel';
 import { AplicacionesPagosPanel } from '../components/finance/AplicacionesPagosPanel';
 import { ConciliacionIntegralPanel } from '../components/finance/ConciliacionIntegralPanel';
-import { ConciliacionesSeparacionPanel } from '../components/finance/ConciliacionesSeparacionPanel';
 import { CobrosVentasPendientesPanel } from '../components/finance/CobrosVentasPendientesPanel';
-import { ReservasVencidasPanel } from '../components/finance/ReservasVencidasPanel';
 import { CuentasReceptorasPanel } from '../components/finance/CuentasReceptorasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
@@ -87,13 +85,11 @@ export function Finance() {
     {id:'movimientos',label:'Historial de cobros',count:datos?.total??null},
     ...(can('finance.view')?[
       {id:'cobros_ventas',label:'Revisión y cobros de ventas'},
-      {id:'reservas_vencidas',label:'Separaciones vencidas'},
+      {id:'separaciones',label:'Separaciones'},
       {id:'cuentas_receptoras',label:'Cuentas receptoras'},
       {id:'vouchers_cuotas',label:'Vouchers de cuotas e inicial'},
-      {id:'vouchers_separaciones',label:'Vouchers de separaciones'},
       {id:'imputaciones',label:'Aplicación de pagos'},
-      {id:'conciliacion_integral',label:'Conciliación integral'},
-      {id:'conciliaciones_separaciones',label:'Conciliación de separaciones'}
+      {id:'conciliacion_integral',label:'Conciliación integral'}
     ]:[])
   ];
   return <div>
@@ -184,12 +180,10 @@ export function Finance() {
       </div>}
     </Modal>
     {tab==='cobros_ventas'&&<Gate permission="finance.view"><CobrosVentasPendientesPanel /></Gate>}
-    {tab==='reservas_vencidas'&&<Gate permission="finance.view"><ReservasVencidasPanel /></Gate>}
+    {tab==='separaciones'&&<Gate permission="finance.view"><SeparacionesFinanzasPanel /></Gate>}
     {tab==='cuentas_receptoras'&&<Gate permission="finance.view"><CuentasReceptorasPanel /></Gate>}
     {tab==='vouchers_cuotas'&&<Gate permission="finance.view"><VouchersCuotasPanel /></Gate>}
-    {tab==='vouchers_separaciones'&&<Gate permission="finance.view"><SeparacionVouchersPanel /></Gate>}
     {tab==='imputaciones'&&<Gate permission="finance.view"><AplicacionesPagosPanel /></Gate>}
     {tab==='conciliacion_integral'&&<Gate permission="finance.view"><ConciliacionIntegralPanel /></Gate>}
-    {tab==='conciliaciones_separaciones'&&<Gate permission="finance.view"><ConciliacionesSeparacionPanel /></Gate>}
   </div>;
 }

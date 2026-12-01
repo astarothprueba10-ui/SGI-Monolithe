@@ -9,7 +9,7 @@ import {
   type CrmConciliacionSeparacion,
   type CrmConciliacionesResponse
 } from '../../services/crmBackend';
-import { currency } from '../../utils/format';
+import { moneySeparacion } from './separacionesFinanceFormat';
 
 interface Props {
   item: CrmConciliacionSeparacion;
@@ -202,7 +202,7 @@ export function ConciliarPagoSeparacionModal({
             <div>
               <p className="text-xs text-brand-500">Importe</p>
               <p className="font-semibold">
-                {currency(Number(item.monto))}
+                {moneySeparacion(item.monto,item.moneda)}
               </p>
             </div>
 
@@ -286,7 +286,7 @@ export function ConciliarPagoSeparacionModal({
 
             <p className="mt-3 text-xs text-amber-900">
               Se registrará un movimiento financiero por{' '}
-              <strong>{currency(Number(item.monto))}</strong>.
+              <strong>{moneySeparacion(item.monto,item.moneda)}</strong>.
               No se generará un nuevo pago.
             </p>
           </div>
