@@ -16,7 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
-import { VouchersCuotasPanel } from '../components/finance/VouchersCuotasPanel';
+import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
 import { IncidenciasFinanzasPanel } from '../components/finance/IncidenciasFinanzasPanel';
 
@@ -176,7 +176,7 @@ export function Finance() {
     </Modal>
     {tab==='ventas'&&<Gate permission="finance.view"><VentasFinanzasPanel /></Gate>}
     {tab==='separaciones'&&<Gate permission="finance.view"><SeparacionesFinanzasPanel /></Gate>}
-    {tab==='cuotas'&&<Gate permission="finance.view"><VouchersCuotasPanel destino="CUOTA" /></Gate>}
+    {tab==='cuotas'&&<Gate permission="finance.view"><CuotasFinanzasPanel /></Gate>}
 
   </div>;
 }

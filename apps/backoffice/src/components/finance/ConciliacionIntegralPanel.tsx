@@ -24,7 +24,7 @@ const filtros:{value:CrmEstadoConciliacion;label:string}[]=[
  {value:'SIN_ALERTA',label:'Sin incidencia'}
 ];
 
-export function ConciliacionIntegralPanel(){
+export function ConciliacionIntegralPanel({ambito='TODOS'}:{ambito?:'TODOS'|'SEPARACION'|'VENTA'|'CUOTA'}={}){
  const {can}=useAuth();
  const [datos,setDatos]=useState<CrmConciliacionIntegral|null>(null);
  const [estado,setEstado]=useState<CrmEstadoConciliacion>('CON_ALERTA');
@@ -41,13 +41,13 @@ export function ConciliacionIntegralPanel(){
 
  useEffect(()=>{
   let vivo=true;setCargando(true);setError(null);
-  void crmBackend.conciliacionIntegral({estado,busqueda:consulta,pagina,tamano:20})
+  void crmBackend.conciliacionIntegral({estado,busqueda:consulta,pagina,tamano:20,ambito})
    .then(x=>{if(vivo)setDatos(x);})
    .catch((e:unknown)=>{if(vivo){setDatos(null);setError(e instanceof Error?
      e.message:'No se pudo conciliar la cartera financiera.');}})
    .finally(()=>{if(vivo)setCargando(false);});
   return()=>{vivo=false;};
- },[estado,consulta,pagina,revision]);
+ },[estado,consulta,pagina,revision,ambito]);
  const informes=useMemo(()=>datos?.planesConDiferenciasHistoricas??[],[datos]);
  const anotar=(p:CrmPagoConciliado)=>{
   setItem(p);setNuevoEstado(p.estado_revision??'EN_REVISION');
@@ -89,7 +89,7 @@ export function ConciliacionIntegralPanel(){
     </button>
    </div>
 
-   {datos&&<div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+   {datos&&ambito==='TODOS'&&<div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
     {[
       {name:'Pagos confirmados',value:currency(datos.montoConfirmado)},
       {name:'Confirmado no imputado',value:currency(datos.confirmadoSinAplicar)},
@@ -220,7 +220,7 @@ export function ConciliacionIntegralPanel(){
     </form>}
   </div>
 
-  <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
+  {ambito==='TODOS'&&<div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
    <h3 className="flex items-center gap-2 font-semibold text-brand-900">
     <AlertTriangle className="h-5 w-5"/>Diferencias históricas en cronogramas
    </h3>
@@ -249,6 +249,6 @@ export function ConciliacionIntegralPanel(){
     La cifra de cargas sin archivo es solo una lista de posibles candidatos
     a limpieza; ningún archivo de Storage se elimina desde este módulo.
    </p>
-  </div>
+  </div>}
  </section>;
 }

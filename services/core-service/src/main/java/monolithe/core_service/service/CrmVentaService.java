@@ -607,6 +607,12 @@ public class CrmVentaService {
     @Transactional(readOnly = true)
     public JsonNode conciliacionFinanciera(Long actor,String estado,String busqueda,
             Integer pagina,Integer tamano) {
+        return conciliacionFinanciera(actor,estado,busqueda,pagina,tamano,null);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode conciliacionFinanciera(Long actor,String estado,String busqueda,
+            Integer pagina,Integer tamano,String ambito) {
         validarActor(actor);
         String filtro=estado==null?"TODOS":estado;
         String buscar=busqueda==null?"":busqueda.trim();
@@ -616,6 +622,14 @@ public class CrmVentaService {
                 ||buscar.length()>120||pag<1||pag>10000||size<1||size>100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Filtros de conciliación inválidos.");
+        }
+        if (ambito!=null) {
+            if (!java.util.Set.of("TODOS","SEPARACION","VENTA","CUOTA").contains(ambito)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Ámbito inválido.");
+            return ejecutar("""
+                SELECT sgi_finanzas_privado.sp_fin_incidencias_por_concepto_v1(
+                 CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS varchar)
+                )::text
+                """,actor,filtro,buscar,pag,size,ambito);
         }
         return ejecutar("""
             SELECT public.sp_fin_conciliacion_integral_v1(
@@ -845,6 +859,14 @@ public class CrmVentaService {
             Long actor, Long idVoucher, RevisarVoucherSeparacionRequest request) {
         validarActor(actor);
         validarRevisionVoucher(idVoucher, request);
+        if (Boolean.TRUE.equals(request.aprobar()) && request.idCuentaFinanciera()!=null) {
+            if (request.idCuentaFinanciera()<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cuenta inválida.");
+            return ejecutar("""
+                SELECT sgi_finanzas_privado.sp_fin_confirmar_separacion_v1(
+                    CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text)
+                )::text
+                """,actor,idVoucher,request.idCuentaFinanciera(),request.observaciones());
+        }
         return ejecutar("""
                 SELECT public.sp_finanzas_revisar_voucher_separacion_v1(
                     CAST(? AS bigint),

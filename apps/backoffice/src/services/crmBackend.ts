@@ -860,6 +860,7 @@ export interface CrmVoucherReadUrl {
 
 export interface CrmRevisarVoucherInput {
   aprobar: boolean;
+  idCuentaFinanciera?:number;
   motivo?: string | null;
   observaciones?: string | null;
 }
@@ -2290,7 +2291,7 @@ export const crmBackend = {
 
   /** Conciliación sin efectos contables, filtrada y paginada en PostgreSQL. */
   conciliacionIntegral:(params?:{
-    estado?:CrmEstadoConciliacion;busqueda?:string;pagina?:number;tamano?:number;
+    estado?:CrmEstadoConciliacion;busqueda?:string;pagina?:number;tamano?:number;ambito?:'TODOS'|'SEPARACION'|'VENTA'|'CUOTA';
   })=>{
     const estado=params?.estado??'TODOS';
     const busqueda=(params?.busqueda??'').trim();
@@ -2301,7 +2302,7 @@ export const crmBackend = {
        ||pagina>10000||!Number.isSafeInteger(tamano)||tamano<1||tamano>100)
       throw new Error('Filtros de conciliación inválidos.');
     return coreApi.get<CrmConciliacionIntegral>(
-      `/crm/finanzas/conciliacion-integral${qs({estado,busqueda,pagina,tamano})}`
+      `/crm/finanzas/conciliacion-integral${qs({estado,busqueda,pagina,tamano,ambito:params?.ambito})}`
     );
   },
 

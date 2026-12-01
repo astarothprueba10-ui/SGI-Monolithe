@@ -11,7 +11,7 @@ import { Modal } from '../ui/Modal';
 import { Gate } from '../auth/PermissionRoute';
 import { Pagination } from '../ui/Pagination';
 import { moneySeparacion, fechaSeparacion } from './separacionesFinanceFormat';
-import { crmBackend, type CrmSeparacionVoucherItem } from '../../services/crmBackend';
+import { crmBackend, type CrmSeparacionVoucherItem, type CrmCuentasVenta } from '../../services/crmBackend';
 
 type EstadoVoucher = 'TODOS' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
 const PAGE_SIZE = 15;
@@ -34,6 +34,20 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
 
   // Modal Confirmar Aprobacion
   const [approvingItem, setApprovingItem] = useState<CrmSeparacionVoucherItem | null>(null);
+  const [cuentas,setCuentas]=useState<CrmCuentasVenta|null>(null);
+  const [cuenta,setCuenta]=useState('');
+  const [confirmo,setConfirmo]=useState(false);
+  const [errorCuenta,setErrorCuenta]=useState('');
+  useEffect(()=>{
+    setCuenta('');setConfirmo(false);setCuentas(null);setErrorCuenta('');
+    if(!approvingItem)return;
+    let vivo=true;
+    void crmBackend.cuentasReceptorasVenta().then(r=>{if(vivo)setCuentas(r);}).catch(e=>{if(vivo)setErrorCuenta(e instanceof Error?e.message:'No se pudieron consultar cuentas.');});
+    return()=>{vivo=false;};
+  },[approvingItem?.id_voucher]);
+  const tipoCuenta=approvingItem?.metodo_pago==='EFECTIVO'?'CAJA':approvingItem?.metodo_pago==='YAPE_PLIN'?'BILLETERA_DIGITAL':['TRANSFERENCIA','DEPOSITO'].includes(approvingItem?.metodo_pago??'')?'BANCO':null;
+  const compatibles=(cuentas?.cuentas??[]).filter(c=>tipoCuenta!==null&&c.tipo===tipoCuenta);
+  const cuentaValida=compatibles.some(c=>c.idCuenta===Number(cuenta));
 
   const fetchVouchers = async () => {
     setLoading(true);
@@ -86,13 +100,13 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   };
 
   const handleApprove = async () => {
-    if (!approvingItem) return;
+    if (!approvingItem || !confirmo || !cuentaValida || processingAction) return;
     setProcessingAction(true);
     try {
       const resultado=await crmBackend.revisarVoucherSeparacion(approvingItem.id_voucher, {
-        aprobar: true
+        aprobar: true,idCuentaFinanciera:Number(cuenta)
       });
-      toast.success('Comprobante aprobado exitosamente', {
+      toast.success('Cobro confirmado', {
         description: resultado?.message || 'Abono confirmado.'
       });
       setApprovingItem(null);
@@ -214,7 +228,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
                           onClick={() => setApprovingItem(row)}
                           title="Aprobar comprobante"
                         >
-                          Aprobar
+                          Confirmar
                         </Button>
                         <Button
                           variant="danger"
@@ -245,20 +259,20 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       {/* Modal Confirmar Aprobacion */}
       <Modal
         open={approvingItem !== null}
-        onClose={() => setApprovingItem(null)}
-        title="Confirmar Aprobacion de Separacion"
-        description="Confirma el importe real del comprobante. Revisa los datos antes de aprobar."
+        onClose={() => {if(!processingAction)setApprovingItem(null);}}
+        title="Confirmar cobro de separación"
+        description="Verifica la evidencia y el ingreso real en la cuenta seleccionada."
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setApprovingItem(null)}>
+            <Button variant="secondary" disabled={processingAction} onClick={() => setApprovingItem(null)}>
               Cancelar
             </Button>
             <Button
               variant="primary"
-              disabled={processingAction}
+              disabled={processingAction||!confirmo||!cuentaValida}
               onClick={handleApprove}
             >
-              {processingAction ? 'Procesando...' : 'Confirmar Aprobacion'}
+              {processingAction ? 'Procesando...' : 'Confirmar cobro'}
             </Button>
           </div>
         }
@@ -269,8 +283,17 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             <p><span className="font-semibold text-brand-950">Lote:</span> {approvingItem.lotes_grupo || approvingItem.codigo_lote}</p>
             <p><span className="font-semibold text-brand-950">Monto:</span> {moneySeparacion(approvingItem.monto)}</p>
             <p><span className="font-semibold text-brand-950">Metodo:</span> {approvingItem.nombre_metodo_pago || approvingItem.metodo_pago} {approvingItem.numero_operacion ? `(OP: ${approvingItem.numero_operacion})` : ''}</p>
+            <label className="block text-xs">Cuenta receptora
+              <Select value={cuenta} onChange={e=>setCuenta(e.target.value)}>
+                <option value="">Seleccionar cuenta real</option>
+                {compatibles.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre} · {c.moneda}</option>)}
+              </Select>
+            </label>
+            {errorCuenta&&<p role="alert" className="text-rose-700">{errorCuenta}</p>}
+            {cuentas&&compatibles.length===0&&<p className="text-amber-800">No hay cuenta receptora real compatible. Configúrala en Financiamiento y pagos.</p>}
+            <label className="flex items-start gap-2"><input type="checkbox" checked={confirmo} onChange={e=>setConfirmo(e.target.checked)}/> Confirmo que revisé la evidencia y verifiqué el ingreso en esta cuenta.</label>
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900">
-              {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Al aprobar, se confirma el pago. Si la reserva venció, permanece anulada; en caso contrario pasa a VIGENTE.'}
+              {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Se registra el ingreso y se confirma el pago. Si la reserva venció, no se reactiva; en caso contrario pasa a VIGENTE.'}
             </div>
           </div>
         )}

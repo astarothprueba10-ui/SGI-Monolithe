@@ -14,3 +14,13 @@ test('confirmación exige cuenta receptora y aplica destino en SQL',()=>{
  const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/180_fin_confirmacion_automatica_financiamiento_v1.sql'),'utf8');
  for(const marker of ['sp_finanzas_revisar_voucher_financiamiento_v2','sp_fin_aplicar_pago_confirmado_v1','INSERT INTO public.fin_movimientos','CUENTA_NO_APTA','CONCILIACION_CONFLICTO','REVOKE ALL ON FUNCTION'])assert.ok(sql.includes(marker));
 });
+
+test('separaciones confirma ingreso sin una segunda acción ordinaria',()=>{
+ const v=read('components/finance/SeparacionVouchersPanel.tsx');
+ assert.match(v,/idCuentaFinanciera:Number\(cuenta\)/);
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/181_fin_confirmacion_separaciones_incidencias_v1.sql'),'utf8');
+ assert.match(sql,/sp_finanzas_revisar_voucher_separacion_v1/);
+ assert.match(sql,/sp_finanzas_conciliar_pago_confirmado_v1/);
+ assert.match(sql,/AUTOAPROBACION_DENEGADA/);
+ for(const [name,ambito] of [['SeparacionesFinanzasPanel','SEPARACION'],['VentasFinanzasPanel','VENTA'],['CuotasFinanzasPanel','CUOTA']])assert.ok(read('components/finance/'+name+'.tsx').includes('ambito="'+ambito+'"'));
+});

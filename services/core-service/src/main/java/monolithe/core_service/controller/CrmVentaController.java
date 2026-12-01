@@ -376,10 +376,11 @@ public class CrmVentaController {
             @RequestParam(defaultValue="TODOS") String estado,
             @RequestParam(required=false) String busqueda,
             @RequestParam(defaultValue="1") Integer pagina,
-            @RequestParam(defaultValue="20") Integer tamano) {
+            @RequestParam(defaultValue="20") Integer tamano,
+            @RequestParam(required=false) String ambito) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(service.conciliacionFinanciera(
-                    obtenerActor(jwt),estado,busqueda,pagina,tamano));
+                    obtenerActor(jwt),estado,busqueda,pagina,tamano,ambito));
         }
 
         /** Seguimiento auditado de incidencias. No declara un pago conciliado. */

@@ -12,9 +12,12 @@ public record RevisarVoucherSeparacionRequest(
     String motivo,
 
     @Size(max = 500)
-    String observaciones
+    String observaciones,
+    Long idCuentaFinanciera
 
 ) {
-
+    public RevisarVoucherSeparacionRequest(Boolean aprobar,String motivo,String observaciones) {
+        this(aprobar,motivo,observaciones,null);
+    }
 }
 

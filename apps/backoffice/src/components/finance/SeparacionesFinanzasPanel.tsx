@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card, CardHeader } from '../ui/Card';
 import { SeparacionVouchersPanel } from './SeparacionVouchersPanel';
 import { ConciliacionesSeparacionPanel } from './ConciliacionesSeparacionPanel';
+import { ConciliacionIntegralPanel } from './ConciliacionIntegralPanel';
 import { ReservasVencidasPanel } from './ReservasVencidasPanel';
 
 const vistas = [
@@ -31,14 +32,14 @@ export function SeparacionesFinanzasPanel() {
           </button>)}
         </div>
         <p className="text-sm text-brand-600">{activa.description}</p>
-        <p className="text-xs text-brand-500">Primero revisa el comprobante. Si lo apruebas, continúa en Por conciliar para registrar el ingreso. Una reserva vencida no se reactiva por conciliar el dinero.</p>
+        <p className="text-xs text-brand-500">Confirma el cobro una vez verificado el ingreso. Por conciliar conserva los pagos anteriores todavía sin movimiento. Una reserva vencida no se reactiva al conciliar.</p>
       </div>
     </Card>
     {vista === 'por_revisar' && <SeparacionVouchersPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}
     {vista === 'comprobantes' && <SeparacionVouchersPanel key={vista} estadoInicial="TODOS" />}
     {vista === 'por_conciliar' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}
     {vista === 'conciliadas' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="CONCILIADO" fijarEstado />}
-    {vista === 'incidencias' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="REQUIERE_REVISION" fijarEstado />}
+    {vista === 'incidencias' && <><ConciliacionesSeparacionPanel key={vista} estadoInicial="REQUIERE_REVISION" fijarEstado /><ConciliacionIntegralPanel ambito="SEPARACION"/></>}
     {vista === 'vencidas' && <ReservasVencidasPanel />}
   </div>;
 }
