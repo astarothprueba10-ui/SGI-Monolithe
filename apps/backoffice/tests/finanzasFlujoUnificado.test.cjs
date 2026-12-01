@@ -24,3 +24,13 @@ test('separaciones confirma ingreso sin una segunda acción ordinaria',()=>{
  assert.match(sql,/AUTOAPROBACION_DENEGADA/);
  for(const [name,ambito] of [['SeparacionesFinanzasPanel','SEPARACION'],['VentasFinanzasPanel','VENTA'],['CuotasFinanzasPanel','CUOTA']])assert.ok(read('components/finance/'+name+'.tsx').includes('ambito="'+ambito+'"'));
 });
+
+test('cajas y billeteras exigen autorización y auditoría',()=>{
+ const p=read('components/finance/CuentasReceptorasPanel.tsx');
+ assert.match(p,/crearCuentaNoBancaria/);
+ assert.match(p,/BILLETERA_DIGITAL/);
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/182_fin_configurar_cajas_billeteras_v1.sql'),'utf8');
+ assert.match(sql,/fn_fin_gerencia_configura_cuentas_v1/);
+ assert.match(sql,/fin_cuentas_receptoras_auditoria_v1/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION/);
+});

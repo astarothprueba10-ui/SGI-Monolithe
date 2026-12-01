@@ -9,7 +9,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { crmBackend, type CrmCuentasVenta } from '../../services/crmBackend';
 
 type Moneda='PEN'|'USD';
-const inicio={nombre:'',banco:'',titular:'',numeroCuenta:'',cci:'',moneda:'PEN' as Moneda};
+type TipoCuenta='BANCO'|'CAJA'|'BILLETERA_DIGITAL';
+const inicio={tipo:'BANCO' as TipoCuenta,nombre:'',banco:'',titular:'',numeroCuenta:'',cci:'',moneda:'PEN' as Moneda};
 const digitos=(v:string)=>v.replace(/[^0-9]/g,'');
 export function CuentasReceptorasPanel(){
   const {can}=useAuth();
@@ -31,28 +32,24 @@ export function CuentasReceptorasPanel(){
   },[revision]);
 
   const puedeCrear=can('finance.edit')&&Boolean(datos?.puedeConfigurar);
-  const valido=form.nombre.trim().length>=5&&form.banco.trim().length>=3
-    &&form.titular.trim().length>=5
-    &&/^\d{8,30}$/.test(form.numeroCuenta)
-    &&(!form.cci||/^\d{20}$/.test(form.cci))
-    &&!/^([0-9])\1+$/.test(form.numeroCuenta)
-    &&(!form.cci||!/^([0-9])\1+$/.test(form.cci))
-    &&confirmacion;
+  const numeroValido=form.tipo==='CAJA'||(form.tipo==='BANCO'?/^\d{8,30}$/.test(form.numeroCuenta):/^\d{9,30}$/.test(form.numeroCuenta))&&!/^([0-9])\1+$/.test(form.numeroCuenta);
+  const valido=form.nombre.trim().length>=5&&form.banco.trim().length>=3&&form.titular.trim().length>=5
+    &&numeroValido&&(form.tipo!=='BANCO'||!form.cci||(/^\d{20}$/.test(form.cci)&&!/^([0-9])\1+$/.test(form.cci)))&&confirmacion;
   const guardar=async()=>{
     if(!puedeCrear||!valido||guardando)return;
     setGuardando(true);
     try{
-      const r=await crmBackend.crearCuentaReceptora({
+      const r=form.tipo==='BANCO'?await crmBackend.crearCuentaReceptora({
         nombre:form.nombre.trim(),banco:form.banco.trim(),
         titular:form.titular.trim(),numeroCuenta:form.numeroCuenta,
         cci:form.cci||null,moneda:form.moneda
-      });
+      }):await crmBackend.crearCuentaNoBancaria({tipo:form.tipo,nombre:form.nombre.trim(),entidad:form.banco.trim(),titular:form.titular.trim(),numero:form.tipo==='CAJA'?null:form.numeroCuenta,moneda:form.moneda});
       toast.success('Cuenta receptora registrada',
-        {description:`${r.nombre} · terminación ${r.terminaEn} · ${r.moneda}`});
+        {description:`${r.nombre} · ${r.terminaEn?'terminación '+r.terminaEn+' · ':''}${r.moneda}`});
       setForm(inicio);setConfirmacion(false);cargar();
     }catch(e){
       toast.error('No se pudo registrar la cuenta',{
-        description:e instanceof Error?e.message:'Verifica los datos bancarios.'
+        description:e instanceof Error?e.message:'Verifica los datos de la cuenta.'
       });
     }finally{setGuardando(false);}
   };
@@ -72,7 +69,7 @@ export function CuentasReceptorasPanel(){
       {error&&<div className="p-4"><Alert tone="danger" title="Error de consulta">{error}</Alert></div>}
       {!cargando&&!error&&datos?.cuentas.length===0&&
         <EmptyState title="No existen cuentas reales configuradas"
-          description="Gerencia puede añadir una cuenta bancaria verificada debajo."/>}
+          description="Gerencia puede registrar un banco, caja o billetera real."/>}
       {!cargando&&!error&&Boolean(datos?.cuentas.length)&&
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
           {datos?.cuentas.map(c=><div key={c.idCuenta}
@@ -89,9 +86,14 @@ export function CuentasReceptorasPanel(){
         </div>}
     </Card>
     {puedeCrear&&<Card>
-      <CardHeader title="Registrar cuenta bancaria receptora"
+      <CardHeader title="Registrar cuenta receptora"
         description="Operación exclusiva de Gerencia con permisos financieros. No permite editar cuentas existentes."/>
       <div className="grid gap-4 p-5 sm:grid-cols-2">
+        <label className="text-xs font-semibold text-brand-700">Tipo de cuenta *
+          <Select className="mt-1" value={form.tipo} onChange={e=>{setForm(s=>({...s,tipo:e.target.value as TipoCuenta,banco:'',numeroCuenta:'',cci:''}));setConfirmacion(false);}}>
+            <option value="BANCO">Cuenta bancaria</option><option value="CAJA">Caja (efectivo)</option><option value="BILLETERA_DIGITAL">Billetera digital</option>
+          </Select>
+        </label>
         <label className="text-xs font-semibold text-brand-700">
           Nombre para identificar la cuenta *
           <Input className="mt-1" maxLength={120} value={form.nombre}
@@ -99,31 +101,31 @@ export function CuentasReceptorasPanel(){
             onChange={e=>setForm(s=>({...s,nombre:e.target.value}))}/>
         </label>
         <label className="text-xs font-semibold text-brand-700">
-          Entidad bancaria *
+          {form.tipo==='BANCO'?'Entidad bancaria':form.tipo==='CAJA'?'Sede / ubicación de caja':'Proveedor de billetera'} *
           <Input className="mt-1" maxLength={120} value={form.banco}
-            placeholder="Nombre del banco"
+            placeholder={form.tipo==='BANCO'?'Nombre del banco':form.tipo==='CAJA'?'Sede autorizada':'Yape / Plin'}
             onChange={e=>setForm(s=>({...s,banco:e.target.value}))}/>
         </label>
         <label className="text-xs font-semibold text-brand-700 sm:col-span-2">
-          Titular legal de la cuenta *
+          {form.tipo==='CAJA'?'Titular / responsable autorizado':'Titular legal de la cuenta'} *
           <Input className="mt-1" maxLength={180} value={form.titular}
-            placeholder="Razón social que figura en el banco"
+            placeholder="Titular o responsable según autorización"
             onChange={e=>setForm(s=>({...s,titular:e.target.value}))}/>
         </label>
-        <label className="text-xs font-semibold text-brand-700">
-          Número de cuenta (solo dígitos) *
+        {form.tipo!=='CAJA'&&<label className="text-xs font-semibold text-brand-700">
+          {form.tipo==='BANCO'?'Número de cuenta':'Número asociado a la billetera'} (solo dígitos) *
           <Input className="mt-1" inputMode="numeric" maxLength={30}
             autoComplete="off" value={form.numeroCuenta}
             onChange={e=>setForm(s=>({...s,numeroCuenta:digitos(e.target.value)}))}/>
-          <span className="mt-1 block font-normal text-brand-500">Entre 8 y 30 dígitos.</span>
-        </label>
-        <label className="text-xs font-semibold text-brand-700">
+          <span className="mt-1 block font-normal text-brand-500">{form.tipo==='BANCO'?'Entre 8 y 30 dígitos.':'Entre 9 y 30 dígitos.'}</span>
+        </label>}
+        {form.tipo==='BANCO'&&<label className="text-xs font-semibold text-brand-700">
           CCI (opcional)
           <Input className="mt-1" inputMode="numeric" maxLength={20}
             autoComplete="off" value={form.cci}
             onChange={e=>setForm(s=>({...s,cci:digitos(e.target.value)}))}/>
           <span className="mt-1 block font-normal text-brand-500">Si se indica, debe tener 20 dígitos.</span>
-        </label>
+        </label>}
         <label className="text-xs font-semibold text-brand-700">
           Moneda *
           <Select className="mt-1" value={form.moneda}
@@ -140,7 +142,7 @@ export function CuentasReceptorasPanel(){
           <input type="checkbox" checked={confirmacion}
             onChange={e=>setConfirmacion(e.target.checked)}/>
           <span className="text-xs text-brand-700">
-            He cotejado los datos con la documentación bancaria oficial de la empresa.
+            He cotejado los datos con la documentación o autorización oficial de la empresa.
             Confirmo que esta cuenta es real y está autorizada para recibir ingresos.
           </span>
         </label>

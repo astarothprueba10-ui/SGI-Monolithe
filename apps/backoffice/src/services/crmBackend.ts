@@ -674,7 +674,7 @@ export interface CrmCuentasVenta {
 }
 export interface CrmCuentaReceptoraCreada {
   idCuenta:number;codigo:string;nombre:string;banco:string;
-  terminaEn:string;moneda:'PEN'|'USD';auditoriaRegistrada:true;
+  terminaEn:string|null;moneda:'PEN'|'USD';auditoriaRegistrada:true;
 }
 export interface CrmComprobanteSubsanado {
   idVenta:number;idComprobante:number;
@@ -2015,6 +2015,9 @@ export const crmBackend = {
   cuentasReceptorasVenta: () => coreApi.get<CrmCuentasVenta>(
     '/crm/finanzas/ventas/cuentas-receptoras'
   ),
+
+  crearCuentaNoBancaria:(datos:{tipo:'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;moneda:'PEN'|'USD'}) =>
+    coreApi.post<CrmCuentaReceptoraCreada>('/crm/finanzas/cuentas-receptoras/no-bancarias',datos),
 
   crearCuentaReceptora: (datos:{
     nombre:string;banco:string;titular:string;numeroCuenta:string;cci:string|null;

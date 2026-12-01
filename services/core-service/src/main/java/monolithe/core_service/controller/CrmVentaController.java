@@ -758,6 +758,15 @@ public class CrmVentaController {
                     .body(service.crearCuentaReceptora(obtenerActor(jwt),request));
         }
 
+        @PostMapping("/finanzas/cuentas-receptoras/no-bancarias")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
+        public ResponseEntity<JsonNode> crearCuentaNoBancaria(
+                @AuthenticationPrincipal Jwt jwt,
+                @Valid @RequestBody monolithe.core_service.dto.CrearCuentaNoBancariaRequest request) {
+            return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(service.crearCuentaNoBancaria(obtenerActor(jwt),request));
+        }
+
         @GetMapping("/finanzas/ventas/cuentas-receptoras")
         @PreAuthorize("hasAuthority('finance.view')")
         public ResponseEntity<JsonNode> cuentasReceptorasVentaFinanzas(

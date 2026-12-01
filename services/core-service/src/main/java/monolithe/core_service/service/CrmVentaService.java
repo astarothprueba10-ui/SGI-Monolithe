@@ -1298,6 +1298,18 @@ public class CrmVentaService {
                 req.numeroCuenta(),req.cci(),req.moneda());
     }
 
+    /** Cajas y billeteras reales con el mismo control de Gerencia y auditoría. */
+    @Transactional
+    public JsonNode crearCuentaNoBancaria(Long actor,monolithe.core_service.dto.CrearCuentaNoBancariaRequest req) {
+        validarActor(actor);
+        if(req==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Indique los datos de la cuenta.");
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_crear_cuenta_no_bancaria_v1(
+             CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),
+             CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar))::text
+            """,actor,req.tipo(),req.nombre(),req.entidad(),req.titular(),req.numero(),req.moneda());
+    }
+
     @Transactional(readOnly = true)
     public JsonNode cuentasReceptorasVenta(Long actor) {
         validarActor(actor);
