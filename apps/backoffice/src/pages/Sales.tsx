@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocation } from 'react-router-dom';
 import { FormalizacionMultiplePanel } from '../components/sales/FormalizacionMultiplePanel';
-import { CambiosReservaPanel, ReservasVentaPanel } from '../components/sales/CambiosReservaPanel';
+import { CambiosReservaPanel, ReservasVentaPanel, type CambioReservaPendienteResumen } from '../components/sales/CambiosReservaPanel';
 import { DownloadIcon, FileTextIcon, EyeIcon, PlusIcon, UserCheckIcon, AlertTriangleIcon, RotateCcwIcon, CreditCardIcon } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
@@ -28,6 +28,9 @@ import {
   type CrmDatosCompradorVenta,
   type CrmVoucherVenta,
   type CrmReservaVigenteVenta,
+  type CrmCambioReserva,
+  type CrmPreferenciaVentaLote,
+  type CrmPreparacionVenta,
   type CrmContratoDocumentacion
 } from '../services/crmBackend';
 import { ContratosPendientesPanel } from '../components/sales/ContratosPendientesPanel';
@@ -55,6 +58,8 @@ import {
   type FiltrosVentas
 } from '../utils/ventasComercial';
 import { validarPagoVenta } from '../utils/crmPagoVenta';
+import { LotVisualPickerPanel } from '../components/sales/LotVisualPickerPanel';
+import { selectedVisualLot, visualLotAction } from '../lib/lotVisualFocus';
 import { PagoSeparacionPanel } from '../components/sales/PagoSeparacionPanel';
 import { centavosImporte, crearPagoSeparacion, resolverPagosSeparacion, validarPagosSeparacion, type PagoSeparacionBorrador } from '../utils/pagosSeparacion';
 import { calcularVenta, validarInicialTotal, type ResumenVentaCalculado, type CondicionesFrancesas } from '../utils/financiamientoFrances';
@@ -220,6 +225,9 @@ export function Sales() {
   const [, setLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [recuperacionPendiente,setRecuperacionPendiente]=useState<CrmCambioReserva|null>(null);
+  const [preferenciasRecuperadas,setPreferenciasRecuperadas]=useState<CrmPreferenciaVentaLote[]>([]);
+  const preferenciasVentaRef=React.useRef<CrmPreferenciaVentaLote[]>([]);
   // Una solicitud desde el plano solo propone proyecto y lote; nunca omite seleccionar el prospecto.
   const [preseleccionAgrupada,setPreseleccionAgrupada] = useState<{
     idOperacion:number;idProspecto:number;idProyecto:number;idEtapa:number;idLote:number;
@@ -285,6 +293,9 @@ export function Sales() {
   const [guardandoLote,setGuardandoLote]=useState(false);
   const [errorLote,setErrorLote]=useState('');
   const [lotesAdicionales,setLotesAdicionales]=useState<LoteAdicionalSeparacion[]>([]);
+  const [loteEnConsulta,setLoteEnConsulta]=useState<number|null>(null);
+  const [revisionEnfoque,setRevisionEnfoque]=useState(0);
+  const consultarUbicacion=(id:number)=>{setLoteEnConsulta(id);setRevisionEnfoque(v=>v+1);};
   const [editorAdicional,setEditorAdicional]=useState(false);
   const [candidatoAdicional,setCandidatoAdicional]=useState('');
   const [cargandoAdicional,setCargandoAdicional]=useState(false);
@@ -309,8 +320,18 @@ export function Sales() {
   const [formSaleDownPayment, setFormSaleDownPayment] = useState('');
   const [formSaleInstallments, setFormSaleInstallments] = useState('12');
   const [reservasVigentes, setReservasVigentes] = useState<CrmReservaVigenteVenta[]>([]);
+  const [estadoCambiosVenta,setEstadoCambiosVenta]=useState<{id:number;estado:'consultando'|'verificado'|'error';pendientes:CambioReservaPendienteResumen[]}|null>(null);
+  const cambiosPendientesVenta=estadoCambiosVenta&&estadoCambiosVenta.id===selectedProspectId?estadoCambiosVenta.pendientes:[];
+  const comprobandoCambiosVenta=opType==='Venta'&&!!selectedProspectId&&(estadoCambiosVenta?.id!==selectedProspectId||estadoCambiosVenta?.estado==='consultando');
+  const errorCambiosVenta=opType==='Venta'&&!!selectedProspectId&&estadoCambiosVenta?.id===selectedProspectId&&estadoCambiosVenta?.estado==='error';
+  const ventaBloqueadaPorCambio=opType==='Venta'&&!!selectedProspectId&&(comprobandoCambiosVenta||errorCambiosVenta||cambiosPendientesVenta.length>0);
   const tieneReservasVenta=opType==='Venta' && reservasVigentes.length>0;
-  const formalizacionMultiple=tieneReservasVenta && !asociacionAgrupadaPendiente;
+  const [ventaDirectos,setVentaDirectos]=useState<LoteResponse[]>([]);
+  const [ventaCandidato,setVentaCandidato]=useState('');
+  const [editorVentaAdicional,setEditorVentaAdicional]=useState(false);
+  useEffect(()=>{setVentaCandidato('');setEditorVentaAdicional(false);},[formProjectId]);
+  const [lotesVentaProyecto,setLotesVentaProyecto]=useState<LoteResponse[]>([]);
+  const formalizacionMultiple=opType==='Venta'&&!asociacionAgrupadaPendiente&&(tieneReservasVenta||ventaDirectos.length>0);
   const reservaSeleccionada=reservasVigentes.find(r=>r.idLote===Number(formLotId));
   const reservaPendienteVenta=tieneReservasVenta && reservaSeleccionada?.estado==='PENDIENTE';
   const [autoseleccionPendiente, setAutoseleccionPendiente] = useState<{
@@ -541,6 +562,10 @@ export function Sales() {
     setAsesorOperacion('');
     setErrorAsesorOperacion('');
     setSelectedProspectId('');
+    setPreferenciasRecuperadas([]);preferenciasVentaRef.current=[];
+    setReservasVigentes([]);
+    setEstadoCambiosVenta(null);
+    setVentaDirectos([]);setVentaCandidato('');setEditorVentaAdicional(false);
     setInteresesOperacion([]);
     setPreferenciasLote({});
     setEditorLote(false);
@@ -579,9 +604,12 @@ export function Sales() {
   };
 
 
-  const handleSelectProspect = async (id: number | '') => {
+  const handleSelectProspect = async (id: number | '', recuperar?:CrmCambioReserva) => {
     const solicitud = ++seleccionProspectoPeticionRef.current;
     setSelectedProspectId(id);
+    setEstadoCambiosVenta(id!==''&&opType==='Venta'?{id,estado:'consultando',pendientes:[]}:null);
+    if(id!==selectedProspectId||recuperar){setVentaDirectos([]);setPreferenciasRecuperadas([]);preferenciasVentaRef.current=[];}
+    setVentaCandidato('');setEditorVentaAdicional(false);
     setEditorAsesor(false);
     setAsesorOperacion('');
     setErrorAsesorOperacion('');
@@ -606,33 +634,68 @@ export function Sales() {
 
     setLoadingProjects(true);
     try {
-      const [detalle, proyectos, consultaReservas] = await Promise.all([
+      const [detalle, proyectos, consultaReservas, consultaCambios] = await Promise.all([
         crmBackend.detalle(id),
         coreService.getActiveProjects(),
         opType === 'Venta'
           ? crmBackend.listarReservasVigentesParaVenta(id)
-          : Promise.resolve({ reservas: [] as CrmReservaVigenteVenta[], idLotes: [] as number[] })
+          : Promise.resolve({ reservas: [] as CrmReservaVigenteVenta[], idLotes: [] as number[] }),
+        opType==='Venta'?crmBackend.listarCambiosReserva(id):Promise.resolve({items:[]})
       ]);
       if (solicitud !== seleccionProspectoPeticionRef.current) return;
-      const intereses = new Set((detalle.intereses ?? []).map((i) => i.idProyecto));
+      if(opType==='Venta'){
+        const pendientes=consultaCambios.items.filter(c=>c.estado==='PENDIENTE');
+        if(pendientes.length||!recuperar)setEstadoCambiosVenta({id,estado:'verificado',pendientes});
+        if(pendientes.length)return;
+      }
+      const intereses = new Set((detalle.intereses ?? []).map(i=>Number(i.idProyecto)).filter(i=>Number.isSafeInteger(i)&&i>0));
       setInteresesOperacion([...intereses]);
       const preferencias:typeof preferenciasLote={};
       for(const i of detalle.intereses??[]) {
         if(!preferencias[i.idProyecto]) preferencias[i.idProyecto]={
-          id:i.idLoteInteres??null,codigo:i.codigoLoteInteres??null,comentario:i.comentario??null
+          id:i.idLoteInteres==null?null:Number(i.idLoteInteres),codigo:i.codigoLoteInteres??null,comentario:i.comentario??null
         };
       }
       setPreferenciasLote(preferencias);
       setProspectsList(prev => prev.map(p => p.id_prospecto === id ? {...p,...detalle.prospecto} : p));
       // Una persona convertida puede comprar en otro proyecto; DB revalida permisos y disponibilidad.
       const compradorExistente = (detalle.prospecto.estado_codigo ?? '').toUpperCase() === 'CONVERTIDO';
-      const elegibles = proyectos.filter((p) =>
-        p.activo && (compradorExistente || intereses.has(p.idProyecto) || puedeEditarInteres)
+      const elegibles = proyectos.map(p=>({...p,idProyecto:Number(p.idProyecto)})).filter((p) =>
+        Number.isSafeInteger(p.idProyecto)&&p.idProyecto>0&&p.activo &&
+        (compradorExistente || intereses.has(p.idProyecto) || puedeEditarInteres)
       );
       setAvailableProjects(elegibles);
       setReservasVigentes(consultaReservas.reservas ?? []);
 
       const reservasElegibles=(consultaReservas.reservas ?? []).filter(r=>elegibles.some(p=>p.idProyecto===r.idProyecto));
+      if(recuperar){
+        // No confiar en la tarjeta de la bandeja: verificar nuevamente solicitud, reserva y cartera.
+        const vigente=consultaCambios.items.find(c=>c.idSolicitud===recuperar.idSolicitud&&c.estado==='APROBADA'&&c.puedeRecuperar);
+        const reserva=reservasElegibles.find(r=>r.idReserva===vigente?.idReserva&&r.idLote===vigente?.idLoteNuevo);
+        if(!vigente||!reserva)throw new Error('La solicitud ya no corresponde a una reserva recuperable. Actualiza Solicitudes de cambio.');
+        const preparacion=vigente.preparacionVenta;
+        const directos=preparacion?.lotes.filter(l=>l.idReserva==null)??[];
+        const proyectosDirectos=[...new Set(directos.map(l=>l.idProyecto))];
+        const resultados=await Promise.all(proyectosDirectos.map(async proyecto=>{
+          if(!intereses.has(proyecto)||!elegibles.some(p=>p.idProyecto===proyecto))return [] as LoteResponse[];
+          try{
+            const [inventario,etapas]=await Promise.all([coreService.searchLots({idProyecto:proyecto,activo:true}),crmBackend.listarEtapasOperacion(id,proyecto,false)]);
+            const permitidos=new Set(etapas.flatMap(e=>e.idLotes));
+            return inventario.filter(l=>l.activo&&l.codigoEstadoLote==='DISPONIBLE'&&permitidos.has(l.idLote)&&directos.some(d=>d.idLote===l.idLote&&d.idProyecto===proyecto));
+          }catch{return [] as LoteResponse[];}
+        }));
+        if(solicitud!==seleccionProspectoPeticionRef.current)return;
+        const restaurados=resultados.flat().filter((l,i,a)=>a.findIndex(v=>v.idLote===l.idLote)===i);
+        setVentaDirectos(restaurados);
+        setPreferenciasRecuperadas(preparacion?.lotes??[]);
+        setFormObservations(preparacion?.observaciones??'');
+        setFormProjectId(String(reserva.idProyecto));
+        setAutoseleccionPendiente({idProyecto:reserva.idProyecto,idLote:reserva.idLote});
+        setEstadoCambiosVenta({id,estado:'verificado',pendientes:[]});
+        if(restaurados.length<directos.length)toast.warning('Algunos lotes adicionales ya no se pudieron recuperar',{description:'Revisa el inventario autorizado antes de continuar.'});
+        toast.success('Proceso de venta recuperado',{description:'Revisa las condiciones vigentes y vuelve a adjuntar los comprobantes si corresponde.'});
+        return;
+      }
       const reserva=reservasElegibles.find(r=>r.idLote===origenPlano?.idLote) ?? reservasElegibles[0];
       const destino = origenPlano && elegibles.some(p=>p.idProyecto===origenPlano.idProyecto)
         ? origenPlano : null;
@@ -648,7 +711,11 @@ export function Sales() {
         setFormProjectId(String(reserva.idProyecto));
       } else {
         const registrado = [...intereses].find(idProyecto => elegibles.some(p => p.idProyecto === idProyecto));
-        if (registrado !== undefined) setFormProjectId(String(registrado));
+        if (registrado !== undefined) {
+          setFormProjectId(String(registrado));
+          const preferido=preferencias[registrado]?.id;
+          if(opType==='Venta'&&preferido!=null&&!destino)setAutoseleccionPendiente({idProyecto:registrado,idLote:preferido});
+        }
         if (destino && (compradorExistente || puedeEditarInteres)) {
           setProyectoInteresNuevo(String(destino.idProyecto));
           setProyectoInteresAnterior(registrado === undefined ? '' : String(registrado));
@@ -660,6 +727,7 @@ export function Sales() {
       }
     } catch (err: unknown) {
       if (solicitud !== seleccionProspectoPeticionRef.current) return;
+      if(opType==='Venta')setEstadoCambiosVenta({id,estado:'error',pendientes:[]});
       toast.error('No se pudieron cargar los datos del prospecto', {
         description: err instanceof Error ? err.message : 'Error al consultar proyectos y reservas.'
       });
@@ -839,6 +907,32 @@ export function Sales() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[preseleccionAgrupada,isModalOpen,loadingFormData,prospectsList,tab]);
 
+  const recuperarProcesoVenta=(solicitud:CrmCambioReserva)=>{
+    if(!can('sales.create')||solicitud.estado!=='APROBADA'||!solicitud.puedeRecuperar)return;
+    setOrigenPlano(null);setPreseleccionAgrupada(null);setAsociacionAgrupadaPendiente(null);
+    setRecuperacionPendiente(solicitud);setTab('Venta');handleOpenModal();
+  };
+
+  useEffect(()=>{
+    if(!recuperacionPendiente||!isModalOpen||loadingFormData||tab!=='Venta')return;
+    const solicitud=recuperacionPendiente;
+    setRecuperacionPendiente(null);
+    if(!prospectsList.some(p=>p.id_prospecto===solicitud.idProspecto)){
+      toast.error('No puedes recuperar esta venta',{description:'El prospecto no está disponible en tu cartera comercial.'});return;
+    }
+    void handleSelectProspect(solicitud.idProspecto,solicitud);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[recuperacionPendiente,isModalOpen,loadingFormData,prospectsList,tab]);
+
+  const obtenerPreparacionVenta=():CrmPreparacionVenta=>{
+    const entradas=[...reservasVigentes.map(r=>({idLote:r.idLote,idProyecto:r.idProyecto,idReserva:r.idReserva})),
+      ...ventaDirectos.filter(l=>!reservasVigentes.some(r=>r.idLote===l.idLote)).map(l=>({idLote:l.idLote,idProyecto:Number(l.idProyecto),idReserva:null}))];
+    return {observaciones:formObservations,lotes:entradas.map(l=>{
+      const guardada=preferenciasVentaRef.current.find(p=>l.idReserva!=null?p.idReserva===l.idReserva:p.idReserva==null&&p.idLote===l.idLote);
+      return guardada?{...guardada,...l}:{...l,incluir:true,modalidad:l.idReserva!=null?'FINANCIADA':'CONTADO',inicial:'',cuotas:'12',metodo:'TRANSFERENCIA'};
+    })};
+  };
+
   const cerrarModalOperacion = () => {
     if (
       registroSeparacionEnCursoRef.current ||
@@ -849,8 +943,12 @@ export function Sales() {
     ++seleccionProspectoPeticionRef.current;
     setEditorAsesor(false);
     setIsModalOpen(false);
+    setEstadoCambiosVenta(null);
+    setVentaDirectos([]);setVentaCandidato('');setEditorVentaAdicional(false);
     setEditorLote(false);
     setPreseleccionAgrupada(null);
+    setRecuperacionPendiente(null);
+    setPreferenciasRecuperadas([]);preferenciasVentaRef.current=[];
     setAsociacionAgrupadaPendiente(null);
     setOrigenPlano(null);
     setAutoseleccionPendiente(null);
@@ -861,6 +959,7 @@ export function Sales() {
   useEffect(()=>{
     ++revisionLotesAdicionales.current;
     setLotesAdicionales([]);
+    setLoteEnConsulta(null);
     setCandidatoAdicional('');
     setEditorAdicional(false);
     setErrorAdicional('');
@@ -890,8 +989,9 @@ export function Sales() {
     setErrorLote('');
     try {
       if(puedeEditarInteres && candidato.idLote!==preferenciaLote?.id) {
-        if(motivoLote.trim().length<5) return;
-        const res=await crmBackend.cambiarLoteInteres(selectedProspectId,proyecto,candidato.idLote,preferenciaLote?.id??null,motivoLote.trim());
+        if(preferenciaLote?.id!=null&&motivoLote.trim().length<5) return;
+        const motivo=preferenciaLote?.id!=null?motivoLote.trim():'Registro inicial de lote de interés desde Separaciones y Ventas';
+        const res=await crmBackend.cambiarLoteInteres(selectedProspectId,proyecto,candidato.idLote,preferenciaLote?.id??null,motivo);
         if(solicitud!==seleccionProspectoPeticionRef.current) return;
         setPreferenciasLote(prev=>({...prev,[proyecto]:{
           id:res.idLoteInteres,codigo:res.codigoLoteInteres,comentario:prev[proyecto]?.comentario??null
@@ -930,6 +1030,7 @@ export function Sales() {
         throw new Error('No se pudieron verificar el precio y la política del lote.');
       setLotesAdicionales(prev=>[...prev,{idLote:lote.idLote,codigo:lote.codigo,precio:Number(precio.precio),
         monto:politica.montoSeparacion,dias:politica.diasVencimientoSeparacion,idPolitica:politica.idPolitica}]);
+      consultarUbicacion(lote.idLote);
       setCandidatoAdicional('');setEditorAdicional(false);
     }catch(err:unknown){
       if(revision===revisionLotesAdicionales.current)setErrorAdicional(err instanceof Error?err.message:'No se pudo añadir el lote.');
@@ -1011,14 +1112,14 @@ export function Sales() {
       return false;
     }
     if (!validacionPagosSeparacion.valido) {
-      toast.error('Completa los comprobantes y verifica que los abonos coincidan con el total de separación.');
+      toast.error('Completa los datos de los abonos y verifica que coincidan con el total de separación.');
       return false;
     }
     return true;
   };
 
   const validarVentaAntesDeRevisarComprador = async () => {
-    if (submitting || registroVentaEnCursoRef.current) return;
+    if (ventaBloqueadaPorCambio || submitting || registroVentaEnCursoRef.current) return;
 
     const idProspecto = Number(selectedProspectId);
     const idLote = Number(formLotId);
@@ -1153,11 +1254,18 @@ export function Sales() {
       ];
       const abonos:CrmSeparacionAcumuladaInput['abonos']=[];
       for(const p of pagosSeparacionResueltos){
-        if(!p.archivo||!p.hashSha256)throw new Error('Falta verificar un comprobante.');
         const centavos=centavosImporte(p.monto);
         if(centavos===null)throw new Error('Importe de abono inválido.');
-        const carga=await crmBackend.subirComprobanteSeparacion(idProspecto,idPrincipal,p.archivo);
-        abonos.push({...carga,hashSha256:p.hashSha256,metodoPago:p.metodo,
+        let archivo=p.archivo,hashSha256=p.hashSha256;
+        if(p.metodo==='EFECTIVO'&&!archivo){
+          const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
+          archivo=await crearConstanciaEfectivo(idProspecto,idPrincipal,centavos,lotes.map(l=>l.idLote));
+          const digest=await crypto.subtle.digest('SHA-256',await archivo.arrayBuffer());
+          hashSha256=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+        }
+        if(!archivo||!hashSha256)throw new Error('Falta verificar el documento del abono.');
+        const carga=await crmBackend.subirComprobanteSeparacion(idProspecto,idPrincipal,archivo);
+        abonos.push({...carga,hashSha256,metodoPago:p.metodo,
           numeroOperacion:p.metodo==='EFECTIVO'?null:p.referencia.trim()||null,monto:centavos/100});
       }
       enviado=true;
@@ -1181,7 +1289,7 @@ export function Sales() {
     if (submitting || registroSeparacionEnCursoRef.current || registrandoInteres || guardandoAsesorOperacion || editorAsesor || editorInteres || editorLote || guardandoLote || cargandoAdicional || editorAdicional) return;
 
     if (opType === 'Venta') {
-      if(formalizacionMultiple)return;
+      if(ventaBloqueadaPorCambio||formalizacionMultiple||editorVentaAdicional)return;
       if(reservaPendienteVenta){toast.error('Finanzas debe aprobar la separación antes de formalizar.');return;}
       setFormTouched(true);
       await validarVentaAntesDeRevisarComprador();
@@ -1201,6 +1309,7 @@ export function Sales() {
   const confirmarRegistroVentaPendiente = async () => {
     if (
       !confirmacionVenta ||
+      ventaBloqueadaPorCambio ||
       submitting ||
       registroVentaEnCursoRef.current
     ) return;
@@ -1351,6 +1460,69 @@ export function Sales() {
     && precioLote?.idLote === Number(formLotId));
   const lotePrincipal = lotesDisponiblesProyecto.find(l=>l.idLote===Number(formLotId));
   const nombreEtapaLote = (id:number) => availableStages.find(e=>e.idLotes.includes(id))?.nombre;
+  const mostrarVisorSeparacion=opType==='Separacion' && can('lots.view');
+  const mostrarVisorOperacion=can('lots.view')&&!ventaBloqueadaPorCambio;
+  const irASeccionOperacion=(id:string)=>{
+    const destino=document.getElementById(id);
+    if(destino){destino.focus({preventScroll:true});destino.scrollIntoView({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+  };
+  // Las adiciones usan todo el inventario comercial autorizado del proyecto.
+  const ventaPrincipalDisponible=lotesDisponiblesProyecto.find(l=>l.idLote===Number(formLotId));
+  const idsVentaDirectos=ventaDirectos.map(l=>l.idLote);
+  const candidatosVenta=lotesDisponiblesProyecto.filter(l=>!idsVentaDirectos.includes(l.idLote)&&
+    (formalizacionMultiple||l.idLote!==Number(formLotId))&&!reservasVigentes.some(r=>r.idLote===l.idLote));
+  const cantidadVenta=reservasVigentes.length+ventaDirectos.length+(!formalizacionMultiple&&ventaPrincipalDisponible?1:0);
+  const puedeAgregarVenta=opType==='Venta'&&!ventaBloqueadaPorCambio&&!asociacionAgrupadaPendiente&&
+    Boolean(tieneReservasVenta||ventaDirectos.length||ventaPrincipalDisponible)&&cantidadVenta<20;
+  const agregarDirectoVenta=()=>{
+    const candidato=candidatosVenta.find(l=>l.idLote===Number(ventaCandidato));
+    if(!candidato||!puedeAgregarVenta||submitting||loadingLots||editorInteres||editorAsesor)return;
+    setVentaDirectos(prev=>[...(!prev.length&&!tieneReservasVenta&&ventaPrincipalDisponible?[ventaPrincipalDisponible]:prev),candidato]);
+    setVentaCandidato('');setEditorVentaAdicional(false);consultarUbicacion(candidato.idLote);
+  };
+  const lotesVisorOperacion=opType==='Venta'?(asociacionAgrupadaPendiente?availableLots:lotesVentaProyecto):lotesDisponiblesProyecto;
+  const idsAdicionales=lotesAdicionales.map(l=>l.idLote);
+  const idsReservasVisor=reservasVigentes.filter(r=>r.idProyecto===Number(formProjectId)).map(r=>r.idLote);
+  const loteVisual=opType==='Venta'
+    ? selectedVisualLot(lotesVisorOperacion,Number(formProjectId),formLotId,false,'',editorVentaAdicional,ventaCandidato,loteEnConsulta,[...idsReservasVisor,...idsVentaDirectos])
+    : selectedVisualLot(lotesDisponiblesProyecto,Number(formProjectId),formLotId,editorLote,loteCandidato,editorAdicional,candidatoAdicional,loteEnConsulta,idsAdicionales);
+  const opcionesVisor={
+    operation:opType,principal:opType==='Venta'&&formalizacionMultiple?0:Number(formLotId),adicionales:opType==='Venta'?idsVentaDirectos:idsAdicionales,
+    ventaMultiple:opType==='Venta'&&!asociacionAgrupadaPendiente,
+    editorPrincipal:editorLote,editorAdicional,
+    puedeAgregar:opType==='Venta'?puedeAgregarVenta:Boolean(separacionCondicionesVerificadas&&condicionesVenta&&lotesAdicionales.length<19),
+    bloqueado:!mostrarVisorOperacion||!selectedProspectId||!formProjectId||!proyectoConInteres||loadingFormData||loadingProjects||loadingStages||loadingLots||submitting||registrandoInteres||guardandoAsesorOperacion||editorAsesor||editorInteres||guardandoLote||cargandoAdicional,
+    reservasBloqueadas:tieneReservasVenta||!!asociacionAgrupadaPendiente,
+    reservas:asociacionAgrupadaPendiente?idsReservasVisor.filter(id=>id===asociacionAgrupadaPendiente.idLote):idsReservasVisor
+  };
+  const accionVisor=(id:number)=>visualLotAction(id,Number(formProjectId),lotesVisorOperacion,opcionesVisor);
+  const lotesSeleccionablesVisor=new Set(lotesVisorOperacion.filter(l=>accionVisor(l.idLote)!=='ninguna').map(l=>l.idLote));
+  function seleccionarDesdePlano(id:number){
+    const accion=accionVisor(id);
+    if(accion==='ninguna')return;
+    if(accion==='consultar'){consultarUbicacion(id);return;}
+    setLoteEnConsulta(null);setRevisionEnfoque(v=>v+1);
+    if(opType==='Venta'){
+      if(accion==='adicional'){setEditorVentaAdicional(true);setVentaCandidato(String(id));return;}
+      if(accion==='venta'){
+        const etapa=availableStages.find(e=>e.idLotes.includes(id));
+        if(etapa&&etapa.codigo!==formStageId){setAutoseleccionPendiente({idProyecto:Number(formProjectId),idLote:id});setFormStageId(etapa.codigo);}
+        else handleSelectLot(String(id));
+      }
+      return;
+    }
+    if(accion==='principal'){
+      if(!editorLote)abrirEditorLote();
+      setLoteCandidato(String(id));setErrorLote('');
+    }else if(accion==='adicional'){
+      setEditorAdicional(true);setCandidatoAdicional(String(id));setErrorAdicional('');
+    }
+  }
+  const ayudaVisor=opType==='Venta'
+    ? asociacionAgrupadaPendiente?'Consulta el lote autorizado de la negociación.':editorVentaAdicional?'Selecciona un lote disponible y confirma su incorporación.':puedeAgregarVenta?'Consulta los lotes elegidos o selecciona otro disponible para añadirlo.':'Selecciona un lote autorizado desde el plano o la lista.'
+    : editorLote?'Selecciona el lote principal en el plano y confirma el cambio en el formulario.'
+    : editorAdicional?'Selecciona el lote adicional en el plano y pulsa Añadir lote.'
+    : formLotId?'Pulsa un lote agregado para consultarlo, o uno disponible para preparar su incorporación.':'Selecciona un lote disponible en el plano y confírmalo en el formulario.';
   const totalSeparacionSeleccion = (condicionesVenta?.montoSeparacion ?? 0)+lotesAdicionales.reduce((sum,l)=>sum+l.monto,0);
   const totalPrecioSeleccion = (precioLote?.idLote===Number(formLotId)?Number(precioLote.precio):0)+lotesAdicionales.reduce((sum,l)=>sum+l.precio,0);
   const pagosSeparacionResueltos = resolverPagosSeparacion(pagosSeparacion,totalSeparacionSeleccion);
@@ -1412,7 +1584,7 @@ export function Sales() {
       .then(etapas => {
         if (!vigente) return;
         setAvailableStages(etapas ?? []);
-        if (opType==='Venta' && etapas.length === 1) setFormStageId(etapas[0].codigo);
+        if (opType==='Venta' && etapas?.length === 1) setFormStageId(etapas[0].codigo);
       })
       .catch((err: unknown) => {
         if (vigente) toast.error('No se pudieron cargar las etapas comerciales', {
@@ -1436,16 +1608,16 @@ export function Sales() {
 
     setAvailableLots([]);
     setLotesDisponiblesProyecto([]);
+    setLotesVentaProyecto([]);
     setFormLotId('');
 
-    if (!formProjectId || !selectedProspectId || !proyectoConInteres || !availableStages.length || (opType==='Venta'&&!etapaConsulta)) {
+    if (!formProjectId || !selectedProspectId || !proyectoConInteres || !availableStages.length) {
       setLoadingLots(false);
       return;
     }
 
     const idProyecto = Number(formProjectId);
     const etapa = availableStages.find(e => e.codigo === etapaConsulta);
-    if (opType==='Venta' && !etapa) { setLoadingLots(false); return; }
     const idsEtapa = new Set(opType==='Separacion'
       ? availableStages.flatMap(e=>e.idLotes)
       : etapa?.idLotes ?? []);
@@ -1503,6 +1675,10 @@ export function Sales() {
         setLotesDisponiblesProyecto((lotes??[]).filter(l=>l.activo===true&&l.idProyecto===idProyecto
           &&idsProyecto.has(l.idLote)&&l.codigoEstadoLote?.toUpperCase()==='DISPONIBLE'&&idsComerciales.has(l.idLote)));
         setAvailableLots(lotesPermitidos);
+        if(opType==='Venta')setLotesVentaProyecto((lotes??[]).filter(l=>l.activo===true&&l.idProyecto===idProyecto&&idsProyecto.has(l.idLote)&&(
+          l.codigoEstadoLote?.toUpperCase()==='DISPONIBLE'&&idsComerciales.has(l.idLote)||
+          l.codigoEstadoLote?.toUpperCase()==='RESERVADO'&&idsReservados.has(l.idLote)
+        )));
         if (destinoConsulta &&
             destinoConsulta.idProyecto === idProyecto &&
             lotesPermitidos.some((lote) => lote.idLote === destinoConsulta.idLote)) {
@@ -1707,7 +1883,7 @@ export function Sales() {
         ]}
       />
 
-      {tab === 'CambiosReserva' && <CambiosReservaPanel />}
+      {tab === 'CambiosReserva' && <CambiosReservaPanel onRecuperar={can('sales.create')?recuperarProcesoVenta:undefined}/>}
 
       {tab === 'Agrupadas' && (
         <Gate permission="sales.view">
@@ -2256,7 +2432,7 @@ export function Sales() {
       <Modal
         open={isModalOpen}
         onClose={cerrarModalOperacion}
-        width="max-w-3xl"
+        width={mostrarVisorOperacion ? "max-w-7xl" : "max-w-3xl"}
         title={opType === 'Separacion' ? 'Registrar separación' : 'Formalización de Venta'}
         description={opType === 'Separacion'
           ? 'Selecciona los lotes y revisa sus importes antes de registrar el pago.'
@@ -2274,13 +2450,13 @@ export function Sales() {
               disabled={submitting || registrandoInteres || guardandoAsesorOperacion || guardandoLote || cargandoAdicional}
               onClick={cerrarModalOperacion}
             >
-              Cancelar
+              {ventaBloqueadaPorCambio?'Cerrar modal':'Cancelar'}
             </Button>
-            {!formalizacionMultiple && <Button
+            {!ventaBloqueadaPorCambio&&!formalizacionMultiple && <Button
               variant="primary"
 
               disabled={
-                submitting || registrandoInteres || guardandoAsesorOperacion || editorAsesor || editorInteres || editorLote || guardandoLote || cargandoAdicional || editorAdicional ||
+                submitting || registrandoInteres || guardandoAsesorOperacion || editorAsesor || editorInteres || editorLote || guardandoLote || cargandoAdicional || editorAdicional || editorVentaAdicional ||
                 consultandoPolitica ||
                 (Boolean(selectedProspectId) && Boolean(formLotId) && !condicionesVenta) ||
                 ventaFinanciadaInvalida || reservaPendienteVenta ||
@@ -2304,7 +2480,8 @@ export function Sales() {
             Cargando prospectos y lotes disponibles…
           </div>
         ) : (
-          <form onSubmit={handleProcessOperation}><fieldset disabled={submitting} className="space-y-4 min-w-0">
+          <div className={mostrarVisorOperacion?'grid items-start gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]':'min-w-0'}>
+          <form className="min-w-0" onSubmit={handleProcessOperation}><fieldset disabled={submitting} className="space-y-4 min-w-0">
             {<header className="flex items-start gap-3 pb-1">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-white">1</span>
               <div><h3 className="text-sm font-semibold text-brand-900">Cliente y proyecto</h3>
@@ -2330,6 +2507,25 @@ export function Sales() {
                   </option>
                 ))}
               </Select>
+              {ventaBloqueadaPorCambio ? (
+                <section className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950" role={comprobandoCambiosVenta?'status':'alert'}>
+                  <div className="flex items-start gap-3">
+                    <AlertTriangleIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"/>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="font-semibold">{comprobandoCambiosVenta?'Verificando solicitudes de cambio…':errorCambiosVenta?'No se pudo verificar el estado de las solicitudes':'Venta en espera de aprobación'}</h3>
+                      <p className="text-sm">{comprobandoCambiosVenta?'Espera a que se verifique si el cliente tiene solicitudes pendientes.':errorCambiosVenta?'Por seguridad no puedes continuar hasta verificar las solicitudes. Vuelve a consultar.':'Hasta que no se resuelva la solicitud de cambio, no podrás concretar la venta. Cierra el modal y espera la aprobación de Gerencia o Supervisión. Puedes consultar su estado en Solicitudes de cambio.'}</p>
+                    </div>
+                  </div>
+                  {cambiosPendientesVenta.map(c=><div key={c.idSolicitud} className="rounded-lg border border-amber-200 bg-white/80 p-3 text-sm">
+                    <div className="flex flex-wrap justify-between gap-2"><strong>Solicitud #{c.idSolicitud}</strong><span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Pendiente de aprobación</span></div>
+                    <p className="mt-1">{c.loteAnterior} → {c.loteNuevo}</p><p className="text-xs">{c.proyectoNuevo}</p>
+                  </div>)}
+                  {!comprobandoCambiosVenta&&<div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="primary" onClick={()=>{cerrarModalOperacion();setTab('CambiosReserva');}}>Ir a Solicitudes de cambio</Button>
+                    <Button type="button" variant="secondary" onClick={()=>void handleSelectProspect(selectedProspectId)}>Actualizar estado</Button>
+                  </div>}
+                </section>
+              ):<>
               <ProspectAdvisorInfo prospect={clienteOperacion}
                 disabled={editorAsesor || registrandoInteres || guardandoAsesorOperacion || loadingProjects}
                 onAssign={puedeAsignarAsesorOperacion && !compradorOperacion ? () => void abrirEditorAsesorOperacion() : undefined}/>
@@ -2360,8 +2556,10 @@ export function Sales() {
                   {reservasVigentes.length} reserva(s) detectada(s). Se precarga el proyecto, etapa y lote; cualquier traslado requiere aprobación de Gerencia o Supervisión.
                 </p>
               )}
+              </>}
             </div>
 
+            {!ventaBloqueadaPorCambio&&<>
             <div>
               <label className="mb-1 block text-[12px] font-medium text-brand-700">
                 Proyecto inmobiliario *
@@ -2371,7 +2569,7 @@ export function Sales() {
                 <Select
                   aria-label="Proyecto de interés registrado"
                   value={formProjectId}
-                  disabled={tieneReservasVenta || !selectedProspectId || loadingProjects || registrandoInteres || guardandoAsesorOperacion || editorInteres || guardandoLote || cargandoAdicional || submitting}
+                  disabled={tieneReservasVenta || ventaDirectos.length>0 || !selectedProspectId || loadingProjects || registrandoInteres || guardandoAsesorOperacion || editorInteres || guardandoLote || cargandoAdicional || submitting}
                   onChange={e=>{
                     setAutoseleccionPendiente(null);
                     setFormStageId('');
@@ -2392,7 +2590,7 @@ export function Sales() {
                 </div>
               )}
 
-              {!tieneReservasVenta && selectedProspectId && !loadingProjects && (compradorOperacion || puedeEditarInteres) &&
+              {!tieneReservasVenta && ventaDirectos.length===0 && selectedProspectId && !loadingProjects && (compradorOperacion || puedeEditarInteres) &&
                 proyectosSinInteres.length > 0 && !editorInteres && (
                 <Button type="button" variant="secondary" className="mt-2 w-full sm:w-auto"
                   disabled={registrandoInteres || guardandoAsesorOperacion || submitting || guardandoLote || cargandoAdicional}
@@ -2453,15 +2651,17 @@ export function Sales() {
                 )}
             </div>
 
-            {<header className="flex items-start gap-3 border-t border-brand-100 pt-5">
+            {<header id="operacion-lotes-formulario" tabIndex={-1} className="flex flex-wrap items-start gap-3 border-t border-brand-100 pt-5 scroll-mt-2 focus:outline-none">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-white">2</span>
-              <div><h3 className="text-sm font-semibold text-brand-900">Lotes seleccionados</h3>
-                <p className="text-xs text-brand-500">{opType==='Venta' ? 'Revisa el lote reservado y sus condiciones comerciales.' : 'Revisa el lote de interés y añade otros si el cliente lo solicita.'}</p></div>
+              <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold text-brand-900">Lotes seleccionados</h3>
+                <p className="text-xs text-brand-500">{opType==='Venta' ? 'Selecciona los lotes y revisa sus condiciones comerciales.' : 'Revisa el lote de interés y añade otros si el cliente lo solicita.'}</p></div>
+              {mostrarVisorOperacion&&<button type="button" className="shrink-0 rounded-md border border-brand-200 px-3 py-2 text-xs font-medium text-brand-700 lg:hidden" onClick={()=>irASeccionOperacion('operacion-lotes-visor')}>Ver plano</button>}
             </header>}
             {tieneReservasVenta && selectedProspectId && <ReservasVentaPanel
               idProspecto={Number(selectedProspectId)} reservas={reservasVigentes}
               idLoteSeleccionado={Number(formLotId)} disabled={submitting || loadingLots || loadingStages}
               onSeleccionar={r=>{
+                setLoteEnConsulta(null);setRevisionEnfoque(v=>v+1);
                 setAutoseleccionPendiente({idProyecto:r.idProyecto,idLote:r.idLote});
                 if(r.idProyecto!==Number(formProjectId)){
                   setFormProjectId(String(r.idProyecto));setFormStageId('');setFormLotId('');
@@ -2471,9 +2671,11 @@ export function Sales() {
                   else setFormLotId(String(r.idLote));
                 }
               }}
+              obtenerPreparacion={obtenerPreparacionVenta}
+              onSolicitudPendiente={c=>{setEstadoCambiosVenta({id:Number(selectedProspectId),estado:'verificado',pendientes:[c]});setVentaDirectos([]);setVentaCandidato('');setEditorVentaAdicional(false);setComprobantesVenta([]);setDatosVentaValidados(null);setConfirmacionVenta(null);setEditandoComprador(false);}}
               onActualizar={()=>void handleSelectProspect(selectedProspectId)}
             />}
-            {opType==='Venta' && <div>
+            {opType==='Venta' && (!formalizacionMultiple||tieneReservasVenta) && <div>
               <label className="mb-1 block text-[12px] font-medium text-brand-700">
                 Etapa comercial *
               </label>
@@ -2512,14 +2714,16 @@ export function Sales() {
             </div>}
 
             <div>
-              {opType==='Venta' && <label className="mb-1 block text-[12px] font-medium text-brand-700">
+              {opType==='Venta' && (!formalizacionMultiple||tieneReservasVenta) && <label className="mb-1 block text-[12px] font-medium text-brand-700">
                 Lote disponible o reservado para el comprador *
               </label>}
 
               {opType==='Separacion' ? <div className="space-y-2">
                 {(loadingProjects||loadingStages||loadingLots) ? <p role="status" className="py-3 text-sm text-brand-500">Consultando interés e inventario del proyecto…</p>
-                : lotePrincipal ? <div className="rounded-xl border border-brand-200 bg-white p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                : lotePrincipal ? <div className={`rounded-xl border bg-white p-3 motion-safe:transition-colors ${mostrarVisorSeparacion&&loteVisual?.idLote===lotePrincipal.idLote?'border-brand-800 ring-1 ring-brand-800':'border-brand-200'}`}>
+                  <button type="button" disabled={!mostrarVisorSeparacion} aria-label={`Consultar ubicación de ${lotePrincipal.codigo}`}
+                    aria-pressed={mostrarVisorSeparacion&&loteVisual?.idLote===lotePrincipal.idLote} onClick={()=>consultarUbicacion(lotePrincipal.idLote)}
+                    className="flex w-full flex-wrap items-start justify-between gap-x-4 gap-y-2 text-left rounded-md enabled:cursor-pointer enabled:hover:bg-brand-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-brand-600">{preferenciaLote?.id===lotePrincipal.idLote?'Lote de interés · Principal':'Lote principal de la operación'}</p>
                       <p className="mt-1 text-base font-bold text-brand-900">{lotePrincipal.codigo}</p>
@@ -2533,23 +2737,24 @@ export function Sales() {
                         : <p className="text-xs text-brand-600">{estadoPrecio==='error'||estadoPrecio==='sin_precio'?'Precio no verificado':'Consultando precio…'}</p>}
                       {separacionCondicionesVerificadas&&condicionesVenta&&<p className="mt-1 text-xs text-brand-700">Separación: <strong>{formatSoles(condicionesVenta.montoSeparacion)}</strong></p>}
                     </div>
-                  </div>
+                  </button>
+                  {mostrarVisorSeparacion&&<p className="mt-1 text-[11px] font-medium text-brand-600">{loteVisual?.idLote===lotePrincipal.idLote?'En consulta · Pulsa para centrar de nuevo':'Pulsa la tarjeta para ver su ubicación'}</p>}
                 </div> : <div role="status" className="py-2 text-sm text-brand-700">
                   {preferenciaLote?.id ? <>
                     <p className="font-semibold">Lote de interés en CRM: {preferenciaLote.codigo??'Lote registrado'}</p>
                     <p className="mt-1 text-xs text-amber-700">No está disponible para una nueva separación. Puedes elegir otro lote.</p>
                   </> : <p>{selectedProspectId&&formProjectId?'El cliente aún no tiene un lote de interés identificado en CRM. Selecciona el lote principal.':'Selecciona un cliente y su proyecto para consultar el lote de interés.'}</p>}
                 </div>}
-                {!editorLote&&<Button type="button" variant="secondary" className="w-full sm:w-auto"
+                {!editorLote&&<Button type="button" variant="secondary" className="mr-0 sm:mr-3 w-full sm:w-auto"
                   disabled={!formProjectId||loadingProjects||loadingStages||loadingLots||!lotesDisponiblesProyecto.length||submitting||guardandoLote||cargandoAdicional||editorAdicional||editorInteres}
                   onClick={abrirEditorLote}>{formLotId||preferenciaLote?.id?(puedeEditarInteres?'Cambiar lote de interés':'Elegir otro lote para esta operación'):'Seleccionar lote'}</Button>}
                 {editorLote&&<div className="space-y-2 rounded-xl border border-brand-200 p-3">
                   <label className="block text-xs font-medium text-brand-700">Lote disponible *</label>
-                  <Select value={loteCandidato} disabled={guardandoLote} onChange={e=>setLoteCandidato(e.target.value)}>
+                  <Select value={loteCandidato} disabled={guardandoLote} onChange={e=>{setLoteEnConsulta(null);setLoteCandidato(e.target.value);setRevisionEnfoque(v=>v+1);}}>
                     <option value="">Seleccione un lote</option>
                     {lotesDisponiblesProyecto.map(l=><option key={l.idLote} value={l.idLote}>{l.codigo} · {l.nombreManzana??''} · {l.areaM2??0} m² · {nombreEtapaLote(l.idLote)??''}</option>)}
                   </Select>
-                  {puedeEditarInteres&&Number(loteCandidato)!==preferenciaLote?.id&&<label className="block text-xs font-medium text-brand-700">Motivo del registro o cambio *
+                  {puedeEditarInteres&&preferenciaLote?.id!=null&&!!loteCandidato&&Number(loteCandidato)!==preferenciaLote.id&&<label className="block text-xs font-medium text-brand-700">Motivo del cambio de interés *
                     <textarea rows={2} maxLength={500} className="mt-1 w-full rounded-lg border border-brand-200 p-2" value={motivoLote} disabled={guardandoLote}
                       onChange={e=>setMotivoLote(e.target.value)} placeholder="Preferencia expresada por el cliente"/>
                     <span className="block font-normal text-brand-500">Se guardará en CRM y en el expediente.</span>
@@ -2558,12 +2763,14 @@ export function Sales() {
                   {errorLote&&<Alert tone="danger" title="No se pudo actualizar el lote">{errorLote}</Alert>}
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button type="button" variant="secondary" disabled={guardandoLote} onClick={()=>setEditorLote(false)}>Cancelar</Button>
-                    <Button type="button" disabled={!loteCandidato||guardandoLote||(puedeEditarInteres&&Number(loteCandidato)!==preferenciaLote?.id&&motivoLote.trim().length<5)}
+                    <Button type="button" disabled={!loteCandidato||guardandoLote||(puedeEditarInteres&&preferenciaLote?.id!=null&&Number(loteCandidato)!==preferenciaLote.id&&motivoLote.trim().length<5)}
                       onClick={()=>void confirmarLoteInteres()}>{guardandoLote?'Guardando…':'Confirmar lote'}</Button>
                   </div>
                 </div>}
-                {lotesAdicionales.map(l=><div key={l.idLote} className="rounded-xl border border-brand-200 bg-white p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                {lotesAdicionales.map(l=><div key={l.idLote} className={`rounded-xl border bg-white p-3 motion-safe:transition-colors ${mostrarVisorSeparacion&&loteVisual?.idLote===l.idLote?'border-brand-800 ring-1 ring-brand-800':'border-brand-200'}`}>
+                  <button type="button" disabled={!mostrarVisorSeparacion} aria-label={`Consultar ubicación de ${l.codigo}`}
+                    aria-pressed={mostrarVisorSeparacion&&loteVisual?.idLote===l.idLote} onClick={()=>consultarUbicacion(l.idLote)}
+                    className="flex w-full flex-wrap items-start justify-between gap-x-4 gap-y-2 text-left rounded-md enabled:cursor-pointer enabled:hover:bg-brand-50/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500">
                     <div className="min-w-0">
                       <p className="text-xs text-brand-600">Lote adicional</p>
                       <p className="mt-1 text-base font-bold text-brand-900">{l.codigo}</p>
@@ -2574,15 +2781,17 @@ export function Sales() {
                       <p className="text-base font-bold tabular-nums text-brand-900">{formatSoles(l.precio)}</p>
                       <p className="mt-1 text-xs text-brand-700">Separación: <strong>{formatSoles(l.monto)}</strong></p>
                     </div>
-                  </div>
-                  <div className="mt-2 flex justify-end"><Button type="button" size="sm" variant="secondary" disabled={submitting||guardandoLote||cargandoAdicional||editorLote} onClick={()=>setLotesAdicionales(prev=>prev.filter(x=>x.idLote!==l.idLote))}>Quitar lote</Button></div>
+                  </button>
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                    {mostrarVisorSeparacion&&<p className="mr-auto text-[11px] font-medium text-brand-600">{loteVisual?.idLote===l.idLote?'En consulta · Pulsa para centrar de nuevo':'Pulsa la tarjeta para ver su ubicación'}</p>}
+                    <Button type="button" size="sm" variant="secondary" disabled={submitting||guardandoLote||cargandoAdicional||editorLote} onClick={()=>{setLotesAdicionales(prev=>prev.filter(x=>x.idLote!==l.idLote));setLoteEnConsulta(prev=>prev===l.idLote?null:prev);}}>Quitar lote</Button></div>
                 </div>)}
                 {separacionCondicionesVerificadas&&condicionesVenta&&!editorLote&&<>
                   {!editorAdicional&&<Button type="button" variant="secondary" icon={PlusIcon} className="w-full sm:w-auto" disabled={submitting||lotesAdicionales.length>=19||!lotesDisponiblesProyecto.some(l=>l.idLote!==Number(formLotId)&&!lotesAdicionales.some(x=>x.idLote===l.idLote))}
                     onClick={()=>{setErrorAdicional('');setEditorAdicional(true)}}>Agregar otro lote</Button>}
                   {editorAdicional&&<div className="space-y-2 rounded-xl border border-brand-200 p-3">
                     <label className="block text-xs font-medium">Lote adicional
-                      <Select className="mt-1" value={candidatoAdicional} disabled={cargandoAdicional} onChange={e=>setCandidatoAdicional(e.target.value)}>
+                      <Select className="mt-1" value={candidatoAdicional} disabled={cargandoAdicional} onChange={e=>{setLoteEnConsulta(null);setCandidatoAdicional(e.target.value);setRevisionEnfoque(v=>v+1);}}>
                         <option value="">Seleccione otro lote disponible</option>
                         {lotesDisponiblesProyecto.filter(l=>l.idLote!==Number(formLotId)&&!lotesAdicionales.some(x=>x.idLote===l.idLote)).map(l=><option key={l.idLote} value={l.idLote}>{l.codigo} · {l.areaM2??0} m² · {nombreEtapaLote(l.idLote)??''}</option>)}
                       </Select>
@@ -2598,10 +2807,10 @@ export function Sales() {
                     <strong className="tabular-nums">{formatSoles(totalPrecioSeleccion)}</strong>
                   </div>
                 </>}
-              </div> : <Select
+              </div> : (!formalizacionMultiple||tieneReservasVenta) ? <Select
                 value={formLotId}
                 disabled={tieneReservasVenta || !formProjectId || !formStageId || loadingLots}
-                onChange={(e) => handleSelectLot(e.target.value)}
+                onChange={(e) => {setLoteEnConsulta(null);setRevisionEnfoque(v=>v+1);handleSelectLot(e.target.value);}}
               >
                 <option value="">
                   {loadingLots
@@ -2626,9 +2835,24 @@ export function Sales() {
                   );
                 })}
 
-              </Select>}
+              </Select>:null}
+              {opType==='Venta'&&!asociacionAgrupadaPendiente&&(puedeAgregarVenta||editorVentaAdicional)&&<div className="mt-3 space-y-2">
+                {!editorVentaAdicional?<Button type="button" variant="secondary" icon={PlusIcon} disabled={!candidatosVenta.length||loadingLots||submitting||editorInteres||editorAsesor} onClick={()=>{setVentaCandidato('');setEditorVentaAdicional(true);}}>Agregar otro lote</Button>:
+                  <div className="space-y-2 rounded-xl border border-brand-200 p-3">
+                    <label className="block text-xs font-medium text-brand-700">Lote adicional disponible
+                      <Select className="mt-1" value={ventaCandidato} disabled={loadingLots||submitting} onChange={e=>{setLoteEnConsulta(null);setVentaCandidato(e.target.value);setRevisionEnfoque(v=>v+1);}}>
+                        <option value="">Seleccione otro lote</option>
+                        {candidatosVenta.map(l=><option key={l.idLote} value={l.idLote}>{l.codigo} · {l.nombreManzana??''} · {nombreEtapaLote(l.idLote)??''}</option>)}
+                      </Select>
+                    </label>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button type="button" variant="secondary" onClick={()=>{setVentaCandidato('');setEditorVentaAdicional(false);}}>Cancelar</Button>
+                      <Button type="button" disabled={!candidatosVenta.some(l=>l.idLote===Number(ventaCandidato))||!puedeAgregarVenta||loadingLots||submitting||editorInteres||editorAsesor} onClick={agregarDirectoVenta}>Añadir lote</Button>
+                    </div>
+                  </div>}
+              </div>}
 
-              {opType==='Venta' && formLotId && (
+              {opType==='Venta' && !formalizacionMultiple && formLotId && (
                 <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50 p-3">
                   <p className="text-xs font-medium text-brand-600">
                     Precio oficial del lote
@@ -2706,7 +2930,7 @@ export function Sales() {
                   </p>
                 ) : condicionesVenta ? (
                   <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                    Condiciones contractuales verificadas · Versión {condicionesVenta.version}
+                    Condiciones contractuales verificadas
                   </p>
                 ) : null}
                 {errorPolitica && !consultandoPolitica && (
@@ -2758,7 +2982,15 @@ export function Sales() {
               )
 
             ) : formalizacionMultiple && selectedProspectId ? (
-              <FormalizacionMultiplePanel key={selectedProspectId} idProspecto={Number(selectedProspectId)} reservas={reservasVigentes}
+              <FormalizacionMultiplePanel key={selectedProspectId} idProspecto={Number(selectedProspectId)} reservas={reservasVigentes} directos={ventaDirectos}
+                preferenciasIniciales={preferenciasRecuperadas} onPreparacion={lotes=>{preferenciasVentaRef.current=lotes;}}
+                bloqueado={loadingProjects||loadingStages||loadingLots||editorInteres||editorAsesor||registrandoInteres||guardandoAsesorOperacion||editorVentaAdicional}
+                onConsultar={(id,proyecto)=>{
+                  if(proyecto!==Number(formProjectId)){
+                    setAutoseleccionPendiente({idProyecto:proyecto,idLote:id});setFormProjectId(String(proyecto));
+                  }else consultarUbicacion(id);
+                }}
+                onQuitarDirecto={id=>{setVentaDirectos(prev=>prev.filter(l=>l.idLote!==id));if(Number(formLotId)===id)setFormLotId('');setLoteEnConsulta(null);}}
                 proyectos={availableProjects} compradorExistente={(prospectsList.find(p=>p.id_prospecto===selectedProspectId)?.estado_codigo??'').toUpperCase()==='CONVERTIDO'}
                 puedeReasignar={puedeReasignarComprador} asesorNombre={prospectsList.find(p=>p.id_prospecto===selectedProspectId)?.asesor_nombre??''}
                 observaciones={formObservations} onBusy={setSubmitting} onCompleted={()=>{setIsModalOpen(false);void fetchSalesData();}}/>
@@ -3075,11 +3307,24 @@ export function Sales() {
               <Input
                 type="text"
                 placeholder="Detalle o nota interna..."
+                maxLength={500}
                 value={formObservations}
                 onChange={(e) => setFormObservations(e.target.value)}
               />
             </div>
+            </>}
           </fieldset></form>
+          {mostrarVisorOperacion&&<aside id="operacion-lotes-visor" tabIndex={-1} className="min-w-0 scroll-mt-2 focus:outline-none lg:sticky lg:top-0 lg:max-h-[max(280px,calc(100dvh-220px))] lg:overflow-y-auto lg:overscroll-contain">
+            <button type="button" className="mb-2 w-full rounded-md border border-brand-200 px-3 py-2 text-xs font-medium text-brand-700 lg:hidden" onClick={()=>irASeccionOperacion('operacion-lotes-formulario')}>Volver a lotes seleccionados</button>
+            {selectedProspectId&&formProjectId&&proyectoConInteres
+              ? <LotVisualPickerPanel key={formProjectId} project={Number(formProjectId)} selected={loteVisual}
+                  stageName={loteVisual?nombreEtapaLote(loteVisual.idLote):undefined} focusRevision={revisionEnfoque} selectable={lotesSeleccionablesVisor} onPick={seleccionarDesdePlano} selectionHint={ayudaVisor}/>
+              : <section className="rounded-xl border border-brand-200 bg-brand-50 p-5 text-sm text-brand-600">
+                  <h3 className="mb-2 font-semibold text-brand-900">Vista del lote</h3>
+                  Selecciona el cliente y el proyecto para visualizar sus lotes.
+                </section>}
+          </aside>}
+          </div>
         )}
       </Modal>
 

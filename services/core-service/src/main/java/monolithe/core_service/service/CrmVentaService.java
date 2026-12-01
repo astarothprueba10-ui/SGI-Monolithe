@@ -180,7 +180,7 @@ public class CrmVentaService {
             || request.toString().length()>400000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise las condiciones de los lotes.");
         return ejecutar("""
-            SELECT public.sp_crm_registrar_ventas_multiples_v1(
+            SELECT public.sp_crm_registrar_ventas_multiples_v2(
               CAST(? AS bigint),CAST(? AS jsonb))::text
             """,actor,request.toString());
     }
@@ -334,8 +334,13 @@ public class CrmVentaService {
     @Transactional
     public JsonNode cambiarLoteInteres(Long actor, Long prospecto, Long proyecto, Long lote, Long anterior, String motivo) {
         validarActor(actor);
-        if (prospecto==null || proyecto==null || lote==null || motivo==null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione el lote e indique el motivo.");
+        if (prospecto==null || proyecto==null || lote==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione el lote de interés.");
+        // La primera asignación tiene un motivo de auditoría generado por el sistema.
+        // El procedimiento SQL verifica que el anterior coincida con el interés real.
+        if(anterior==null) motivo="Registro inicial de lote de interés desde Separaciones y Ventas";
+        else if(motivo==null||motivo.trim().length()<5||motivo.trim().length()>500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Indique el motivo del cambio de lote.");
         return ejecutar("""
             SELECT public.sp_crm_cambiar_lote_interes_v1(CAST(? AS bigint),CAST(? AS bigint),
                 CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text
@@ -1258,12 +1263,12 @@ public class CrmVentaService {
     @Transactional(readOnly = true)
     public JsonNode listarCambiosReserva(Long actor,Long prospecto) {
         validarActor(actor);
-        return ejecutar("SELECT public.sp_crm_listar_cambios_reserva_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,prospecto);
+        return ejecutar("SELECT public.sp_crm_listar_cambios_reserva_v2(CAST(? AS bigint),CAST(? AS bigint))::text",actor,prospecto);
     }
     @Transactional
     public JsonNode solicitarCambioReserva(Long actor,monolithe.core_service.dto.CambioReservaRequest req) {
         validarActor(actor);
-        return ejecutar("SELECT public.sp_crm_solicitar_cambio_reserva_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,req.idProspecto(),req.idReserva(),req.idLote(),req.motivo());
+        return ejecutar("SELECT public.sp_crm_solicitar_cambio_reserva_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS jsonb))::text",actor,req.idProspecto(),req.idReserva(),req.idLote(),req.motivo(),req.preparacionVenta()==null?null:req.preparacionVenta().toString());
     }
     @Transactional
     public JsonNode decidirCambioReserva(Long actor,Long solicitud,monolithe.core_service.dto.DecisionCambioReservaRequest req) {

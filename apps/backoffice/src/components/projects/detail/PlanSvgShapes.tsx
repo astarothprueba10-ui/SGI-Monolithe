@@ -40,9 +40,10 @@ function Figura({ figura }: { figura: SvgFigura }) {
 }
 
 export const PlanSvgShapes = memo(function PlanSvgShapes({ documento, lotes, seleccionado, alSeleccionar, alElegirFigura,
-  miniatura=false, vista, alMoverVista, figuraActiva=null }: {
+  miniatura=false, vista, alMoverVista, figuraActiva=null, lotesSeleccionables }: {
   documento: PlanoSvgDocumento; lotes: readonly LoteResponse[]; seleccionado: number | null;
   alSeleccionar?: (id: number) => void; alElegirFigura?: (index: number) => void; miniatura?: boolean;
+  lotesSeleccionables?: ReadonlySet<number>;
   vista?: number[]; alMoverVista?: (v:number[])=>void; figuraActiva?: number|null;
 }) {
   const referencias = useMemo(()=>new Map(lotes.map(l => [l.codigo,l])),[lotes]);
@@ -71,25 +72,19 @@ export const PlanSvgShapes = memo(function PlanSvgShapes({ documento, lotes, sel
     drag.current=null;
     if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
   }
-  return <svg viewBox={box.join(' ')} preserveAspectRatio="xMidYMid meet"
-    aria-label={`Plano vectorial de ${documento.nombreArchivo}`}
-    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
-    onPointerLeave={e=>{if(!drag.current?.moving)up(e);}}
-    onClickCapture={e=>{if(suppressClick.current){e.stopPropagation();suppressClick.current=false;}}}
-    style={miniatura?undefined:{touchAction:zoom?'none':'auto',userSelect:'none'}}
-    className={miniatura ? 'h-full w-full' : `h-[min(75vh,800px)] min-h-[420px] w-full rounded-lg bg-brand-50 ${zoom?'cursor-grab active:cursor-grabbing':''}`}>
-    <rect x={documento.viewBox[0]} y={documento.viewBox[1]}
-      width={documento.viewBox[2]} height={documento.viewBox[3]} fill="#f8fafc"/>
-    {documento.elementos.map((figura,index)=>{
+  // La cámara solo cambia viewBox; las figuras CAD no se reconstruyen por cada cuadro.
+  const figuras=useMemo(()=>documento.elementos.map((figura,index)=>{
       const lote=figura.codigoLote ? referencias.get(figura.codigoLote) : undefined;
       const superficie=figuraVinculable(figura,documento.viewBox);
       const activo=!!lote&&lote.idLote===seleccionado;
       const editing=!!alElegirFigura;
-      const interactivo=!miniatura && superficie && (editing||!!lote);
+      const interactivo=superficie && (miniatura
+        ? !!alSeleccionar && !!lote && !!lotesSeleccionables?.has(lote.idLote)
+        : editing||!!lote);
       const colors=mapLotColors(lote?.codigoEstadoLote,activo);
       const elegido=figuraActiva===index;
       const seleccionar=()=>{if(editing)alElegirFigura?.(index);if(lote)alSeleccionar?.(lote.idLote);};
-      return <g key={index} role={interactivo?'button':'presentation'}
+      return <g key={index} data-lot-id={superficie&&lote?lote.idLote:undefined} role={interactivo?'button':'presentation'}
         tabIndex={interactivo?0:-1} aria-label={interactivo?(lote ? `Lote ${lote.codigo}` : `Figura sin vincular ${index+1}`):undefined}
         pointerEvents={interactivo?'visiblePainted':'none'}
         className={interactivo?(zoom?'cursor-grab':'cursor-pointer'):undefined}
@@ -105,6 +100,16 @@ export const PlanSvgShapes = memo(function PlanSvgShapes({ documento, lotes, sel
         {interactivo && <title>{lote ? `${lote.codigo} · ${lote.nombreEstadoLote??lote.codigoEstadoLote}`
           : 'Figura sin vínculo: selecciónala para asociar un lote'}</title>}
       </g>;
-    })}
+    }),[documento,referencias,seleccionado,alSeleccionar,alElegirFigura,miniatura,lotesSeleccionables,figuraActiva,zoom]);
+  return <svg viewBox={box.join(' ')} preserveAspectRatio="xMidYMid meet"
+    aria-label={`Plano vectorial de ${documento.nombreArchivo}`}
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+    onPointerLeave={e=>{if(!drag.current?.moving)up(e);}}
+    onClickCapture={e=>{if(suppressClick.current){e.stopPropagation();suppressClick.current=false;}}}
+    style={miniatura?undefined:{touchAction:zoom?'none':'auto',userSelect:'none'}}
+    className={miniatura ? 'h-full w-full' : `h-[min(75vh,800px)] min-h-[420px] w-full rounded-lg bg-brand-50 ${zoom?'cursor-grab active:cursor-grabbing':''}`}>
+    <rect x={documento.viewBox[0]} y={documento.viewBox[1]}
+      width={documento.viewBox[2]} height={documento.viewBox[3]} fill="#f8fafc"/>
+    {figuras}
   </svg>;
 });
