@@ -148,7 +148,7 @@ export function Finance() {
             {datos?.items.map(item=><TR key={item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}</TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
-              <TD>{nombresConcepto[item.concepto]??item.concepto}</TD>
+              <TD><span className="block">{nombresConcepto[item.concepto]??item.concepto}</span>{item.tipo==='SEPARACION'&&item.reserva&&<span className="block text-xs text-brand-500">{item.reserva}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
               <TD>{item.metodoPago??'—'}</TD>
               <TD align="right" className="font-medium tabular-nums whitespace-nowrap">{money(item.monto,item.moneda)}</TD>
