@@ -140,15 +140,12 @@ test('publicación presenta errores financieros comprensibles y conserva borrado
   assert.doesNotMatch(sql,/UPDATE public\.cfg_fin_politicas_versiones/);
 });
 
-test('las nuevas políticas permiten rango y fija, preservando la lectura histórica y la herencia general',()=>{
+test('se conservan las tres modalidades de inicial y el mensaje de indisponibilidad MFA',()=>{
   const ui=read('../src/components/financing/PublicarPoliticaFinancieraPanel.tsx');
   const auth=read('../../../services/auth-service/src/main/java/monolithe/auth_service/service/FinancingPolicyPublicationService.java');
-  assert.ok(ui.includes('<option value="RANGO">Rango de inicial</option>'));
-  assert.ok(ui.includes('<option value="FIJA">Inicial fija</option>'));
-  assert.ok(ui.includes('<option value="MINIMA" disabled>'));
-  assert.ok(ui.includes("borrador.modoInicial==='MINIMA' && borrador.modoAplicacion!=='GENERAL'"));
-  assert.ok(auth.includes('"MINIMA".equals(borrador.get("modoInicial")) && !heredaGeneral'));
-  assert.ok(auth.includes('"GENERAL".equals(borrador.get("modoAplicacion"))'));
+  for(const modo of ['MINIMA','RANGO','FIJA']) assert.ok(ui.includes('<option value="'+modo+'">'));
+  assert.ok(ui.includes("modo==='MINIMA' || modo==='RANGO'"));
+  assert.ok(!auth.includes('Seleccione rango de inicial o inicial fija para una nueva política.'));
   assert.ok(ui.includes("etapa === 'totp' && status === 503"));
 });
 
