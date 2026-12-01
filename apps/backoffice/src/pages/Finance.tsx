@@ -150,12 +150,12 @@ export function Finance() {
             head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}{item.origen==='DECLARADO_VENTA'&&<span className="block text-xs text-brand-500">Registro</span>}</TD>
-              <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Sin código de pago':item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
+              <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
               <TD><span className="block">{nombresConcepto[item.concepto]??item.concepto}</span>{(item.tipo==='SEPARACION'?item.reserva:item.venta)&&<span className="block text-xs text-brand-500">{item.tipo==='SEPARACION'?item.reserva:item.venta}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
               <TD>{item.metodoPago??'—'}</TD>
               <TD align="right" className="font-medium tabular-nums whitespace-nowrap">{money(item.monto,item.moneda)}</TD>
-              <TD><StatusBadge status={estados[item.estado]??item.estado} className={tono(item.estado)}/>{item.origen==='DECLARADO_VENTA'&&<span className="block text-xs text-brand-500">Declarado</span>}</TD>
+              <TD><StatusBadge status={estados[item.estado]??item.estado} className={tono(item.estado)}/></TD>
               <TD><Button icon={EyeIcon} variant="ghost" size="sm" onClick={()=>setDetalle(item)}>Ver</Button></TD>
             </TR>)}
           </Table>}
@@ -166,7 +166,7 @@ export function Finance() {
     </>}
     <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del cobro" description="Consulta de la operación. No modifica ni aplica pagos." width="max-w-2xl">
       {detalle&&<div className="space-y-4">
-        <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??detalle.concepto} · {estados[detalle.estado]??detalle.estado}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Sin código de pago':detalle.codigo}</p></div>
+        <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??detalle.concepto} · {estados[detalle.estado]??detalle.estado}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
         {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Revisión y cobros de ventas.</Alert>}
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
@@ -175,7 +175,9 @@ export function Finance() {
             ['Método de pago',detalle.metodoPago],['Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
             [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOperacion)],['Fecha de confirmación',fecha(detalle.fechaConfirmacion)],
-            [detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobante]
+            [detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante],
+            ...(detalle.codigoVisible&&detalle.codigoVisible!==detalle.codigo?[['Código original del pago',detalle.codigo]]:[]),
+            ...(detalle.comprobanteVisible&&detalle.comprobanteVisible!==detalle.comprobante?[['Código original del voucher',detalle.comprobante]]:[])
           ].map(([label,value])=><div key={label} className="min-w-0 border-b border-brand-100 pb-2"><dt className="text-xs text-brand-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-brand-900">{value??'—'}</dd></div>)}
         </dl>
         {detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo)?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible mediante la consulta de vouchers de esta operación.</p>}

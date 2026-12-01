@@ -47,3 +47,18 @@ test('historial unifica columnas y conserva sólo cinco filtros visibles',()=>{
   assert.ok(ui.indexOf('title="Pagos confirmados por mes"')<ui.indexOf('title="Historial de cobros"'));
   assert.doesNotMatch(ui,/No es un libro contable/);
 });
+
+test('códigos visibles conservan referencias históricas y no simulan pagos',()=>{
+  assert.match(ui,/Pendiente de conciliación/);
+  assert.doesNotMatch(ui,/>Declarado<\/span>/);
+  assert.match(ui,/item.codigoVisible\?\?item.codigo/);
+  assert.match(ui,/Código original del pago/);
+  assert.match(ui,/Código original del voucher/);
+  const root=path.resolve(__dirname,'../../..');
+  const sql=fs.readFileSync(path.join(root,'database/migrations/179_fin_historial_nomenclatura_visible_v1.sql'),'utf8');
+  assert.match(sql,/CASE WHEN c\."idPago" IS NOT NULL THEN 'PAG-'/);
+  assert.match(sql,/CASE WHEN c\."idVoucher" IS NOT NULL THEN 'VOU-'/);
+  assert.match(sql,/greatest\(6,length\(c\."idPago"::text\)\)/);
+  assert.match(sql,/b\."codigoVisible",b\."comprobanteVisible"/);
+  assert.doesNotMatch(sql,/\bUPDATE\s+public\.|\bINSERT\s+INTO\s+public\./i);
+});
