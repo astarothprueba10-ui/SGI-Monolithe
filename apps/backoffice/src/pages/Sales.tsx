@@ -1893,22 +1893,7 @@ export function Sales() {
 
       {tab === 'Agrupadas' && (
         <Gate permission="sales.view">
-          <OperacionesAgrupadasPanel onPrepararVenta={(datos)=>{
-            setOrigenPlano({
-              idProyecto:datos.idProyecto,idEtapa:datos.idEtapa,
-              idLote:datos.idLote,operacion:'Venta'
-            });
-            setPreseleccionAgrupada(datos);
-            setAsociacionAgrupadaPendiente({
-              idOperacion:datos.idOperacion,idLote:datos.idLote,
-              idProspecto:datos.idProspecto,modalidad:datos.modalidad
-            });
-            setTab('Venta');
-            handleOpenModal();
-            toast.info('Formaliza el lote de la negociación',{
-              description:'Los datos del cliente y lote se preseleccionarán; la compra se valida individualmente.'
-            });
-          }}/>
+          <OperacionesAgrupadasPanel />
         </Gate>
       )}
 
