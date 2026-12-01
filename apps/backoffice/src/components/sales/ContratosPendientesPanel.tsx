@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { FileText, Search } from 'lucide-react';
+import { FileText, Search, RefreshCw, ChevronDown } from 'lucide-react';
+import { SalesStatusFilter, type StatusOption } from './SalesStatusFilter';
+type FiltroFirma='TODOS'|'SIN_PDF'|'CON_PDF';
+const FILTROS_FIRMA:readonly StatusOption<FiltroFirma>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'SIN_PDF',label:'Pendientes de PDF',tone:'warning'},{value:'CON_PDF',label:'Pendientes de revisión',tone:'info'}];
 import {
     crmBackend,
     type CrmPendingContractsPage
@@ -21,6 +24,7 @@ export function ContratosPendientesPanel() {
     const [consulta, setConsulta] = useState('');
     const [pagina, setPagina] = useState(1);
     const [revision, setRevision] = useState(0);
+    const [filtro,setFiltro]=useState<FiltroFirma>('TODOS');
 
     const [datos, setDatos] =
         useState<CrmPendingContractsPage | null>(null);
@@ -34,12 +38,19 @@ export function ContratosPendientesPanel() {
         setCargando(true);
         setError(null);
 
-        crmBackend
-            .listarContratosPendientes(
-                consulta,
-                pagina,
-                TAMANO_PAGINA
-            )
+        const cargar=async():Promise<CrmPendingContractsPage>=>{
+            if(filtro==='TODOS')return crmBackend.listarContratosPendientes(consulta,pagina,TAMANO_PAGINA);
+            const primera=await crmBackend.listarContratosPendientes(consulta,1,100);
+            const items=[...primera.items];
+            const tamano=primera.tamano||100;
+            for(let p=2;activo&&p<=Math.ceil(primera.total/tamano);p++){
+                const siguiente=await crmBackend.listarContratosPendientes(consulta,p,tamano);
+                items.push(...siguiente.items);
+            }
+            const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='CON_PDF'?c.tieneEvidencia:!c.tieneEvidencia);
+            return {...primera,items:filtrados.slice((pagina-1)*TAMANO_PAGINA,pagina*TAMANO_PAGINA),total:filtrados.length,pagina,tamano:TAMANO_PAGINA};
+        };
+        cargar()
             .then((respuesta) => {
                 if (activo) {
                     setDatos(respuesta);
@@ -62,7 +73,7 @@ export function ContratosPendientesPanel() {
         return () => {
             activo = false;
         };
-    }, [consulta, pagina, revision]);
+    }, [consulta, pagina, revision, filtro]);
 
     const buscar = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -135,9 +146,9 @@ export function ContratosPendientesPanel() {
 
 
     return (
-        <section className="mb-6 rounded-xl border border-brand-100 bg-white p-5">
+        <section className="mb-6 space-y-4 rounded-2xl border border-brand-100 bg-white p-4 shadow-sm sm:p-5">
 
-            <div className="mb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-brand-900">
                     <FileText className="h-5 w-5" />
                     Contratos pendientes de firma
@@ -148,11 +159,11 @@ export function ContratosPendientesPanel() {
                     flujo CRM. Los PDF cargados quedan pendientes
                     de verificación.
                 </p>
-            </div>
+            </div><button type="button" disabled={cargando} onClick={()=>{setPagina(1);setRevision(v=>v+1);}} className="inline-flex items-center gap-2 rounded-xl border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-800 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Actualizar</button></div>
 
             <form
                 onSubmit={buscar}
-                className="mb-5 flex flex-wrap gap-2"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-3"
             >
                 <input
                     type="search"
@@ -170,6 +181,7 @@ export function ContratosPendientesPanel() {
                     <Search className="h-4 w-4" />
                     Buscar
                 </button>
+                <SalesStatusFilter value={filtro} options={FILTROS_FIRMA} onChange={v=>{setFiltro(v);setPagina(1);}} label="Filtrar contratos pendientes"/>
             </form>
 
             {cargando ? (
@@ -194,7 +206,7 @@ export function ContratosPendientesPanel() {
                     <FileText className="mx-auto mb-2 h-8 w-8 text-brand-400" />
 
                     <p className="text-sm font-medium text-brand-800">
-                        No hay contratos pendientes de firma
+                        No hay contratos para el filtro seleccionado
                     </p>
 
                     <p className="mt-1 text-xs text-brand-500">
@@ -207,11 +219,11 @@ export function ContratosPendientesPanel() {
                     {datos.items.map((contrato) => (
                         <div
                             key={contrato.idContrato}
-                            className="rounded-xl border border-brand-100 p-4"
+                            className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm"
                         >
-                            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-brand-100 bg-brand-50/60 p-4 sm:px-5">
                                 <div>
-                                    <h3 className="text-sm font-semibold text-brand-900">
+                                    <h3 className="text-base font-bold text-brand-900">
                                         {contrato.codigoContrato}
                                     </h3>
 
@@ -235,12 +247,13 @@ export function ContratosPendientesPanel() {
                                         {formatoMoneda.format(contrato.montoVenta)}
                                     </p>
 
-                                    <span className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
-                                        Pendiente de firma
+                                    <span className={'mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold '+(contrato.tieneEvidencia?'bg-sky-50 text-sky-800':'bg-amber-50 text-amber-800')}>
+                                        {contrato.tieneEvidencia?'Pendiente de revisión':'Pendiente de PDF'}
                                     </span>
                                 </div>
                             </div>
 
+                            <div className="space-y-3 p-4 sm:px-5">
                             {contrato.tieneEvidencia && (
                                 <div className="mb-4 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
                                     PDF registrado:
@@ -250,6 +263,7 @@ export function ContratosPendientesPanel() {
                                 </div>
                             )}
 
+                            <Gate permission="sales.edit"><details className="group rounded-xl border border-brand-100 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-brand-800">Gestionar PDF contractual <ChevronDown className="h-4 w-4 group-open:rotate-180"/></summary><div className="border-t border-brand-100 p-3">
                             <ContratoPdfUploader
                                 idContrato={contrato.idContrato}
                                 codigoContrato={contrato.codigoContrato}
@@ -258,8 +272,8 @@ export function ContratosPendientesPanel() {
                                     setRevision((v) => v + 1);
                                 }}
                             />
-
-
+                            </div></details></Gate>
+                            <div className="flex flex-wrap justify-end gap-2">
                             <Gate permission="sales.approve">
                                 {contrato.tieneEvidencia &&
                                     contrato.idArchivoVigente != null && (
@@ -302,6 +316,7 @@ export function ContratosPendientesPanel() {
                                     )}
                             </Gate>
 
+                            </div></div>
                         </div>
                     ))}
 
