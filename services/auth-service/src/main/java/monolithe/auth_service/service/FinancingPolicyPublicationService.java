@@ -55,6 +55,12 @@ public class FinancingPolicyPublicationService {
     private String json(Map<String,Object> borrador) {
         if (borrador==null || borrador.isEmpty() || borrador.size()>16)
             throw error(HttpStatus.BAD_REQUEST,"La propuesta está incompleta.");
+        // Las políticas anteriores conservan su modalidad. Solo la herencia de una
+        // política general existente puede seguir representando MINIMA.
+        boolean heredaGeneral = borrador.get("idProyecto") != null
+                && "GENERAL".equals(borrador.get("modoAplicacion"));
+        if ("MINIMA".equals(borrador.get("modoInicial")) && !heredaGeneral)
+            throw error(HttpStatus.BAD_REQUEST,"Seleccione rango de inicial o inicial fija para una nueva política.");
         try { return jsonMapper.writeValueAsString(borrador); }
         catch (JacksonException ex) { throw error(HttpStatus.BAD_REQUEST,"Propuesta con formato incorrecto."); }
     }
