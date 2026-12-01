@@ -42,7 +42,7 @@ export function EditarDatosCompradorModal({
   const actualizarConyuge = (campo: keyof CrmDatosConyugeVenta, valor: string) => {
     setConyuge(prev => ({
       ...prev,
-      ...(campo === 'numeroDocumento' && valor!==prev.numeroDocumento ? {nombres:'',apellidoPaterno:'',apellidoMaterno:'',telefono:'',correo:''} : {}),
+      ...(campo === 'numeroDocumento' && (prev.tipoDocumento==='PASAPORTE'?valor.replace(/[^A-Za-z0-9]/g,'').toUpperCase():valor.replace(/\D/g,''))!==prev.numeroDocumento ? {nombres:'',apellidoPaterno:'',apellidoMaterno:'',telefono:'',correo:''} : {}),
       [campo]: campo === 'telefono' ? valor.replace(/[^0-9+]/g, '')
         : campo === 'numeroDocumento' ? (prev.tipoDocumento === 'PASAPORTE'
           ? valor.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
