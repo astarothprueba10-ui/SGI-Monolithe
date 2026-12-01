@@ -1486,85 +1486,15 @@ public class CrmVentaService {
             ||moneda==null||!moneda.matches("[A-Z]{3}")||(inicio!=null&&fin!=null&&inicio.isAfter(fin))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Filtros del historial inválidos.");
         }
-        // Reutiliza la comprobación de finance.view en PostgreSQL antes de consultar.
-        movimientosFinancierosReales(actor,"",1,1);
+        // El rol JDBC no tiene acceso directo a las cargas ni a las funciones auxiliares.
+        // El procedimiento valida finance.view y conserva los privilegios mínimos.
         return ejecutar("""
-            WITH f AS (
-             SELECT CAST(? AS text) texto,CAST(? AS text) concepto,CAST(? AS text) estado,
-             CAST(? AS date) desde,CAST(? AS date) hasta,CAST(? AS text) proyecto,
-             CAST(? AS text) moneda,CAST(? AS integer) pagina,CAST(? AS integer) tamano
-            ), base AS (
-             SELECT p.id_pago AS "idPago",p.codigo,p.fecha_operacion AS "fechaOperacion",
-             p.fecha_confirmacion AS "fechaConfirmacion",p.monto,ep.codigo AS estado,
-             CASE WHEN p.id_reserva IS NOT NULL THEN 'SEPARACION' WHEN p.id_plan_pago IS NOT NULL THEN 'FINANCIAMIENTO'
-             WHEN p.id_venta IS NOT NULL THEN 'VENTA' ELSE 'OTRO' END AS tipo,
-             CASE WHEN p.id_reserva IS NOT NULL THEN 'SEPARACION'
-             WHEN p.id_plan_pago IS NOT NULL AND EXISTS(SELECT 1 FROM public.pag_cargas_voucher_inicial_v1 ci WHERE ci.id_pago=p.id_pago) THEN 'INICIAL'
-             WHEN p.id_plan_pago IS NOT NULL AND EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_pago=p.id_pago) THEN 'CUOTA'
-             WHEN p.id_plan_pago IS NOT NULL THEN 'FINANCIAMIENTO'
-             WHEN p.id_venta IS NOT NULL AND mv.codigo='CONTADO' THEN 'CONTADO'
-             WHEN p.id_venta IS NOT NULL THEN 'VENTA' ELSE 'OTRO' END AS concepto,
-             v.codigo AS venta,r.codigo AS reserva,p.numero_operacion AS referencia,
-             vo.codigo AS comprobante,vo.id_voucher AS "idVoucher",ev.codigo AS "estadoVoucher",
-             coalesce(ap.aplicado,0)+coalesce(public.fn_sep_grupo_pago_aplicado_v1(p.id_pago),0) AS "montoAplicado",
-             nullif(trim(concat_ws(' ',per.nombres,per.apellido_paterno,per.apellido_materno)),'') AS cliente,
-             ip.nombre AS proyecto,l.codigo AS lote,mp.nombre AS "metodoPago",
-             cf.cuentas AS "cuentaReceptora",mon.codigo AS moneda,p.id_plan_pago AS "idPlanPago"
-             FROM public.pag_pagos p JOIN public.cfg_estados_pago ep ON ep.id_estado_pago=p.id_estado_pago
-             LEFT JOIN public.pag_planes_pago pp ON pp.id_plan_pago=p.id_plan_pago
-             LEFT JOIN public.ven_ventas v ON v.id_venta=coalesce(p.id_venta,pp.id_venta)
-             LEFT JOIN public.ven_reservas r ON r.id_reserva=p.id_reserva
-             LEFT JOIN public.cfg_modalidades_venta mv ON mv.id_modalidad_venta=v.id_modalidad_venta
-             LEFT JOIN public.inm_lotes l ON l.id_lote=coalesce(r.id_lote,v.id_lote)
-             LEFT JOIN public.inm_proyectos ip ON ip.id_proyecto=l.id_proyecto
-             LEFT JOIN LATERAL (SELECT cl.id_persona FROM public.ven_ventas_clientes vc
-             JOIN public.crm_clientes cl ON cl.id_cliente=vc.id_cliente
-             WHERE vc.id_venta=v.id_venta AND vc.titular ORDER BY vc.id_venta_cliente LIMIT 1) titular ON true
-             LEFT JOIN public.core_personas per ON per.id_persona=coalesce(r.id_persona,titular.id_persona)
-             LEFT JOIN public.cfg_metodos_pago mp ON mp.id_metodo_pago=p.id_metodo_pago
-             LEFT JOIN public.cfg_monedas mon ON mon.id_moneda=p.id_moneda
-             LEFT JOIN LATERAL (SELECT z.codigo,z.id_voucher,z.id_estado_voucher FROM public.pag_vouchers z
-             WHERE z.id_pago=p.id_pago AND z.activo ORDER BY z.numero_version DESC,z.id_voucher DESC LIMIT 1) vo ON true
-             LEFT JOIN public.cfg_estados_voucher ev ON ev.id_estado_voucher=vo.id_estado_voucher
-             LEFT JOIN LATERAL (SELECT sum(a.monto_aplicado) aplicado FROM public.pag_aplicaciones_pago a
-             WHERE a.id_pago=p.id_pago AND a.activo) ap ON true
-             LEFT JOIN LATERAL (SELECT string_agg(DISTINCT c.nombre,', ' ORDER BY c.nombre) cuentas
-             FROM public.fin_movimientos fm JOIN public.fin_cuentas_financieras c ON c.id_cuenta_financiera=fm.id_cuenta_financiera
-             JOIN public.cfg_estados_movimiento_financiero em ON em.id_estado_movimiento_financiero=fm.id_estado_movimiento_financiero
-             WHERE fm.id_pago=p.id_pago AND em.codigo<>'ANULADO') cf ON true
-            ), filtrado AS (
-             SELECT b.* FROM base b CROSS JOIN f WHERE b.moneda=f.moneda
-             AND (f.concepto='TODOS' OR b.concepto=f.concepto)
-             AND (f.estado='TODOS' OR b.estado=f.estado)
-             AND (f.desde IS NULL OR (b."fechaOperacion" AT TIME ZONE 'America/Lima')::date>=f.desde)
-             AND (f.hasta IS NULL OR (b."fechaOperacion" AT TIME ZONE 'America/Lima')::date<=f.hasta)
-             AND (f.proyecto='' OR b.proyecto=f.proyecto)
-             AND (f.texto='' OR strpos(lower(concat_ws(' ',b.codigo,b.referencia,b.venta,b.reserva,b.comprobante,b.cliente,b.lote,b.proyecto)),lower(f.texto))>0)
-            ), resumen AS (
-             SELECT count(*) total,coalesce(sum(monto) FILTER(WHERE estado='CONFIRMADO'),0) confirmado,
-             coalesce(sum(monto) FILTER(WHERE estado='REGISTRADO'),0) registrado,
-             coalesce(sum(monto) FILTER(WHERE estado='ANULADO'),0) anulado,
-             coalesce(sum("montoAplicado") FILTER(WHERE estado='CONFIRMADO'),0) aplicado,
-             coalesce(sum(greatest(monto-"montoAplicado",0)) FILTER(WHERE estado='CONFIRMADO' AND "idPlanPago" IS NOT NULL),0) sin_imputar FROM filtrado
-            ), pagina AS (
-             SELECT * FROM filtrado ORDER BY "fechaOperacion" DESC,"idPago" DESC
-             LIMIT (SELECT tamano FROM f) OFFSET (SELECT (pagina-1)*tamano FROM f)
-            )
-            SELECT jsonb_build_object('pagina',f.pagina,'tamano',f.tamano,'total',s.total,
-             'paginas',greatest(1,ceil(s.total::numeric/f.tamano)::int),
-             'items',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY p."fechaOperacion" DESC,p."idPago" DESC) FROM pagina p),'[]'::jsonb),
-             'resumen',jsonb_build_object('confirmado',s.confirmado,'registrado',s.registrado,'anulado',s.anulado,
-             'aplicado',s.aplicado,'confirmadoSinImputarFinanciamiento',s.sin_imputar),
-             'proyectos',coalesce((SELECT jsonb_agg(nombre ORDER BY nombre) FROM (SELECT DISTINCT proyecto AS nombre FROM base WHERE proyecto IS NOT NULL) q),'[]'::jsonb),
-             'monedas',coalesce((SELECT jsonb_agg(codigo ORDER BY codigo) FROM public.cfg_monedas WHERE activo),'[]'::jsonb),
-             'meses',coalesce((SELECT jsonb_agg(jsonb_build_object('mes',to_char(g.mes,'MM/YYYY'),'confirmado',
-             coalesce((SELECT sum(b.monto) FROM filtrado b WHERE b.estado='CONFIRMADO'
-             AND (b."fechaConfirmacion" AT TIME ZONE 'America/Lima')>=g.mes
-             AND (b."fechaConfirmacion" AT TIME ZONE 'America/Lima')<g.mes+interval '1 month'),0)) ORDER BY g.mes)
-             FROM generate_series(date_trunc('month',now() AT TIME ZONE 'America/Lima')-interval '5 months',
-             date_trunc('month',now() AT TIME ZONE 'America/Lima'),interval '1 month') g(mes)),'[]'::jsonb)
-             )::text AS resultado FROM f CROSS JOIN resumen s
-            """,texto,concepto,estado,inicio==null?null:inicio.toString(),fin==null?null:fin.toString(),pr,moneda,page,size);
+            SELECT sgi_finanzas_privado.sp_fin_historial_cobros_v1(
+              CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),
+              CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),
+              CAST(? AS integer),CAST(? AS integer)
+            )::text
+            """,actor,texto,concepto,estado,inicio==null?null:inicio.toString(),fin==null?null:fin.toString(),pr,moneda,page,size);
     }
 
     /** Alertas próximas y vencidas verificadas, limitadas a la cartera del JWT. */
