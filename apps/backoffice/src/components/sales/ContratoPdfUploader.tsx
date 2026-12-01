@@ -95,7 +95,7 @@ export function ContratoPdfUploader({
 
         <div>
           <label
-            htmlFor="contrato-pdf"
+            htmlFor={`contrato-pdf-${idContrato}`}
             className="mb-2 block text-xs font-medium text-brand-700"
           >
             Seleccionar documento PDF
@@ -103,7 +103,7 @@ export function ContratoPdfUploader({
 
           <input
             key={inputKey}
-            id="contrato-pdf"
+            id={`contrato-pdf-${idContrato}`}
             type="file"
             accept=".pdf,application/pdf"
             disabled={subiendo || !contratoValido}
@@ -112,7 +112,7 @@ export function ContratoPdfUploader({
                 event.target.files?.[0] ?? null
               );
             }}
-            className="block w-full rounded-lg border border-brand-200 p-2 text-xs text-brand-700"
+            className="block w-full rounded-xl border border-dashed border-brand-200 bg-brand-50/60 p-3 text-xs text-brand-700 file:mr-3 file:rounded-lg file:border file:border-brand-200 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-brand-800"
           />
         </div>
 
