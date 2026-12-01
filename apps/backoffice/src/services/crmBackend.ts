@@ -712,12 +712,13 @@ export interface CrmMovimientosFinanzasReal {
   meses:{mes:string;confirmado:number}[];
 }
 
-export interface CrmHistorialCobro extends CrmMovimientoFinanzasReal {
+export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'> {
+  idPago:number|null; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'; idVenta?:number|null;
   concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
   reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
   moneda:string; idVoucher:number|null;
 }
-export interface CrmHistorialCobros extends CrmMovimientosFinanzasReal {
+export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
   items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[];
 }
 export interface CrmImputacionPendiente {

@@ -27,11 +27,11 @@ test('historial conserva privilegios mínimos del usuario JDBC',()=>{
 });
 
 test('historial usa tabla con desplazamiento y paginación común',()=>{
-  assert.match(ui,/<Table columnWidths=\{soloSeparaciones\?/);
+  assert.match(ui,/<Table columnWidths=\{\[/);
   assert.match(ui,/<Pagination page=\{datos.pagina\} pageSize=\{TAMANO_PAGINA\}/);
   assert.match(ui,/tamano:TAMANO_PAGINA/);
   assert.match(ui,/<TH>Fecha<\/TH><TH>Pago \/ cliente<\/TH><TH>Concepto<\/TH><TH>Proyecto \/ lote<\/TH><TH>Método<\/TH>/);
-  assert.match(ui,/!soloSeparaciones&&<TH align="right">Aplicado/);
+  assert.doesNotMatch(ui,/<TH align="right">Aplicado/);
   assert.doesNotMatch(ui,/<TH>Estado \/ voucher<\/TH>/);
 });
 test('detalle diferencia separación y efectivo, conserva comprobante',()=>{
@@ -39,4 +39,11 @@ test('detalle diferencia separación y efectivo, conserva comprobante',()=>{
   assert.match(ui,/esEfectivo\(detalle.metodoPago\)\?'No aplica'/);
   assert.match(ui,/Importe aplicado a venta/);
   assert.match(ui,/\['Estado del voucher',detalle.estadoVoucher\]/);
+});
+
+test('historial unifica columnas y conserva sólo cinco filtros visibles',()=>{
+  assert.match(ui,/CONTADO:'Contado'\};/);
+  assert.match(ui,/item.origen==='DECLARADO_VENTA'/);
+  assert.ok(ui.indexOf('title="Pagos confirmados por mes"')<ui.indexOf('title="Historial de cobros"'));
+  assert.doesNotMatch(ui,/No es un libro contable/);
 });
