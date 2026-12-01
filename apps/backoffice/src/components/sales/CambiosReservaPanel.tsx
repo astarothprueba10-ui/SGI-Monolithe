@@ -9,6 +9,9 @@ import { Button } from '../ui/Button';
 import { Select, Input } from '../ui/Field';
 import { Card } from '../ui/Card';
 import { Modal } from '../ui/Modal';
+import { SalesStatusFilter, type StatusOption } from './SalesStatusFilter';
+type FiltroSolicitud='TODAS'|'APROBADA'|'PENDIENTE'|'RECHAZADA';
+const FILTROS_SOLICITUD:readonly StatusOption<FiltroSolicitud>[]=[{value:'TODAS',label:'Todas',tone:'neutral'},{value:'APROBADA',label:'Aprobadas',tone:'success'},{value:'PENDIENTE',label:'Pendientes',tone:'warning'},{value:'RECHAZADA',label:'Rechazadas',tone:'danger'}];
 const errorText=(e:unknown)=>e instanceof Error?e.message:'No se pudo completar la operación.';
 const fechaSolicitud=(fecha:string)=>{
  const d=new Date(fecha);
@@ -55,6 +58,8 @@ function EfectoSolicitud({s}:{s:CrmCambioReserva}){
 }
 export function CambiosReservaPanel({onRecuperar}:{onRecuperar?:(solicitud:CrmCambioReserva)=>void}){
  const [items,setItems]=useState<CrmCambioReserva[]>([]);
+ const [filtro,setFiltro]=useState<FiltroSolicitud>('TODAS');
+ const visibles=items.filter(s=>filtro==='TODAS'||s.estado===filtro);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const [rev,setRev]=useState(0);
@@ -101,11 +106,12 @@ export function CambiosReservaPanel({onRecuperar}:{onRecuperar?:(solicitud:CrmCa
    <div className="flex flex-wrap items-center justify-between gap-3">
     <div><h3 className="font-semibold text-brand-900">Solicitudes de cambio de reserva</h3>
     <p className="text-xs text-brand-600">Consulta los cambios de lote y proyecto. Solo Gerencia o Supervisión puede aprobar.</p></div>
-    <Button icon={RefreshCwIcon} disabled={loading||busy} onClick={()=>{setLoading(true);setRev(n=>n+1);}}>Actualizar</Button>
+    <div className="flex flex-wrap items-center gap-2"><SalesStatusFilter value={filtro} options={FILTROS_SOLICITUD} onChange={setFiltro} label="Filtrar solicitudes"/><Button icon={RefreshCwIcon} disabled={loading||busy} onClick={()=>{setLoading(true);setRev(n=>n+1);}}>Actualizar</Button></div>
    </div>
    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-   {loading?<p role="status" className="text-sm text-brand-500">Consultando solicitudes…</p>:!items.length&&!error?<p className="text-sm text-brand-500">No tienes solicitudes de cambio.</p>:null}
-   {items.map(s=><article key={s.idSolicitud} className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
+   {loading?<p role="status" className="text-sm text-brand-500">Consultando solicitudes…</p>:!visibles.length&&!error?<p className="rounded-xl bg-brand-50 p-5 text-center text-sm text-brand-500">No hay solicitudes con el estado seleccionado.</p>:null}
+   {!loading&&!error&&<p className="text-xs text-brand-500">{visibles.length} de {items.length} solicitudes</p>}
+   {!loading&&!error&&visibles.map(s=><article key={s.idSolicitud} className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
     <header className="flex flex-wrap items-start justify-between gap-3 border-b border-brand-100 bg-brand-50/50 px-4 py-3 sm:px-5">
      <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2 text-xs text-brand-600"><span className="rounded-md border border-brand-200 bg-white px-2 py-0.5 font-semibold">Solicitud #{s.idSolicitud}</span><span>{s.codigoReserva}</span></div>
