@@ -1083,7 +1083,7 @@ export function Sales() {
     formLotId
   ]);
 
-  const archivosVentaObligatorios = formSaleModality === 'FINANCIADA' || formPaymentMethod !== 'EFECTIVO';
+  const archivosVentaObligatorios = formPaymentMethod !== 'EFECTIVO';
   const requiereNumeroOperacionVenta = ['TRANSFERENCIA','DEPOSITO','YAPE_PLIN']
     .includes(formPaymentMethod);
   const agregarComprobantesVenta = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1167,7 +1167,7 @@ export function Sales() {
       return;
     }
 
-    if(esFinanciada && montoInicial>reservaAplicable && comprobantesVenta.length!==1){toast.error('Adjunte un único comprobante para la inicial adicional.');return;}
+    if(esFinanciada && montoInicial>reservaAplicable && (formPaymentMethod==='EFECTIVO'?comprobantesVenta.length>1:comprobantesVenta.length!==1)){toast.error('Adjunte un único comprobante para la inicial adicional.');return;}
     const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
     if (errorPago) {
       toast.error(errorPago);
@@ -1334,7 +1334,13 @@ export function Sales() {
       const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
       if (errorPago) throw new Error(errorPago);
       const cargados: CrmVoucherVenta[] = [];
-      for (const archivo of comprobantesVenta) {
+      const archivosPago = [...comprobantesVenta];
+      const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
+      if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
+        const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
+        archivosPago.push(await crearConstanciaEfectivo(solicitud.datos.idProspecto,solicitud.datos.idLote,Math.round(importe*100),[solicitud.datos.idLote]));
+      }
+      for (const archivo of archivosPago) {
         const cargado = await crmBackend.subirComprobanteVenta(solicitud.datos, archivo);
         cargados.push(cargado);
       }
@@ -3275,8 +3281,9 @@ export function Sales() {
                     onChange={agregarComprobantesVenta}
                     className="block w-full min-w-0 text-xs text-brand-700 file:mr-3 file:rounded-md file:border file:border-brand-200 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-800 hover:file:bg-brand-50" />
                   <p className="text-[11px] text-brand-500">
-                    {formSaleModality==='FINANCIADA'?'Un comprobante por inicial.':'Hasta 8 archivos.'} PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
+                    {formSaleModality==='FINANCIADA'?'Máximo un comprobante por inicial.':'Hasta 8 archivos.'} PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
                   </p>
+                  {formPaymentMethod==='EFECTIVO'&&!comprobantesVenta.length&&<p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">Se generará una declaración interna de efectivo pendiente de verificación de caja por Finanzas.</p>}
                   {comprobantesVenta.length > 0 && (
                     <ul className="space-y-1.5">
                       {comprobantesVenta.map((archivo, indice) => (
