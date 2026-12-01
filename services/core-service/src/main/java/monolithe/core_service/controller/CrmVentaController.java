@@ -822,6 +822,24 @@ public class CrmVentaController {
                     .body(service.movimientosFinancierosReales(obtenerActor(jwt),busqueda,pagina,tamano));
         }
 
+
+        @GetMapping("/finanzas/historial-cobros")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<JsonNode> historialCobros(
+                @AuthenticationPrincipal Jwt jwt,
+                @RequestParam(defaultValue = "") String busqueda,
+                @RequestParam(defaultValue = "TODOS") String concepto,
+                @RequestParam(defaultValue = "TODOS") String estado,
+                @RequestParam(required = false) String desde,
+                @RequestParam(required = false) String hasta,
+                @RequestParam(defaultValue = "") String proyecto,
+                @RequestParam(defaultValue = "PEN") String moneda,
+                @RequestParam(defaultValue = "1") Integer pagina,
+                @RequestParam(defaultValue = "20") Integer tamano) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(service.historialCobros(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano));
+        }
+
     /** Alerta dinámica de cuotas: sin información fuera de la cartera del JWT. */
         @GetMapping("/financiamiento/alertas")
         @PreAuthorize("hasAuthority('sales.view')")

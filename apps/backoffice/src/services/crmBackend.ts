@@ -712,6 +712,14 @@ export interface CrmMovimientosFinanzasReal {
   meses:{mes:string;confirmado:number}[];
 }
 
+export interface CrmHistorialCobro extends CrmMovimientoFinanzasReal {
+  concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
+  reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
+  moneda:string; idVoucher:number|null;
+}
+export interface CrmHistorialCobros extends CrmMovimientosFinanzasReal {
+  items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[];
+}
 export interface CrmImputacionPendiente {
   id_pago:number;
   codigo_pago:string;
@@ -2047,6 +2055,13 @@ export const crmBackend = {
 
   reservasVencidasRevision: () => coreApi.get<CrmReservasVencidasRevision>(
     '/crm/finanzas/separaciones/vencidas-revision'
+  ),
+
+  listarHistorialCobros: (params:{
+    busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;
+  }={}) => coreApi.get<CrmHistorialCobros>(
+    `/crm/finanzas/historial-cobros${qs({...params,busqueda:params.busqueda?.trim()})}`
   ),
 
   listarMovimientosFinanzasReal: (params: {
