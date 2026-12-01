@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
     crmBackend,
     type CrmConciliacionSeparacion,
@@ -9,7 +9,7 @@ import { ConciliarPagoSeparacionModal } from './ConciliarPagoSeparacionModal';
 import { Gate } from '../auth/PermissionRoute';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Input, Select } from '../ui/Field';
+import { SearchInput, Select } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
 import { Pagination } from '../ui/Pagination';
 import { StatusBadge } from '../ui/Badge';
@@ -84,36 +84,26 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
         };
     }, [estado, busquedaAplicada, pagina, revision]);
 
-    const buscar = (e: FormEvent) => {
-        e.preventDefault();
-        setPagina(1);
-        setBusquedaAplicada(busqueda.trim());
-        setRevision((valor) => valor + 1);
-    };
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setPagina(1);
+            setBusquedaAplicada(busqueda.trim().slice(0,120));
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [busqueda]);
 
     return (
         <div className="space-y-4">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                Los movimientos vinculados a cuentas DEMO son simulaciones
-                académicas y no representan ingresos bancarios reales.
-            </div>
-
             <Card className="p-4">
-                <form
-                    onSubmit={buscar}
-                    className="flex flex-wrap items-end justify-between gap-3"
-                >
-                    <div className="flex min-w-0 flex-1 gap-2">
-                        <Input
-                            value={busqueda}
-                            onChange={(e) => setBusqueda(e.target.value)}
-                            placeholder="Buscar pago, comprador, lote o venta"
-                            className="w-full"
-                        />
-                        <Button type="submit" variant="secondary">
-                            Buscar
-                        </Button>
-                    </div>
+                <div className="flex flex-wrap items-center gap-3">
+                    <SearchInput
+                        className="w-full sm:max-w-md sm:flex-1"
+                        label="Buscar conciliaciones de separación"
+                        value={busqueda}
+                        onValueChange={setBusqueda}
+                        placeholder="Buscar pago, comprador, lote o venta"
+                    />
+                    <div className="flex-1" />
 
                     {!fijarEstado && <Select
                         value={estado}
@@ -131,11 +121,12 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                     <Button
                         type="button"
                         variant="secondary"
+                        disabled={cargando}
                         onClick={() => setRevision((valor) => valor + 1)}
                     >
                         Actualizar
                     </Button>
-                </form>
+                </div>
             </Card>
 
             <Card>

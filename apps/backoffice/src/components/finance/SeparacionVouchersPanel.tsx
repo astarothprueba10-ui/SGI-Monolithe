@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircleIcon, XCircleIcon, SearchIcon, EyeIcon } from 'lucide-react';
+import { CheckCircleIcon, XCircleIcon, EyeIcon } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Input, Select } from '../ui/Field';
+import { SearchInput, Select, Input } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
 import { StatusBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/Feedback';
@@ -49,41 +49,40 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   const compatibles=(cuentas?.cuentas??[]).filter(c=>tipoCuenta!==null&&c.tipo===tipoCuenta);
   const cuentaValida=compatibles.some(c=>c.idCuenta===Number(cuenta));
 
-  const fetchVouchers = async () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setSearchApplied(search.trim().slice(0,120));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    let vigente = true;
     setLoading(true);
     setError('');
-    try {
-      const res = await crmBackend.listarVouchersSeparacion({
-        estado: statusFilter,
-        busqueda: searchApplied || undefined,
-        pagina: page,
-        tamano: PAGE_SIZE
-      });
+    void crmBackend.listarVouchersSeparacion({
+      estado: statusFilter,
+      busqueda: searchApplied || undefined,
+      pagina: page,
+      tamano: PAGE_SIZE
+    }).then(res => {
+      if (!vigente) return;
       const total = res?.total ?? 0;
       setTotalCount(total);
-      if (page > Math.max(1, Math.ceil(total / PAGE_SIZE))) { setPage(Math.max(1, Math.ceil(total / PAGE_SIZE))); return; }
+      const ultima = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page > ultima) { setPage(ultima); return; }
       setItems(res?.items ?? []);
-    } catch (err: unknown) {
+    }).catch((err: unknown) => {
+      if (!vigente) return;
       const msg = err instanceof Error ? err.message : 'Error al consultar vouchers.';
       toast.error('No se pudieron cargar los comprobantes.', { description: msg });
       setItems([]);
       setTotalCount(0);
       setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchVouchers();
+    }).finally(() => { if (vigente) setLoading(false); });
+    return () => { vigente = false; };
   }, [statusFilter, page, searchApplied, revision]);
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setSearchApplied(search.trim());
-    setRevision(n => n + 1);
-  };
 
   const handleViewReceipt = async (item: CrmSeparacionVoucherItem) => {
     try {
@@ -151,22 +150,17 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
     <div className="space-y-4">
       {/* Filtros */}
       <Card className="p-4">
-        <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="flex flex-1 gap-2 w-full sm:max-w-md">
-            <Input
-              type="text"
-              placeholder="Buscar por cliente, lote, operacion o codigo..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full text-xs"
-            />
-            <Button type="submit" variant="secondary" icon={SearchIcon}>
-              Buscar
-            </Button>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchInput
+            className="w-full sm:max-w-md sm:flex-1"
+            label="Buscar comprobantes de separación"
+            placeholder="Buscar por cliente, lote, operación o código..."
+            value={search}
+            onValueChange={setSearch}
+          />
+          <div className="flex-1" />
           {!fijarEstado && <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs text-brand-600 font-medium">Estado:</span>
+            <span className="shrink-0 whitespace-nowrap text-xs text-brand-600 font-medium">Estado:</span>
             <Select
               value={statusFilter}
               onChange={(e) => {
@@ -182,7 +176,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             </Select>
           </div>}
           <Button variant="secondary" type="button" disabled={loading} onClick={() => setRevision(n => n + 1)}>Actualizar</Button>
-        </form>
+        </div>
       </Card>
 
       {/* Tabla de Vouchers */}

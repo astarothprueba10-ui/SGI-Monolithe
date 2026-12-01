@@ -29,3 +29,26 @@ test('paneles mantienen permisos y operaciones existentes',()=>{
     assert.match(source,/columnWidths=\{/);
   }
 });
+
+test('todos los comprobantes primero y seleccionado inicialmente',()=>{
+  assert.ok(panel.indexOf("id: 'comprobantes'")<panel.indexOf("id: 'por_revisar'"));
+  assert.match(panel,/useState<Vista>\('comprobantes'\)/);
+  assert.ok(panel.includes("vista !== 'vencidas' && <p"));
+});
+test('busqueda dinamica y sin avisos redundantes',()=>{
+  for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ConciliacionIntegralPanel']){
+    const source=read('components/finance/'+name+'.tsx');
+    assert.match(source,/<SearchInput/);
+    assert.match(source,/window\.setTimeout/);
+    assert.match(source,/350\)/);
+    assert.match(source,/window\.clearTimeout/);
+    assert.doesNotMatch(source,/<Button[^>]*type="submit"[^>]*>\s*Buscar/);
+    assert.doesNotMatch(source,/title="Buscar"/);
+  }
+  const conc=read('components/finance/ConciliacionesSeparacionPanel.tsx');
+  assert.doesNotMatch(conc,/Los movimientos vinculados a cuentas DEMO/);
+  assert.match(conc,/CUENTA DEMO/);
+  const ventas=read('components/finance/CobrosVentasPendientesPanel.tsx');
+  assert.doesNotMatch(ventas,/Revisión documental y conciliación son pasos distintos/);
+  for(const action of ['Aprobar soporte','Observar','Adjuntar evidencia faltante'])assert.ok(ventas.includes(action));
+});

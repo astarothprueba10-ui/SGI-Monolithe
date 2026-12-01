@@ -1,8 +1,9 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
-import {AlertTriangle,ClipboardCheck,FileWarning,RefreshCw,Search,ShieldCheck} from 'lucide-react';
+import {AlertTriangle,ClipboardCheck,FileWarning,RefreshCw,ShieldCheck} from 'lucide-react';
 import {toast} from 'sonner';
 import {useAuth} from '../../contexts/AuthContext';
 import {currency} from '../../utils/format';
+import {SearchInput} from '../ui/Field';
 import {
  crmBackend,type CrmConciliacionIntegral,
  type CrmEstadoConciliacion,type CrmPagoConciliado
@@ -39,6 +40,10 @@ export function ConciliacionIntegralPanel({ambito='TODOS'}:{ambito?:'TODOS'|'SEP
  const [nuevoEstado,setNuevoEstado]=useState<'EN_REVISION'|'REVISADA'>('EN_REVISION');
  const [comentario,setComentario]=useState('');
 
+ useEffect(()=>{
+  const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar.trim().slice(0,120));},350);
+  return()=>window.clearTimeout(timer);
+ },[buscar]);
  useEffect(()=>{
   let vivo=true;setCargando(true);setError(null);
   void crmBackend.conciliacionIntegral({estado,busqueda:consulta,pagina,tamano:20,ambito})
@@ -115,20 +120,10 @@ export function ConciliacionIntegralPanel({ambito='TODOS'}:{ambito?:'TODOS'|'SEP
       {filtros.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}
      </select>
     </label>
-    <form className="flex flex-1 gap-2" onSubmit={e=>{
-      e.preventDefault();setPagina(1);setConsulta(buscar.trim());
-    }}>
-     <label className="min-w-[175px] flex-1 text-xs text-brand-700">
-      Código de pago, voucher o ID
-      <input type="search" maxLength={120} value={buscar}
-       onChange={e=>setBuscar(e.target.value)}
-       className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
-       placeholder="PAG-…"/>
-     </label>
-     <button type="submit" title="Buscar" className="mt-5 rounded-lg bg-brand-900 px-3 text-white">
-      <Search className="h-4 w-4"/>
-     </button>
-    </form>
+    <div className="min-w-[175px] flex-1">
+     <span className="mb-1 block text-xs text-brand-700">Código de pago, voucher o ID</span>
+     <SearchInput label="Buscar incidencia por código de pago, voucher o ID" value={buscar} onValueChange={setBuscar} placeholder="PAG-…"/>
+    </div>
    </div>
    {cargando&&<p className="mt-4 text-xs text-brand-600">Conciliando movimientos…</p>}
    {error&&<p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}

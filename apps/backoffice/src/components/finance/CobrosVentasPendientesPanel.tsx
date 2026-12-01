@@ -272,11 +272,6 @@ export function CobrosVentasPendientesPanel() {
   };
 
   return <div className="space-y-4">
-    <Alert tone="warning" title="Revisión documental y conciliación son pasos distintos">
-      Aprobar una evidencia no acredita fondos. Solo la conciliación contra una cuenta real
-      genera el pago confirmado, su movimiento financiero y, si corresponde, su aplicación
-      a la inicial. No uses una cuenta de demostración ni reutilices una transferencia entre lotes.
-    </Alert>
     <Card>
       <CardHeader title="Cobros de ventas pendientes"
         description="Separa comprobantes pendientes de revisar de evidencias aprobadas aún sin conciliar."
