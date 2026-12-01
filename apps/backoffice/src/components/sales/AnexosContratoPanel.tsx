@@ -435,7 +435,7 @@ export function AnexosContratoPanel({
   }
 
   return (
-    <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50 p-4">
+    <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="flex items-center gap-2 text-sm font-semibold text-brand-900">
@@ -467,7 +467,7 @@ export function AnexosContratoPanel({
             const vigente = documentos.find((anexo) => anexo.vigente);
             const historicos = documentos.filter((anexo) => !anexo.vigente);
             return (
-              <section key={codigo} className="rounded-xl border border-brand-100 bg-white p-4">
+              <section key={codigo} className="space-y-3 rounded-xl border border-brand-200 bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h5 className="text-sm font-semibold text-brand-900">{titulo}</h5>
