@@ -81,16 +81,13 @@ export function PublicarPoliticaFinancieraPanel({
   function modoInicial(modo: BorradorFinanciero['modoInicial']) {
     actualizar({
       modoInicial: modo,
-      inicialMinima: modo==='RANGO' ? (borrador.inicialMinima ?? politica.inicialMinima ?? null) : null,
-      inicialMaxima: modo==='RANGO' ? (borrador.inicialMaxima ?? politica.inicialMaxima ?? null) : null,
-      inicialFija: modo==='FIJA' ? (borrador.inicialFija ?? politica.inicialFija ?? null) : null
+      inicialMinima: modo==='MINIMA' || modo==='RANGO' ? (borrador.inicialMinima ?? politica.inicialMinima ?? 0) : null,
+      inicialMaxima: modo==='RANGO' ? (borrador.inicialMaxima ?? politica.inicialMaxima ?? 0) : null,
+      inicialFija: modo==='FIJA' ? (borrador.inicialFija ?? politica.inicialFija ?? 0) : null
     });
   }
 
   const previsualizar=async()=>{
-    if(borrador.modoInicial==='MINIMA' && borrador.modoAplicacion!=='GENERAL'){
-      setError({titulo:'Seleccione una modalidad vigente',mensaje:'Para publicar una política nueva, elija rango de inicial o inicial fija. Las políticas históricas se conservan.',reintentarCodigo:false});return;
-    }
     setOcupado(true);setError(null);setMensaje('');setCodigo('');setEnsayoValidado(false);
     try {
       const r=await financingPolicyPublicationService.previsualizar(politica.version,borrador);
@@ -270,13 +267,12 @@ export function PublicarPoliticaFinancieraPanel({
           <select disabled={ocupado || borrador.modoAplicacion==='GENERAL'} value={borrador.modoInicial}
             className="mt-1 min-h-9 w-full rounded-md border border-brand-200 bg-white px-3 text-sm text-brand-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
             onChange={e=>modoInicial(e.target.value as BorradorFinanciero['modoInicial'])}>
-            {borrador.modoInicial==='MINIMA' && <option value="MINIMA" disabled>Inicial mínima (política anterior)</option>}
+            <option value="MINIMA">Inicial mínima</option>
             <option value="RANGO">Rango de inicial</option>
             <option value="FIJA">Inicial fija</option>
           </select>
         </label>
-        {borrador.modoInicial==='MINIMA' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:col-span-2">{borrador.modoAplicacion==='GENERAL'?'Se conserva la política general vigente hasta que Gerencia publique una nueva versión.':'Esta modalidad pertenece a una política anterior. Selecciona rango o inicial fija para publicar una nueva versión.'}</p>}
-        {borrador.modoInicial==='RANGO' && entrada('Inicial mínima (S/)', 'inicialMinima','0.01','0')}
+        {borrador.modoInicial!=='FIJA' && entrada('Inicial mínima (S/)', 'inicialMinima','0.01','0')}
         {borrador.modoInicial==='RANGO' && entrada('Inicial máxima (S/)', 'inicialMaxima','0.01','0')}
         {borrador.modoInicial==='FIJA' && entrada('Inicial fija (S/)', 'inicialFija','0.01','0')}
         {entrada('Tasa nominal anual (%)', 'tasaNominalAnualPct','0.0001','0')}
@@ -306,7 +302,7 @@ export function PublicarPoliticaFinancieraPanel({
         <Button variant="primary" icon={FileCheck2Icon}
           className="w-full min-h-11 px-4 py-2 sm:h-auto sm:min-h-11 sm:w-auto sm:py-2"
           onClick={()=>void previsualizar()}
-          disabled={ocupado || cambiosPendientes===0 || (borrador.modoInicial==='MINIMA' && borrador.modoAplicacion!=='GENERAL') || borrador.motivoPublicacion.trim().length<12}>
+          disabled={ocupado || cambiosPendientes===0 || borrador.motivoPublicacion.trim().length<12}>
           {ocupado ? 'Validando condiciones…' : 'Validar propuesta'}
         </Button>
       </div>
