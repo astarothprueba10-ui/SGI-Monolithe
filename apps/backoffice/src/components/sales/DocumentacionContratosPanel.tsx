@@ -3,8 +3,8 @@ import { ChevronDown, ChevronUp, FileText, FolderOpen, RefreshCw, Search } from 
 import { crmBackend, type CrmContratosDocumentacionPage } from '../../services/crmBackend';
 import { AnexosContratoPanel } from './AnexosContratoPanel';
 import { SalesStatusFilter, type StatusOption } from './SalesStatusFilter';
-type FiltroAnexos='TODOS'|'PENDIENTES'|'COMPLETOS';
-const FILTROS_ANEXOS:readonly StatusOption<FiltroAnexos>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'PENDIENTES',label:'Anexos pendientes',tone:'warning'},{value:'COMPLETOS',label:'Anexos completos',tone:'success'}];
+type FiltroAnexos='TODOS'|'PENDIENTES'|'COMPLETOS'|'VIGENTES'|'PENDIENTE_FIRMA';
+const FILTROS_ANEXOS:readonly StatusOption<FiltroAnexos>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'PENDIENTES',label:'Anexos pendientes',tone:'warning'},{value:'COMPLETOS',label:'Anexos completos',tone:'success'},{value:'VIGENTES',label:'Contratos vigentes',tone:'success'},{value:'PENDIENTE_FIRMA',label:'Pendientes de firma',tone:'warning'}];
 
 const TAMANO_PAGINA = 10;
 
@@ -28,7 +28,7 @@ export function DocumentacionContratosPanel() {
       const primera=await crmBackend.listarContratosDocumentacion(consulta,1,100);
       const items=[...primera.items];const tamano=primera.tamano||100;
       for(let p=2;activo&&p<=Math.ceil(primera.total/tamano);p++){const siguiente=await crmBackend.listarContratosDocumentacion(consulta,p,tamano);items.push(...siguiente.items);}
-      const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='COMPLETOS'?c.tienePlanoLote&&c.tieneMemoriaDescriptiva:!c.tienePlanoLote||!c.tieneMemoriaDescriptiva);
+      const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='VIGENTES'?c.estadoContrato==='VIGENTE':filtro==='PENDIENTE_FIRMA'?c.estadoContrato==='PENDIENTE_FIRMA':filtro==='COMPLETOS'?c.tienePlanoLote&&c.tieneMemoriaDescriptiva:!c.tienePlanoLote||!c.tieneMemoriaDescriptiva);
       return {...primera,items:filtrados.slice((pagina-1)*TAMANO_PAGINA,pagina*TAMANO_PAGINA),total:filtrados.length,pagina,tamano:TAMANO_PAGINA};
     };
     cargar()
@@ -138,7 +138,7 @@ export function DocumentacionContratosPanel() {
                   <div className="border-t border-brand-100 p-4"><AnexosContratoPanel key={contrato.idContrato}
                     idContrato={contrato.idContrato}
                     codigoContrato={contrato.codigoContrato}
-                    onUpdated={() => setRevision((actual) => actual + 1)} /></div>
+                    onUpdated={() => {setPagina(1);setRevision((actual) => actual + 1);}} /></div>
                 )}
               </article>
             );
