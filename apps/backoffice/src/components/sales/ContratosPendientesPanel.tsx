@@ -269,6 +269,7 @@ export function ContratosPendientesPanel() {
                                 codigoContrato={contrato.codigoContrato}
                                 onUploaded={() => {
                                     setDocumentoRevisado(null);
+                                    setPagina(1);
                                     setRevision((v) => v + 1);
                                 }}
                             />
