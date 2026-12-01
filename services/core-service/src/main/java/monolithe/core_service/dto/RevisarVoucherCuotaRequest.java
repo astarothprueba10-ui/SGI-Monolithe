@@ -7,5 +7,10 @@ import jakarta.validation.constraints.Size;
 public record RevisarVoucherCuotaRequest(
         @NotNull Boolean aprobar,
         @Size(max=255) String motivo,
-        @Size(max=500) String observaciones
-) {}
+        @Size(max=500) String observaciones,
+        Long idCuentaFinanciera
+) {
+    public RevisarVoucherCuotaRequest(Boolean aprobar,String motivo,String observaciones) {
+        this(aprobar,motivo,observaciones,null);
+    }
+}

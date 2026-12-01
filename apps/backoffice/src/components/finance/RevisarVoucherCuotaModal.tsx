@@ -2,8 +2,8 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {AlertTriangle,CheckCircle2,FileCheck2,XCircle} from 'lucide-react';
 import {toast} from 'sonner';
 import {Modal} from '../ui/Modal';
-import {currency} from '../../utils/format';
-import {crmBackend,type CrmVoucherCuotaItem} from '../../services/crmBackend';
+import {moneySeparacion} from './separacionesFinanceFormat';
+import {crmBackend,type CrmVoucherCuotaItem,type CrmCuentasVenta} from '../../services/crmBackend';
 
 type Decision='APROBAR'|'RECHAZAR';
 
@@ -20,15 +20,28 @@ export function RevisarVoucherCuotaModal({
   const [confirmo,setConfirmo]=useState(false);
   const [guardando,setGuardando]=useState(false);
   const [error,setError]=useState<string|null>(null);
+  const [cuentas,setCuentas]=useState<CrmCuentasVenta|null>(null);
+  const [cuenta,setCuenta]=useState('');
+  const [errorCuenta,setErrorCuenta]=useState('');
+  useEffect(()=>{
+    setCuenta('');setCuentas(null);setErrorCuenta('');
+    if(!item||decision!=='APROBAR')return;
+    let activo=true;
+    void crmBackend.cuentasReceptorasVenta().then(r=>{if(activo)setCuentas(r);}).catch(e=>{if(activo)setErrorCuenta(e instanceof Error?e.message:'No se pudieron consultar cuentas.');});
+    return()=>{activo=false;};
+  },[item?.id_voucher,decision]);
   useEffect(()=>{
     setMotivo('');setObservaciones('');setConfirmo(false);setError(null);
   },[item?.id_voucher,decision]);
 
   const aprobar=decision==='APROBAR';
+  const tipoCuenta=item?.codigo_metodo==='EFECTIVO'?'CAJA':item?.codigo_metodo==='YAPE_PLIN'?'BILLETERA_DIGITAL': ['TRANSFERENCIA','DEPOSITO'].includes(item?.codigo_metodo??'')?'BANCO':null;
+  const compatibles=(cuentas?.cuentas??[]).filter(c=>tipoCuenta!==null&&c.tipo===tipoCuenta&&c.moneda===item?.moneda);
+  const cuentaValida=compatibles.some(c=>c.idCuenta===Number(cuenta));
   const elegible=Boolean(item&&item.estado_voucher==='PENDIENTE'
     &&item.estado_pago==='REGISTRADO');
   const puedeGuardar=Boolean(elegible&&(!aprobar||item?.archivo_disponible)
-    &&(aprobar?confirmo:motivo.trim().length>=5&&motivo.trim().length<=255)
+    &&(aprobar?confirmo&&cuentaValida:motivo.trim().length>=5&&motivo.trim().length<=255)
     &&observaciones.length<=500&&!guardando);
 
   const confirmar=async(e:FormEvent<HTMLFormElement>)=>{
@@ -38,12 +51,13 @@ export function RevisarVoucherCuotaModal({
     try{
       const r=await crmBackend.revisarVoucherCuota(item.id_voucher,{
         aprobar,motivo:aprobar?null:motivo.trim(),
+        idCuentaFinanciera:aprobar?Number(cuenta):undefined,
         observaciones:observaciones.trim()||null
       });
       toast.success(r.reutilizado?'Decisión ya registrada':
         aprobar?'Comprobante aprobado':'Comprobante rechazado',{
         description:aprobar
-          ?'Pago confirmado y pendiente de aplicación a cuotas (5.3.4).'
+          ?(r.resolucionAutomatica?'Cobro conciliado y aplicado automáticamente.':'Pago confirmado. Requiere revisión de aplicación.')
           :'Pago anulado con motivo registrado. No se afectó el saldo.'
       });
       onRevisado();
@@ -57,7 +71,7 @@ export function RevisarVoucherCuotaModal({
     open={item!==null}
     onClose={()=>{if(!guardando)onClose();}}
     width="max-w-xl"
-    title={aprobar?'Aprobar comprobante de cuota':'Rechazar comprobante de cuota'}
+    title={aprobar?'Confirmar cobro':'Rechazar comprobante'}
     description="Decisión de Finanzas con auditoría y control del revisor">
     {item&&<form className="space-y-4" onSubmit={e=>void confirmar(e)}>
       <div className="rounded-lg border border-brand-100 bg-slate-50 p-3 text-xs">
@@ -72,7 +86,7 @@ export function RevisarVoucherCuotaModal({
           Referencia bancaria: {item.numero_operacion}
         </p>}
         <p className="mt-2 font-semibold text-brand-900">
-          Monto declarado: {currency(item.monto_pago)}
+          Monto declarado: {moneySeparacion(item.monto_pago,item.moneda)}
         </p>
         <p className="mt-1 text-brand-600">Archivo: {item.nombre_archivo}</p>
       </div>
@@ -87,6 +101,14 @@ export function RevisarVoucherCuotaModal({
         El archivo no está disponible en Storage. No es posible aprobarlo.
         Puede rechazarlo justificando el motivo correspondiente.
       </p>}
+      {aprobar&&<label className="block text-xs text-brand-700">Cuenta receptora verificada
+        <select required value={cuenta} onChange={e=>setCuenta(e.target.value)} className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2">
+          <option value="">Seleccionar cuenta</option>
+          {compatibles.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre} · {c.moneda}</option>)}
+        </select>
+        {errorCuenta&&<span role="alert" className="block text-rose-700">{errorCuenta}</span>}
+        {cuentas&&compatibles.length===0&&<span className="block text-amber-800">No existe una cuenta real compatible. Configúrala en Financiamiento y pagos.</span>}
+      </label>}
       {aprobar&&<div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
         <p>
           Abra el archivo mediante <strong>Ver archivo</strong> en la bandeja y
@@ -99,8 +121,7 @@ export function RevisarVoucherCuotaModal({
             className="mt-0.5"
           />
           Confirmo que revisé la evidencia y verifiqué el ingreso.
-          Entiendo que el pago quedará confirmado pero sin aplicarse aún
-          a la cuota hasta el bloque 5.3.4.
+          El sistema registrará el ingreso y aplicará el importe al destino original.
         </label>
       </div>}
       {!aprobar&&<label className="block text-xs text-brand-700">
@@ -134,13 +155,13 @@ export function RevisarVoucherCuotaModal({
           }`}>
           {aprobar?<FileCheck2 className="h-4 w-4"/>:
             <XCircle className="h-4 w-4"/>}
-          {guardando?'Guardando…':aprobar?'Confirmar aprobación':'Confirmar rechazo'}
+          {guardando?'Guardando…':aprobar?'Confirmar cobro':'Confirmar rechazo'}
         </button>
       </div>
       <p className="flex items-center gap-1 text-[11px] text-brand-500">
         <CheckCircle2 className="h-3.5 w-3.5"/>
         El sistema conserva una sola decisión auditada por voucher.
-        Ninguna acción modifica el saldo ni marca una cuota como pagada.
+        La confirmación actualiza el saldo automáticamente; el rechazo no lo disminuye.
       </p>
     </form>}
   </Modal>;

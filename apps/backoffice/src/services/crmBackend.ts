@@ -782,6 +782,7 @@ export interface CrmReversionAplicacionResultado {
 
 export interface CrmRevisionVoucherCuotaInput {
   aprobar:boolean;
+  idCuentaFinanciera?:number;
   motivo?:string|null;
   observaciones?:string|null;
 }
@@ -794,12 +795,15 @@ export interface CrmRevisionVoucherCuotaResultado {
   estadoPago:'CONFIRMADO'|'ANULADO';
   accion:'APROBAR'|'RECHAZAR';
   reutilizado:boolean;
-  saldoAplicado:0;
-  resolucionAutomatica:false;
+  saldoAplicado:number;
+  resolucionAutomatica:boolean;
+  idMovimiento?:number;
 }
 
 export interface CrmVoucherCuotaItem {
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
+  codigo_metodo?:string; moneda?:string; proyecto?:string|null; lote?:string|null;
+  numero_cuota?:number|null; id_cuota?:number|null; monto_aplicado?:number; conciliado?:boolean;
   id_voucher: number;
   codigo_voucher: string;
   estado_voucher: 'PENDIENTE'|'APROBADO'|'RECHAZADO';
@@ -2374,7 +2378,8 @@ export const crmBackend = {
       `/crm/finanzas/vouchers/cuotas/${idVoucher}/decision`,{
         aprobar:decision.aprobar,
         motivo:decision.aprobar?null:decision.motivo?.trim()??null,
-        observaciones:decision.observaciones?.trim()||null
+        observaciones:decision.observaciones?.trim()||null,
+        idCuentaFinanciera:decision.idCuentaFinanciera??null
       }
     );
   },
@@ -2382,6 +2387,7 @@ export const crmBackend = {
   /** Solo Finanzas: comprobantes de cuotas, nunca separaciones ni mocks. */
   listarVouchersCuotas: (params:{
     estado?:'TODOS'|'PENDIENTE'|'APROBADO'|'RECHAZADO';
+    destino?:'TODOS'|'CUOTA'|'INICIAL'|'HISTORICO';
     busqueda?:string; pagina?:number; tamano?:number;
   }={}) => {
     const estado=params.estado??'TODOS';
@@ -2393,7 +2399,7 @@ export const crmBackend = {
        ||!Number.isSafeInteger(tamano)||tamano<1||tamano>100
        ||busqueda.length>120) throw new Error('Filtros de vouchers inválidos.');
     return coreApi.get<CrmVouchersCuotasResponse>(
-      `/crm/finanzas/vouchers/cuotas${qs({estado,busqueda,pagina,tamano})}`
+      `/crm/finanzas/vouchers/cuotas${qs({estado,busqueda,pagina,tamano,destino:params.destino})}`
     );
   },
 

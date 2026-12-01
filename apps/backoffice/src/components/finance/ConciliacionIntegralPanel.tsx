@@ -27,7 +27,7 @@ const filtros:{value:CrmEstadoConciliacion;label:string}[]=[
 export function ConciliacionIntegralPanel(){
  const {can}=useAuth();
  const [datos,setDatos]=useState<CrmConciliacionIntegral|null>(null);
- const [estado,setEstado]=useState<CrmEstadoConciliacion>('TODOS');
+ const [estado,setEstado]=useState<CrmEstadoConciliacion>('CON_ALERTA');
  const [buscar,setBuscar]=useState('');
  const [consulta,setConsulta]=useState('');
  const [pagina,setPagina]=useState(1);
@@ -75,7 +75,7 @@ export function ConciliacionIntegralPanel(){
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div>
      <h2 className="flex items-center gap-2 font-bold text-brand-900">
-      <ClipboardCheck className="h-5 w-5"/>Conciliación de comprobantes, pagos y saldos
+      <ClipboardCheck className="h-5 w-5"/>Control de incidencias financieras
      </h2>
      <p className="mt-1 text-xs text-brand-600">
       Comparación real de vouchers, aplicaciones y pagos confirmados.

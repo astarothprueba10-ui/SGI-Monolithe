@@ -12,7 +12,9 @@ import {
   crmBackend, type CrmCobrosVentasPendientesPage, type CrmCobroVentaPendiente,
   type CrmCuentasVenta, type CrmDesgloseComprobanteVenta,
 } from '../../services/crmBackend';
-import { currency } from '../../utils/format';
+import { moneySeparacion as currency } from './separacionesFinanceFormat';
+import { Pagination } from '../ui/Pagination';
+const PAGE_SIZE=15;
 
 type Accion = 'APROBAR' | 'OBSERVAR' | 'CONCILIAR';
 const fecha = (value: string) =>
@@ -66,8 +68,8 @@ export function CobrosVentasPendientesPanel() {
     let vigente=true;
     setCargando(true);
     setError(null);
-    void crmBackend.listarCobrosVentasPendientes({busqueda:consulta,pagina,tamano:20})
-      .then(res=>{if(vigente)setDatos(res);})
+    void crmBackend.listarCobrosVentasPendientes({busqueda:consulta,pagina,tamano:PAGE_SIZE})
+      .then(res=>{if(vigente){setDatos(res);if(pagina>res.paginas)setPagina(Math.max(1,res.paginas));}})
       .catch(err=>{
         if(vigente){setDatos(null);setError(mensajeError(err));}
       })
@@ -294,7 +296,7 @@ export function CobrosVentasPendientesPanel() {
       {cuentas && cuentas.cuentas.length===0 && <div className="px-4 pt-3">
         <Alert tone="warning" title="No existe una cuenta receptora real habilitada">
           Puedes revisar las evidencias, pero la conciliación se mantendrá bloqueada
-          hasta configurar en Finanzas una cuenta real, activa y compatible con el medio de pago.
+          hasta configurar en Financiamiento y pagos una cuenta real, activa y compatible con el medio de pago.
         </Alert>
       </div>}
       {error && <div className="p-4"><Alert tone="danger" title="No se pudo consultar la bandeja">{error}</Alert></div>}
@@ -302,7 +304,7 @@ export function CobrosVentasPendientesPanel() {
       {!cargando && !error && datos?.total===0 &&
         <EmptyState title="Sin cobros pendientes" description="No existen operaciones por revisar o conciliar para esta búsqueda."/>}
       {!cargando && !error && Boolean(datos?.total) && <div className="overflow-x-auto">
-        <Table head={<>
+        <Table columnWidths={[240,230,270,160,175,140,200,300]} head={<>
           <TH>Venta / contrato</TH><TH>Comprador</TH><TH>Proyecto / lote</TH>
           <TH>Tipo de abono</TH><TH>Evidencia</TH>
           <TH align="right">Importe</TH><TH>Revisión</TH><TH align="right">Acciones</TH>
@@ -380,13 +382,8 @@ export function CobrosVentasPendientesPanel() {
           </TR>)}
         </Table>
       </div>}
-      {datos && datos.paginas>1 && !cargando && <div className="flex items-center justify-between border-t border-brand-100 px-5 py-4 text-xs text-brand-500">
-        <span>Página {pagina} de {datos.paginas} · {datos.total} operaciones</span>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" disabled={pagina<=1} onClick={()=>setPagina(p=>Math.max(1,p-1))}>Anterior</Button>
-          <Button variant="secondary" size="sm" disabled={pagina>=datos.paginas} onClick={()=>setPagina(p=>p+1)}>Siguiente</Button>
-        </div>
-      </div>}
+      {datos&&!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>}
+
     </Card>
 
     <Modal open={archivosAbiertos!==null}

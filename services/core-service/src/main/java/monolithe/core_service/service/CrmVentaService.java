@@ -724,6 +724,14 @@ public class CrmVentaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La decisión o motivo de rechazo no es válido.");
         }
+        if (req.aprobar() && req.idCuentaFinanciera()!=null) {
+            if (req.idCuentaFinanciera()<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cuenta inválida.");
+            return ejecutar("""
+                SELECT sgi_finanzas_privado.sp_fin_confirmar_financiamiento_v1(
+                  CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar)
+                )::text
+                """,actor,idVoucher,req.idCuentaFinanciera(),req.observaciones());
+        }
         return ejecutar("""
             SELECT public.sp_finanzas_revisar_voucher_financiamiento_v2(
               CAST(? AS bigint),CAST(? AS bigint),CAST(? AS boolean),
@@ -736,6 +744,12 @@ public class CrmVentaService {
     @Transactional(readOnly = true)
     public JsonNode listarVouchersCuotas(Long actor, String estado,
             String busqueda, Integer pagina, Integer tamano) {
+        return listarVouchersCuotas(actor,estado,busqueda,pagina,tamano,null);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode listarVouchersCuotas(Long actor, String estado,
+            String busqueda, Integer pagina, Integer tamano, String destino) {
         validarActor(actor);
         String filtro = (estado == null || estado.isBlank()) ? "TODOS" : estado;
         int page = pagina == null ? 1 : pagina;
@@ -745,6 +759,16 @@ public class CrmVentaService {
                 || (busqueda != null && busqueda.length() > 120)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Filtros de comprobantes inválidos.");
+        }
+        if (destino!=null) {
+            if (!java.util.Set.of("TODOS","CUOTA","INICIAL","HISTORICO").contains(destino))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Destino inválido.");
+            return ejecutar("""
+                SELECT sgi_finanzas_privado.sp_fin_listar_vouchers_destino_v1(
+                  CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),
+                  CAST(? AS integer),CAST(? AS integer),CAST(? AS varchar)
+                )::text
+                """,actor,filtro,busqueda,page,size,destino);
         }
         return ejecutar("""
                 SELECT public.sp_finanzas_listar_vouchers_financiamiento_v2(

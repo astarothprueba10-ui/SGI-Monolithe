@@ -1,0 +1,16 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'../src',p),'utf8');
+test('navegación financiera de cuatro pestañas y recuperación excepcional',()=>{
+ const f=read('pages/Finance.tsx');
+ for(const id of ['movimientos','separaciones','ventas','cuotas'])assert.ok(f.includes("id:'"+id+"'"));
+ assert.doesNotMatch(f,/id:'(imputaciones|conciliacion_integral|cuentas_receptoras)'/);
+ assert.match(f,/<IncidenciasFinanzasPanel/);
+ assert.match(read('components/financing/CarteraFinanciamientoPanel.tsx'),/<CuentasReceptorasPanel/);
+});
+test('confirmación exige cuenta receptora y aplica destino en SQL',()=>{
+ const m=read('components/finance/RevisarVoucherCuotaModal.tsx');
+ assert.match(m,/confirmo&&cuentaValida/);
+ assert.match(m,/idCuentaFinanciera:aprobar\?Number\(cuenta\)/);
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/180_fin_confirmacion_automatica_financiamiento_v1.sql'),'utf8');
+ for(const marker of ['sp_finanzas_revisar_voucher_financiamiento_v2','sp_fin_aplicar_pago_confirmado_v1','INSERT INTO public.fin_movimientos','CUENTA_NO_APTA','CONCILIACION_CONFLICTO','REVOKE ALL ON FUNCTION'])assert.ok(sql.includes(marker));
+});

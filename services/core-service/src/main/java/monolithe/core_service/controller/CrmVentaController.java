@@ -361,10 +361,11 @@ public class CrmVentaController {
                 @RequestParam(defaultValue="TODOS") String estado,
                 @RequestParam(required=false) String busqueda,
                 @RequestParam(defaultValue="1") Integer pagina,
-                @RequestParam(defaultValue="20") Integer tamano) {
+                @RequestParam(defaultValue="20") Integer tamano,
+                @RequestParam(required=false) String destino) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarVouchersCuotas(
-                            obtenerActor(jwt),estado,busqueda,pagina,tamano));
+                            obtenerActor(jwt),estado,busqueda,pagina,tamano,destino));
         }
 
         /** Conciliación integral: los indicadores no alteran la contabilidad. */

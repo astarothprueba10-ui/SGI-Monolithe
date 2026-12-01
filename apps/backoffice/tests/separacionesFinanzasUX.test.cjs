@@ -8,8 +8,8 @@ const panel=read('components/finance/SeparacionesFinanzasPanel.tsx');
 test('separaciones se agrupa sin retirar operaciones financieras pendientes',()=>{
   assert.match(finance,/id:'separaciones',label:'Separaciones'/);
   assert.doesNotMatch(finance,/id:'(reservas_vencidas|vouchers_separaciones|conciliaciones_separaciones)'/);
-  assert.match(finance,/id:'imputaciones'/);
-  assert.match(finance,/id:'conciliacion_integral'/);
+  assert.match(finance,/<IncidenciasFinanzasPanel/);
+  assert.doesNotMatch(finance,/id:'conciliacion_integral'/);
   assert.match(panel,/estadoInicial="PENDIENTE" fijarEstado/);
   assert.match(panel,/estadoInicial="CONCILIADO" fijarEstado/);
   assert.match(panel,/estadoInicial="REQUIERE_REVISION" fijarEstado/);

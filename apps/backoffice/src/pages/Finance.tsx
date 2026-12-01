@@ -17,10 +17,8 @@ import { TrendChart } from '../components/dashboard/TrendChart';
 import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { VouchersCuotasPanel } from '../components/finance/VouchersCuotasPanel';
-import { AplicacionesPagosPanel } from '../components/finance/AplicacionesPagosPanel';
-import { ConciliacionIntegralPanel } from '../components/finance/ConciliacionIntegralPanel';
-import { CobrosVentasPendientesPanel } from '../components/finance/CobrosVentasPendientesPanel';
-import { CuentasReceptorasPanel } from '../components/finance/CuentasReceptorasPanel';
+import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
+import { IncidenciasFinanzasPanel } from '../components/finance/IncidenciasFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
 const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado'};
@@ -84,12 +82,9 @@ export function Finance() {
   const items=[
     {id:'movimientos',label:'Historial de cobros',count:datos?.total??null},
     ...(can('finance.view')?[
-      {id:'cobros_ventas',label:'Revisión y cobros de ventas'},
       {id:'separaciones',label:'Separaciones'},
-      {id:'cuentas_receptoras',label:'Cuentas receptoras'},
-      {id:'vouchers_cuotas',label:'Vouchers de cuotas e inicial'},
-      {id:'imputaciones',label:'Aplicación de pagos'},
-      {id:'conciliacion_integral',label:'Conciliación integral'}
+      {id:'ventas',label:'Ventas'},
+      {id:'cuotas',label:'Cuotas'}
     ]:[])
   ];
   return <div>
@@ -158,12 +153,12 @@ export function Finance() {
         {!invalido&&!cargando&&!error&&datos&&<Pagination page={datos.pagina} pageSize={TAMANO_PAGINA} total={datos.total} onPageChange={setPagina}/>}
 
       </Card>
-
+      <Gate permission="finance.view"><IncidenciasFinanzasPanel /></Gate>
     </>}
     <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del cobro" description="Consulta de la operación. No modifica ni aplica pagos." width="max-w-2xl">
       {detalle&&<div className="space-y-4">
         <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??detalle.concepto} · {estados[detalle.estado]??detalle.estado}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
-        {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Revisión y cobros de ventas.</Alert>}
+        {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Ventas.</Alert>}
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             ['Cliente',detalle.cliente],['Proyecto',detalle.proyecto],['Lote',detalle.lote],
@@ -179,11 +174,9 @@ export function Finance() {
         {detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo)?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible mediante la consulta de vouchers de esta operación.</p>}
       </div>}
     </Modal>
-    {tab==='cobros_ventas'&&<Gate permission="finance.view"><CobrosVentasPendientesPanel /></Gate>}
+    {tab==='ventas'&&<Gate permission="finance.view"><VentasFinanzasPanel /></Gate>}
     {tab==='separaciones'&&<Gate permission="finance.view"><SeparacionesFinanzasPanel /></Gate>}
-    {tab==='cuentas_receptoras'&&<Gate permission="finance.view"><CuentasReceptorasPanel /></Gate>}
-    {tab==='vouchers_cuotas'&&<Gate permission="finance.view"><VouchersCuotasPanel /></Gate>}
-    {tab==='imputaciones'&&<Gate permission="finance.view"><AplicacionesPagosPanel /></Gate>}
-    {tab==='conciliacion_integral'&&<Gate permission="finance.view"><ConciliacionIntegralPanel /></Gate>}
+    {tab==='cuotas'&&<Gate permission="finance.view"><VouchersCuotasPanel destino="CUOTA" /></Gate>}
+
   </div>;
 }
