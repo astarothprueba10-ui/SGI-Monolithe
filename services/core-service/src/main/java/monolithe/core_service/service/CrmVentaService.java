@@ -1089,6 +1089,28 @@ public class CrmVentaService {
                 paginaActual, tamanoActual);
     }
 
+    @Transactional(readOnly=true)
+    public JsonNode subsanacionesComerciales(Long actor,Long venta) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_crm_subsanaciones_venta_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,venta);
+    }
+
+    @Transactional
+    public JsonNode prepararSubsanacionComercial(Long actor,Long venta,java.util.UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_crm_preparar_subsanacion_venta_v2(
+              CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS varchar),
+              CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar))::text
+            """,actor,venta,observacion,nombre,mime,tamano,referencia);
+    }
+
+    @Transactional
+    public JsonNode confirmarSubsanacionComercial(Long actor,java.util.UUID carga) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_crm_confirmar_subsanacion_venta_v2(CAST(? AS bigint),CAST(? AS uuid))::text",actor,carga);
+    }
+
     /** Expediente de venta de solo lectura, con autorización por venta en PostgreSQL. */
     @Transactional(readOnly = true)
     public JsonNode detalleVenta(Long actor, Long idVenta) {
@@ -2744,6 +2766,9 @@ public class CrmVentaService {
                     ex);
         }
 
+        if (mensaje.contains("SUBSANACION_PENDIENTE|") || mensaje.contains("SUBSANACION_NO_APTA|")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El comprobante tiene una observación pendiente o su estado cambió.",ex);
+        }
         if (mensaje.contains("PAGO_NO_CONCILIADO|") || mensaje.contains("SEPARACION_NO_CONCILIADA|")) {
             return new ResponseStatusException(HttpStatus.CONFLICT,"Debe completarse la conciliación financiera antes de continuar.");
         }

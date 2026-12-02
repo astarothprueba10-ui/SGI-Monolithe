@@ -132,3 +132,14 @@ test('aprobacion y conciliacion en la misma operacion y bloqueo contractual',()=
  assert.match(sql,/sp_fin_confirmar_cobro_venta_v2/);
  assert.match(sql,/sp_fin_aplicar_inicial_precontrato_v1/);
 });
+
+test('subsanacion comercial conserva evidencia y bloquea aprobacion pendiente',()=>{
+ const s=read('components/sales/SubsanacionesVentaPanel.tsx');
+ assert.match(s,/crmBackend\.subsanarComprobanteVenta/);
+ assert.match(s,/Enviar a Finanzas/);
+ const f=read('components/finance/CobrosVentasPendientesPanel.tsx');
+ assert.match(f,/!item\.subsanacionPendiente/);
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/188_crm_subsanacion_comercial_venta_v1.sql'),'utf8');
+ for(const marker of ['comprobante_anterior','fn_crm_puede_subsanar_venta_v1','ENABLE ROW LEVEL SECURITY','SUBSANACION_PENDIENTE','validacion_previa_requerida'])assert.ok(sql.includes(marker));
+ assert.doesNotMatch(sql,/DELETE FROM storage\.objects/i);
+});

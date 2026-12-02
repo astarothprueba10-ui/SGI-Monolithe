@@ -579,6 +579,8 @@ export interface CrmOperacionAgrupadaVinculada {
   reutilizado:boolean;
 }
 export interface CrmCobroVentaPendiente {
+  subsanacionPendiente?:boolean;
+  comprobantesObservados?:number[];
   idVenta:number;
   codigoVenta:string;
   fechaVenta:string;
@@ -678,6 +680,16 @@ export interface CrmCuentaReceptoraCreada {
   idCuenta:number;codigo:string;nombre:string;banco:string;
   terminaEn:string|null;moneda:'PEN'|'USD';auditoriaRegistrada:true;
 }
+export interface CrmSubsanacionVentaPendiente {
+  idObservacion:string;
+  idComprobante:number|null;
+  motivo:string;
+  fecha:string;
+  nombreArchivo:string|null;
+  referencia:string|null;
+}
+export interface CrmSubsanacionesVenta { metodo:string|null;items:CrmSubsanacionVentaPendiente[]; }
+
 export interface CrmComprobanteSubsanado {
   idVenta:number;idComprobante:number;
   estadoRevision:'PENDIENTE';reutilizado:boolean;dineroConfirmado?:false;
@@ -2060,7 +2072,20 @@ export const crmBackend = {
     '/crm/finanzas/ventas/cuentas-receptoras',datos
   ),
 
-  /** La evidencia debe existir en Storage privado antes de registrarse en la venta. */
+  subsanacionesVenta:(idVenta:number)=>coreApi.get<CrmSubsanacionesVenta>(`/crm/ventas/${idVenta}/subsanaciones`),
+  subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null)=>{
+    if(!Number.isSafeInteger(idVenta)||idVenta<=0||!idObservacion||!archivo||archivo.size<1||archivo.size>5242880||!archivo.name.trim()||archivo.name.length>255||!['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type))
+      throw new Error('Selecciona un PDF o imagen de hasta 5 MB.');
+    const firma=await coreApi.post<CrmCargaVoucherCuota>(`/crm/ventas/${idVenta}/subsanaciones/preparar-carga`,{idObservacion,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size,numeroOperacion:referencia});
+    const token=new URL(firma.urlCarga).searchParams.get('token');
+    if(!token||firma.bucket!=='vouchers-ventas-private'||firma.tipoMime!==archivo.type||!firma.idCarga||!/^ventas\/p-[0-9]+\/l-[0-9]+\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/.test(firma.claveArchivo))
+      throw new Error('Autorización de carga no válida.');
+    const {error}=await supabase.storage.from(firma.bucket).uploadToSignedUrl(firma.claveArchivo,token,archivo,{contentType:firma.tipoMime,upsert:false});
+    if(error)throw new Error('Error al subir evidencia: '+error.message);
+    return coreApi.post<CrmComprobanteSubsanado>('/crm/ventas/subsanaciones/confirmar',{idCarga:firma.idCarga});
+  },
+
+  /** Ruta anterior de Finanzas, conservada únicamente como referencia histórica. */
   subirComprobanteFaltanteVenta: async (idVenta:number,archivo:File):
     Promise<CrmComprobanteSubsanado> => {
     const mimes=['application/pdf','image/jpeg','image/png','image/webp'];

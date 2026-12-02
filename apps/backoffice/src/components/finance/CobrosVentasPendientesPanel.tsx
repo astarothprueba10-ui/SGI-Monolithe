@@ -273,6 +273,7 @@ export function CobrosVentasPendientesPanel() {
   const enviar=async()=>{
     if(!seleccion||procesando||!can('finance.edit'))return;
     const esConciliar=accion!=='OBSERVAR';
+    if(esConciliar&&seleccion.subsanacionPendiente){toast.error('Comercial debe subsanar el comprobante antes de aprobar.');return;}
     if(!confirmado){toast.error('Confirma que revisaste los datos de esta decisión.');return;}
     if(accion==='APROBAR'&&!revisados.includes(seleccion.idVenta)){
       toast.error('Abre primero el comprobante original para revisarlo.');return;
@@ -345,10 +346,10 @@ export function CobrosVentasPendientesPanel() {
             <TD>{item.tipoAbono==='INICIAL'?'Inicial financiada':'Contado'}</TD>
             <TD>{item.metodoPago}</TD>
             <TD align="right" className="whitespace-nowrap font-semibold tabular-nums">{currency(item.montoPendiente)}</TD>
-            <TD><span className={'inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium '+(item.estadoRevision==='APROBADO'?'bg-sky-50 text-sky-800':item.ultimaDecision==='OBSERVADO'?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{item.estadoRevision==='APROBADO'?'Por conciliar':item.ultimaDecision==='OBSERVADO'?'Observado':'Por verificar'}</span></TD>
+            <TD><span className={'inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium '+(item.estadoRevision==='APROBADO'?'bg-sky-50 text-sky-800':item.subsanacionPendiente===true?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{item.estadoRevision==='APROBADO'?'Por conciliar':item.subsanacionPendiente===true?'Observado':'Por verificar'}</span></TD>
             <TD><div className="flex items-center gap-1.5 whitespace-nowrap">
               <Button size="sm" variant="secondary" icon={EyeIcon} onClick={()=>setDetalleVenta(item)}>Ver comprobante</Button>
-              <MenuCobro acciones={!can('finance.edit')?[]:item.comprobantes>1?[{label:'Revisar comprobantes',icon:EyeIcon,run:()=>abrirDesglose(item)}]:item.estadoRevision==='APROBADO'&&item.comprobantes===1?[{label:'Conciliar',icon:CheckCircle2Icon,run:()=>empezar(item,'CONCILIAR')}]:item.estadoRevision==='PENDIENTE'?[...(item.comprobantes===1?[{label:'Aprobar',icon:CheckCircle2Icon,run:()=>empezar(item,'APROBAR' as const)}]:[]),{label:'Observar',icon:AlertTriangleIcon,run:()=>empezar(item,'OBSERVAR')}]:[]}/>
+              <MenuCobro acciones={!can('finance.edit')?[]:item.comprobantes>1?[{label:'Revisar comprobantes',icon:EyeIcon,run:()=>abrirDesglose(item)}]:item.estadoRevision==='APROBADO'&&item.comprobantes===1?[{label:'Conciliar',icon:CheckCircle2Icon,run:()=>empezar(item,'CONCILIAR')}]:item.estadoRevision==='PENDIENTE'?[...(item.comprobantes===1&&!item.subsanacionPendiente?[{label:'Aprobar',icon:CheckCircle2Icon,run:()=>empezar(item,'APROBAR' as const)}]:[]),{label:'Observar',icon:AlertTriangleIcon,run:()=>empezar(item,'OBSERVAR')}]:[]}/>
             </div></TD>
           </TR>)}
         </Table>}
@@ -361,13 +362,14 @@ export function CobrosVentasPendientesPanel() {
       footer={<Button variant="secondary" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>}>
       {detalleVenta&&<div className="space-y-4">
         <p className="text-sm font-semibold text-brand-900">{currency(detalleVenta.montoPendiente)} · {detalleVenta.metodoPago}</p>
-        <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobación histórica · pendiente de conciliación':detalleVenta.ultimaDecision==='OBSERVADO'?'Observado':'Por verificar'}</p>
-        {detalleVenta.ultimaDecision==='OBSERVADO'&&detalleVenta.observacion&&<p className="text-xs text-amber-800 break-words">{detalleVenta.observacion}</p>}
+        <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobación histórica · pendiente de conciliación':detalleVenta.subsanacionPendiente===true?'Observado':'Por verificar'}</p>
+        {detalleVenta.subsanacionPendiente===true&&detalleVenta.observacion&&<p className="text-xs text-amber-800 break-words">{detalleVenta.observacion}</p>}
+        {detalleVenta.subsanacionPendiente&&<Alert tone="warning" title="Pendiente de subsanación">Comercial debe corregir el comprobante observado desde el expediente de venta antes de aprobarlo.</Alert>}
         {detalleVenta.comprobantes===0?<p className="text-sm text-amber-800">Venta sin comprobante original. No se puede aprobar el cobro.</p>:
           detalleVenta.comprobantes===1?<Button variant="secondary" icon={EyeIcon} disabled={abriendo===detalleVenta.idVenta} onClick={()=>void abrirArchivo(detalleVenta)}>Ver comprobante original</Button>:
           <Button variant="secondary" onClick={()=>{abrirDesglose(detalleVenta);setDetalleVenta(null);}}>Gestionar comprobantes individuales</Button>}
         {can('finance.edit')&&detalleVenta.estadoRevision==='PENDIENTE'&&detalleVenta.comprobantes<=1&&<div className="flex flex-wrap gap-2">
-          {detalleVenta.comprobantes===1&&<Button size="sm" variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar</Button>}
+          {detalleVenta.comprobantes===1&&!detalleVenta.subsanacionPendiente&&<Button size="sm" variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar</Button>}
           <Button size="sm" variant="secondary" icon={AlertTriangleIcon} onClick={()=>empezar(detalleVenta,'OBSERVAR')}>Observar</Button>
         </div>}
         {can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
@@ -456,7 +458,7 @@ export function CobrosVentasPendientesPanel() {
               <p className="font-medium text-brand-900">
                 {currency(d.monto)} · Referencia: {d.numeroOperacion||'Efectivo sin referencia'}
               </p>
-              {can('finance.edit')&&d.estado==='PENDIENTE'&&<>
+              {can('finance.edit')&&d.estado==='PENDIENTE'&&!archivosAbiertos?.comprobantesObservados?.includes(d.idComprobante)&&<>
                 <Button size="sm" variant="secondary" icon={CheckCircle2Icon}
                   onClick={()=>empezarDetalle(archivosAbiertos!,d,'APROBAR')}>
                   Aprobar

@@ -11,6 +11,7 @@ import {
   type CrmComprobanteVentaLectura
 } from '../../services/crmBackend';
 import { currency } from '../../utils/format';
+import { SubsanacionesVentaPanel } from './SubsanacionesVentaPanel';
 import { SaldoFinancieroVentaPanel } from './SaldoFinancieroVentaPanel';
 
 const presente = (valor: string | number | null | undefined): string =>
@@ -313,9 +314,10 @@ export function DetalleVentaAmpliadoPanel({ idVenta }: { idVenta: number }) {
           </p>
         )}
         <p className="mt-3 text-[11px] text-brand-500">
-          Acceso de solo lectura mediante enlaces temporales. No hay acciones de reemplazo o eliminación.
+          Acceso mediante enlaces temporales. Los comprobantes solo pueden corregirse ante una observación financiera.
         </p>
       </Seccion>
+      <SubsanacionesVentaPanel idVenta={idVenta} onSubsanado={()=>setIntento(x=>x+1)}/>
     </div>
   );
 }

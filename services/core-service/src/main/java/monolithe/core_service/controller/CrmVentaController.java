@@ -766,6 +766,32 @@ public class CrmVentaController {
                 separacionStorageService.prepararLecturaEvidenciaObservacion(obtenerActor(jwt),idVenta,idObservacion));
         }
 
+        public record PrepararSubsanacionComercialRequest(
+                @jakarta.validation.constraints.NotNull java.util.UUID idObservacion,
+                @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=255) String nombreArchivo,
+                @jakarta.validation.constraints.NotBlank String tipoMime,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes,
+                @jakarta.validation.constraints.Size(max=80) String numeroOperacion) {}
+
+        @GetMapping("/ventas/{idVenta}/subsanaciones")
+        @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
+        public ResponseEntity<JsonNode> subsanacionesComerciales(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanacionesComerciales(obtenerActor(jwt),idVenta));
+        }
+        @PostMapping("/ventas/{idVenta}/subsanaciones/preparar-carga")
+        @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
+        public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacionComercial(@AuthenticationPrincipal Jwt jwt,
+                @PathVariable Long idVenta,@Valid @RequestBody PrepararSubsanacionComercialRequest req) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                separacionStorageService.prepararCargaSubsanacionComercial(obtenerActor(jwt),idVenta,req.idObservacion(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.numeroOperacion()));
+        }
+        @PostMapping("/ventas/subsanaciones/confirmar")
+        @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
+        public ResponseEntity<JsonNode> confirmarSubsanacionComercial(@AuthenticationPrincipal Jwt jwt,
+                @Valid @RequestBody ConfirmarSubsanacionVentaRequest req) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.confirmarSubsanacionComercial(obtenerActor(jwt),req.idCarga()));
+        }
+
         @PostMapping("/finanzas/ventas/{idVenta}/subsanacion/preparar-carga")
         @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
         public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacionVenta(

@@ -72,7 +72,7 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-base font-bold text-brand-900">
-          {destino==='INICIAL'?'Iniciales adicionales':destino==='HISTORICO'?'Comprobantes históricos':destino==='CUOTA'?'Cobros de cuotas':'Comprobantes de financiamiento'}
+          {destino==='INICIAL'?'Iniciales históricas':destino==='HISTORICO'?'Comprobantes históricos':destino==='CUOTA'?'Cobros de cuotas':'Comprobantes de financiamiento'}
         </h2>
         <p className="mt-1 text-xs text-brand-600">
           Verifica el comprobante y el ingreso. El sistema aplica el importe al destino registrado.
@@ -87,7 +87,7 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
         {destino!=='CUOTA'&&destino!=='HISTORICO'&&can('finance.create')&&<button type="button"
           onClick={()=>setInicialAbierto(true)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-800">
-          <Plus className="h-4 w-4"/>Nuevo comprobante de inicial
+          <Plus className="h-4 w-4"/>Nuevo comprobante de inicial histórica
         </button>}
         {destino!=='INICIAL'&&destino!=='HISTORICO'&&can('finance.create')&&<button type="button"
           onClick={()=>setNuevoAbierto(true)}
