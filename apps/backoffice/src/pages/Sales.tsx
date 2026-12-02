@@ -1374,7 +1374,7 @@ export function Sales() {
         description:
           `Venta: ${resultado.codigoVenta}. ` +
           `Contrato: ${resultado.codigoContrato}. ` +
-          'Pendiente de firma y aprobación.',
+          'Pendiente de validación financiera y posterior firma.',
         duration: 10000
       });
 
@@ -3512,7 +3512,7 @@ export function Sales() {
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               Al confirmar, se registrará una venta en estado
               <strong> PENDIENTE</strong> y se generará un contrato
-              pendiente de firma. El lote permanecerá
+              pendiente de validación financiera. El contrato se habilitará después del cobro aprobado. El lote permanecerá
               <strong> RESERVADO</strong> hasta la aprobación contractual.
             </div>
           </div>

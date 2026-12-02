@@ -118,3 +118,17 @@ test('ventas con filtros y revision dentro del detalle',()=>{
 });
 
 test('acciones de cobro agrupadas en menu accesible',()=>{const s=read('components/finance/CobrosVentasPendientesPanel.tsx');assert.match(s,/aria-label="Más acciones del cobro"/);assert.match(s,/createPortal/);assert.match(s,/<MenuCobro acciones=/);assert.match(s,/label:'Aprobar'/);assert.match(s,/label:'Observar'/);});
+
+test('aprobacion y conciliacion en la misma operacion y bloqueo contractual',()=>{
+ const s=read('components/finance/CobrosVentasPendientesPanel.tsx');
+ assert.match(s,/const esConciliar=accion!=='OBSERVAR'/);
+ assert.doesNotMatch(s,/crmBackend\.revisarComprobanteVenta\(/);
+ assert.doesNotMatch(s,/crmBackend\.revisarDesgloseVenta\(/);
+ const c=read('components/sales/ContratosPendientesPanel.tsx');
+ assert.match(c,/habilitadoFinanzas===true&&<Gate permission="sales.edit"/);
+ assert.match(c,/contrato.habilitadoFinanzas!==true \|\| documentoRevisado/);
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/187_fin_validacion_previa_contrato_v1.sql'),'utf8');
+ assert.match(sql,/fn_fin_venta_lista_contrato_v1/);
+ assert.match(sql,/sp_fin_confirmar_cobro_venta_v2/);
+ assert.match(sql,/sp_fin_aplicar_inicial_precontrato_v1/);
+});

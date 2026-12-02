@@ -202,7 +202,7 @@ export function CobrosVentasPendientesPanel() {
         numeroOperacion:x.numeroOperacion||null
       })));
       toast.success('Desglose guardado para revisión',{
-        description:'Cada comprobante se aprobará y conciliará individualmente. Aún no se confirma dinero.'
+        description:'Cada comprobante se aprobará y conciliará en una sola operación. Guardar la distribución todavía no confirma dinero.'
       });
       setArchivosAbiertos(null);
       setRevision(n=>n+1);
@@ -225,14 +225,14 @@ export function CobrosVentasPendientesPanel() {
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('La observación requiere un motivo de al menos 10 caracteres.');return;
     }
-    if(accion==='CONCILIAR'&&(!idCuenta||!fechaOperacion||(
+    if(accion!=='OBSERVAR'&&(!idCuenta||!fechaOperacion||(
       venta.metodoPago!=='Efectivo'&&!desglose.numeroOperacion
     ))){
       toast.error('Se requiere cuenta, fecha y referencia bancaria configurada.');return;
     }
     setProcesando(true);
     try{
-      if(accion==='CONCILIAR'){
+      if(accion!=='OBSERVAR'){
         const result=await crmBackend.conciliarDesgloseVenta(desglose.idDesglose,{
           idCuentaFinanciera:Number(idCuenta),fechaOperacion,observaciones:observaciones.trim()||null
         });
@@ -242,13 +242,6 @@ export function CobrosVentasPendientesPanel() {
       }else if(accion==='OBSERVAR'){
         await crmBackend.observarCobroVenta(venta.idVenta,desglose.idComprobante,desglose.idDesglose,motivo,evidenciaObservacion);
         toast.success('Observación registrada',{description:'El cobro continúa pendiente; no se confirmó dinero.'});
-      }else{
-        const result=await crmBackend.revisarDesgloseVenta(desglose.idDesglose,{
-          aprobar:true,motivo:null
-        });
-        toast.success(result.estado==='APROBADO'?'Evidencia individual aprobada':'Observación registrada',{
-          description:'La revisión documental no acredita dinero.'
-        });
       }
       setDetalleDocumento(null);setRevision(n=>n+1);
     }catch(e){toast.error('No se completó la decisión financiera',{description:mensajeError(e)});}
@@ -279,7 +272,7 @@ export function CobrosVentasPendientesPanel() {
   };
   const enviar=async()=>{
     if(!seleccion||procesando||!can('finance.edit'))return;
-    const esConciliar=accion==='CONCILIAR';
+    const esConciliar=accion!=='OBSERVAR';
     if(!confirmado){toast.error('Confirma que revisaste los datos de esta decisión.');return;}
     if(accion==='APROBAR'&&!revisados.includes(seleccion.idVenta)){
       toast.error('Abre primero el comprobante original para revisarlo.');return;
@@ -287,14 +280,14 @@ export function CobrosVentasPendientesPanel() {
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('Registra un motivo de observación de al menos 10 caracteres.');return;
     }
-    if(esConciliar&&(!idCuenta||!fechaOperacion||!referencia.trim())){
+    if(esConciliar&&(!idCuenta||!fechaOperacion||(seleccion.metodoPago!=='Efectivo'&&!referencia.trim()))){
       toast.error('Selecciona una cuenta real, fecha y referencia bancaria.');return;
     }
     setProcesando(true);
     try{
       if(esConciliar){
         const r=await crmBackend.conciliarCobroVenta(seleccion.idVenta,{
-          idCuentaFinanciera:Number(idCuenta),fechaOperacion,numeroOperacion:referencia.trim(),
+          idCuentaFinanciera:Number(idCuenta),fechaOperacion,numeroOperacion:referencia.trim()||null,
           observaciones:observaciones.trim()||null
         });
         toast.success('Cobro conciliado y registrado',{description:
@@ -302,15 +295,6 @@ export function CobrosVentasPendientesPanel() {
       }else if(accion==='OBSERVAR'){
         await crmBackend.observarCobroVenta(seleccion.idVenta,seleccion.idComprobante??null,null,motivo,evidenciaObservacion);
         toast.success('Observación registrada: el cobro continúa pendiente');
-      }else{
-        const r=await crmBackend.revisarComprobanteVenta(
-          seleccion.idVenta,seleccion.idComprobante!,{
-            aprobar:true,motivo:null
-          }
-        );
-        toast.success(r.decision==='APROBADO'
-          ?'Evidencia aprobada: pendiente de conciliación bancaria'
-          :'Observación registrada: el cobro continúa pendiente');
       }
       setSeleccion(null);
       setRevision(n=>n+1);
@@ -321,7 +305,7 @@ export function CobrosVentasPendientesPanel() {
   return <div className="space-y-4">
     <Card>
       <CardHeader title="Cobros de ventas pendientes"
-        description="Separa comprobantes pendientes de revisar de evidencias aprobadas aún sin conciliar."
+        description="Aprueba el cobro al verificar su comprobante y el ingreso en la cuenta receptora."
       />
       <div className="p-4">
         <FiltrosSeparacion f={filtros} fechaLabel="Venta" search={busqueda} onSearchChange={setBusqueda}
@@ -377,7 +361,7 @@ export function CobrosVentasPendientesPanel() {
       footer={<Button variant="secondary" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>}>
       {detalleVenta&&<div className="space-y-4">
         <p className="text-sm font-semibold text-brand-900">{currency(detalleVenta.montoPendiente)} · {detalleVenta.metodoPago}</p>
-        <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobado · pendiente de conciliación':detalleVenta.ultimaDecision==='OBSERVADO'?'Observado':'Por verificar'}</p>
+        <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobación histórica · pendiente de conciliación':detalleVenta.ultimaDecision==='OBSERVADO'?'Observado':'Por verificar'}</p>
         {detalleVenta.ultimaDecision==='OBSERVADO'&&detalleVenta.observacion&&<p className="text-xs text-amber-800 break-words">{detalleVenta.observacion}</p>}
         {detalleVenta.comprobantes===0?<p className="text-sm text-amber-800">Venta sin comprobante original. No se puede aprobar el cobro.</p>:
           detalleVenta.comprobantes===1?<Button variant="secondary" icon={EyeIcon} disabled={abriendo===detalleVenta.idVenta} onClick={()=>void abrirArchivo(detalleVenta)}>Ver comprobante original</Button>:
@@ -559,7 +543,7 @@ export function CobrosVentasPendientesPanel() {
     <Modal open={detalleDocumento!==null} onClose={()=>{if(!procesando)setDetalleDocumento(null);}}
       width="max-w-xl"
       title={detalleDocumento?.accion==='CONCILIAR'?'Conciliar abono individual':
-        detalleDocumento?.accion==='APROBAR'?'Aprobar evidencia individual':'Observar evidencia'}
+        detalleDocumento?.accion==='APROBAR'?'Aprobar cobro individual':'Observar evidencia'}
       description={detalleDocumento
         ?`${detalleDocumento.venta.codigoVenta} · ${currency(detalleDocumento.desglose.monto)}`
         :undefined}
@@ -572,7 +556,7 @@ export function CobrosVentasPendientesPanel() {
         </Button>
       </>}>
       <div className="space-y-4">
-        {detalleDocumento?.accion==='CONCILIAR'?<>
+        {detalleDocumento&&detalleDocumento.accion!=='OBSERVAR'?<>
           <Alert tone="warning" title="Esta operación confirmará dinero">
             Verifica el abono individual y su referencia bancaria. Se creará un pago,
             movimiento y voucher solo por este importe. La inicial financiada se imputará
@@ -602,15 +586,12 @@ export function CobrosVentasPendientesPanel() {
             <Input className="mt-1" value={observaciones} maxLength={300}
               onChange={e=>setObservaciones(e.target.value)}/>
           </label>
-        </>:detalleDocumento?.accion==='OBSERVAR'?<label className="block text-xs font-semibold text-brand-700">
+        </>:<label className="block text-xs font-semibold text-brand-700">
           Motivo de la observación (mínimo 10 caracteres)
           <textarea className="mt-2 min-h-24 w-full rounded-lg border border-brand-200 p-3 text-sm"
             maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)}
             placeholder="Indica el importe, referencia u otro dato a corregir…"/>
-        </label>:<Alert tone="info" title="Aprobación documental">
-          Aprueba únicamente esta evidencia. El dinero no quedará confirmado hasta
-          que se ejecute la conciliación individual con su cuenta receptora real.
-        </Alert>}
+        </label>}
         {detalleDocumento?.accion==='OBSERVAR'&&        <label className="block text-xs font-semibold text-brand-700">
           Evidencia de la observación (opcional)
           <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={procesando}
@@ -626,7 +607,7 @@ export function CobrosVentasPendientesPanel() {
         <label className="flex items-start gap-2 rounded-lg bg-brand-50 p-3 text-xs text-brand-700">
           <input type="checkbox" checked={confirmado}
             onChange={e=>setConfirmado(e.target.checked)}/>
-          {detalleDocumento?.accion==='CONCILIAR'
+          {detalleDocumento?.accion!=='OBSERVAR'
             ?'Confirmo haber cotejado el abono y su referencia en la cuenta bancaria real.'
             :'Confirmo que revisé el comprobante y la decisión que estoy registrando.'}
         </label>
@@ -635,20 +616,21 @@ export function CobrosVentasPendientesPanel() {
 
     <Modal open={seleccion!==null} onClose={()=>{if(!procesando)setSeleccion(null);}}
       width="max-w-xl"
-      title={accion==='CONCILIAR'?'Conciliar cobro bancario':accion==='APROBAR'?'Aprobar comprobante':'Registrar observación'}
+      title={accion==='CONCILIAR'?'Confirmar cobro pendiente':accion==='APROBAR'?'Aprobar cobro':'Registrar observación'}
       description={seleccion ? `${seleccion.codigoVenta} · ${currency(seleccion.montoPendiente)}` : undefined}
       footer={<>
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setSeleccion(null)}>Cancelar</Button>
         <Button variant="primary" disabled={procesando||!confirmado||(
-          accion==='CONCILIAR'&&(!idCuenta||!fechaOperacion||!referencia.trim())
+          accion!=='OBSERVAR'&&(!idCuenta||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
           {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar':'Guardar observación'}
         </Button>
       </>}>
       <div className="space-y-4">
-        {accion==='CONCILIAR'?<>
-          <Alert tone="warning" title="Este paso sí confirmará dinero">
+        {accion!=='OBSERVAR'?<>
+          {seleccion?.idComprobante&&<Button variant="secondary" icon={EyeIcon} disabled={abriendo===seleccion.idVenta} onClick={()=>void abrirArchivo(seleccion)}>Ver comprobante original</Button>}
+          <Alert tone="warning" title="Confirmación financiera">
             Solo continúa después de cotejar el abono en la cuenta receptora.
             La operación registrará el movimiento y, para financiación, imputará la inicial.
           </Alert>
@@ -664,17 +646,14 @@ export function CobrosVentasPendientesPanel() {
             <Input className="mt-1" type="date" max={new Date().toISOString().slice(0,10)}
               value={fechaOperacion} onChange={e=>setFechaOperacion(e.target.value)}/>
           </label>
-          <label className="block text-xs font-semibold text-brand-700">Referencia bancaria verificada *
+          {seleccion?.metodoPago!=='Efectivo'&&<label className="block text-xs font-semibold text-brand-700">Referencia bancaria verificada *
             <Input className="mt-1" value={referencia} maxLength={100}
               onChange={e=>setReferencia(e.target.value)}/>
-          </label>
+          </label>}
           <label className="block text-xs font-semibold text-brand-700">Observaciones
             <Input className="mt-1" value={observaciones} maxLength={300}
               onChange={e=>setObservaciones(e.target.value)}/>
           </label>
-        </>:accion==='APROBAR'?<>
-          {seleccion?.idComprobante&&<Button variant="secondary" icon={EyeIcon} disabled={abriendo===seleccion.idVenta} onClick={()=>void abrirArchivo(seleccion)}>Ver comprobante original</Button>}
-          <Alert tone="info" title="Validación documental">La aprobación no confirma un abono. La conciliación está disponible en Ver cuando se aprueba el comprobante.</Alert>
         </>:<label className="block text-xs font-semibold text-brand-700">
           Motivo de la observación (10 caracteres como mínimo)
           <textarea className="mt-2 min-h-24 w-full rounded-lg border border-brand-200 p-3 text-sm text-brand-900"
@@ -696,11 +675,9 @@ export function CobrosVentasPendientesPanel() {
         </label>}
         <label className="flex items-start gap-2 rounded-lg border border-brand-100 bg-brand-50 p-3 text-xs text-brand-800">
           <input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} />
-          {accion==='CONCILIAR'
-            ? 'Confirmo que cotejé este importe y referencia con el movimiento bancario real y autorizo su registro.'
-            : accion==='APROBAR'
-              ? 'He revisado el archivo original y confirmo que esta evidencia corresponde a la venta.'
-              : 'Confirmo el motivo de la observación y solicito su revisión sin reconocer dinero.'}
+          {accion!=='OBSERVAR'
+            ? 'Confirmo que revisé el comprobante, su importe y la recepción real del dinero en la cuenta seleccionada.'
+            : 'Confirmo el motivo de la observación y solicito su revisión sin reconocer dinero.'}
         </label>
       </div>
     </Modal>

@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { FileText, Search, RefreshCw, ChevronDown } from 'lucide-react';
 import { SalesStatusFilter, type StatusOption } from './SalesStatusFilter';
-type FiltroFirma='TODOS'|'SIN_PDF'|'CON_PDF';
-const FILTROS_FIRMA:readonly StatusOption<FiltroFirma>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'SIN_PDF',label:'Pendientes de PDF',tone:'warning'},{value:'CON_PDF',label:'Pendientes de revisión',tone:'info'}];
+type FiltroFirma='TODOS'|'SIN_PDF'|'CON_PDF'|'FINANZAS';
+const FILTROS_FIRMA:readonly StatusOption<FiltroFirma>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'FINANZAS',label:'Pendientes de Finanzas',tone:'warning'},{value:'SIN_PDF',label:'Pendientes de PDF',tone:'warning'},{value:'CON_PDF',label:'Pendientes de revisión',tone:'info'}];
 import {
     crmBackend,
     type CrmPendingContractsPage
@@ -47,7 +47,7 @@ export function ContratosPendientesPanel() {
                 const siguiente=await crmBackend.listarContratosPendientes(consulta,p,tamano);
                 items.push(...siguiente.items);
             }
-            const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='CON_PDF'?c.tieneEvidencia:!c.tieneEvidencia);
+            const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='FINANZAS'?c.habilitadoFinanzas!==true:c.habilitadoFinanzas===true&&(filtro==='CON_PDF'?c.tieneEvidencia:!c.tieneEvidencia));
             return {...primera,items:filtrados.slice((pagina-1)*TAMANO_PAGINA,pagina*TAMANO_PAGINA),total:filtrados.length,pagina,tamano:TAMANO_PAGINA};
         };
         cargar()
@@ -155,9 +155,7 @@ export function ContratosPendientesPanel() {
                 </h2>
 
                 <p className="mt-1 text-xs text-brand-500">
-                    Operaciones reales registradas desde el nuevo
-                    flujo CRM. Los PDF cargados quedan pendientes
-                    de verificación.
+                    El contrato solo admite carga y aprobación cuando Finanzas confirma el importe requerido. Hasta aprobar la firma, el prospecto sigue siendo potencial.
                 </p>
             </div><button type="button" disabled={cargando} onClick={()=>{setPagina(1);setRevision(v=>v+1);}} className="inline-flex items-center gap-2 rounded-xl border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-800 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Actualizar</button></div>
 
@@ -248,7 +246,7 @@ export function ContratosPendientesPanel() {
                                     </p>
 
                                     <span className={'mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold '+(contrato.tieneEvidencia?'bg-sky-50 text-sky-800':'bg-amber-50 text-amber-800')}>
-                                        {contrato.tieneEvidencia?'Pendiente de revisión':'Pendiente de PDF'}
+                                        {contrato.habilitadoFinanzas!==true?'Pendiente de Finanzas':contrato.tieneEvidencia?'Pendiente de revisión':'Pendiente de PDF'}
                                     </span>
                                 </div>
                             </div>
@@ -263,7 +261,8 @@ export function ContratosPendientesPanel() {
                                 </div>
                             )}
 
-                            <Gate permission="sales.edit"><details className="group rounded-xl border border-brand-100 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-brand-800">Gestionar PDF contractual <ChevronDown className="h-4 w-4 group-open:rotate-180"/></summary><div className="border-t border-brand-100 p-3">
+                            {contrato.habilitadoFinanzas!==true&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Carga y aprobación bloqueadas. Primero debe completarse el cobro en Finanzas.</p>}
+                            {contrato.habilitadoFinanzas===true&&<Gate permission="sales.edit"><details className="group rounded-xl border border-brand-100 bg-white"><summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-brand-800">Gestionar PDF contractual <ChevronDown className="h-4 w-4 group-open:rotate-180"/></summary><div className="border-t border-brand-100 p-3">
                             <ContratoPdfUploader
                                 idContrato={contrato.idContrato}
                                 codigoContrato={contrato.codigoContrato}
@@ -273,7 +272,7 @@ export function ContratosPendientesPanel() {
                                     setRevision((v) => v + 1);
                                 }}
                             />
-                            </div></details></Gate>
+                            </div></details></Gate>}
                             <div className="flex flex-wrap justify-end gap-2">
                             <Gate permission="sales.approve">
                                 {contrato.tieneEvidencia &&
@@ -300,7 +299,7 @@ export function ContratosPendientesPanel() {
                                         <button
                                             type="button"
                                             disabled={
-                                                documentoRevisado !==
+                                                contrato.habilitadoFinanzas!==true || documentoRevisado !==
                                                 `${contrato.idContrato}:${contrato.idArchivoVigente}`
                                             }
                                             onClick={() =>

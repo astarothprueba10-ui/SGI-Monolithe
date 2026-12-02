@@ -1320,7 +1320,7 @@ public class CrmVentaService {
                     "Cuenta, fecha o referencia de conciliación inválida.");
         }
         return ejecutar("""
-                SELECT public.sp_fin_conciliar_cobro_venta_v1(
+                SELECT sgi_finanzas_privado.sp_fin_confirmar_cobro_venta_v2(
                   CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),
                   CAST(? AS date),CAST(? AS varchar),CAST(? AS varchar))::text
                 """,actor,venta,cuenta,fecha,referencia,observaciones);
@@ -1527,7 +1527,7 @@ public class CrmVentaService {
           throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                   "Cuenta y fecha de conciliación inválidas.");
         return ejecutar("""
-                SELECT public.sp_fin_conciliar_desglose_venta_v1(
+                SELECT sgi_finanzas_privado.sp_fin_confirmar_desglose_venta_v2(
                   CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),
                   CAST(? AS date),CAST(? AS varchar))::text
                 """,actor,idDesglose,req.idCuentaFinanciera(),req.fechaOperacion(),
@@ -2744,6 +2744,9 @@ public class CrmVentaService {
                     ex);
         }
 
+        if (mensaje.contains("PAGO_NO_CONCILIADO|") || mensaje.contains("SEPARACION_NO_CONCILIADA|")) {
+            return new ResponseStatusException(HttpStatus.CONFLICT,"Debe completarse la conciliación financiera antes de continuar.");
+        }
         if (mensaje.contains("CONTRATO_NO_EDITABLE|")) {
             return new ResponseStatusException(
                     HttpStatus.CONFLICT,

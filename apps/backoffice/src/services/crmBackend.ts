@@ -1426,6 +1426,7 @@ export interface CrmContractEvidence {
 
 
 export interface CrmPendingContract {
+  habilitadoFinanzas?:boolean;
   idContrato: number;
   codigoContrato: string;
   idVenta: number;
