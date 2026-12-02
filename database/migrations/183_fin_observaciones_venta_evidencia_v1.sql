@@ -132,4 +132,28 @@ GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_preparar_evidencia_observa
  sgi_finanzas_privado.sp_fin_observar_cobro_venta_v1(bigint,bigint,bigint,bigint,varchar,uuid),
  sgi_finanzas_privado.sp_fin_listar_observaciones_venta_v1(bigint,bigint),
  sgi_finanzas_privado.sp_fin_leer_evidencia_observacion_v1(bigint,bigint,uuid) TO sigi_app_user,sgi_backend_user;
+
+-- La venta antigua sin comprobante también muestra la última observación en la bandeja.
+CREATE FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(
+ p_actor bigint,p_busqueda varchar,p_pagina integer,p_tamano integer
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $
+DECLARE r jsonb;items jsonb;
+BEGIN
+ IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),false)
+ THEN RAISE EXCEPTION 'DENEGADO|Se requiere finance.view.'; END IF;
+ r:=public.sp_fin_ventas_cobros_pendientes_v1(p_actor,p_busqueda,p_pagina,p_tamano);
+ SELECT coalesce(jsonb_agg(
+   CASE WHEN o.motivo IS NOT NULL THEN i.item||jsonb_build_object('ultimaDecision','OBSERVADO','observacion',o.motivo)
+   ELSE i.item END ORDER BY i.orden),'[]'::jsonb) INTO items
+ FROM jsonb_array_elements(r->'items') WITH ORDINALITY i(item,orden)
+ LEFT JOIN LATERAL (
+   SELECT ob.motivo FROM sgi_finanzas_privado.venta_observaciones_v1 ob
+   WHERE ob.id_venta=(i.item->>'idVenta')::bigint AND ob.observado_en IS NOT NULL
+     AND ob.id_comprobante IS NULL AND ob.id_desglose IS NULL
+   ORDER BY ob.observado_en DESC,ob.id_observacion LIMIT 1
+ ) o ON (i.item->>'comprobantes')::integer=0;
+ RETURN jsonb_set(r,'{items}',items);
+END $;
+REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(bigint,varchar,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(bigint,varchar,integer,integer) TO sigi_app_user,sgi_backend_user;
 COMMIT;

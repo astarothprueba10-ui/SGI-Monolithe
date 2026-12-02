@@ -173,7 +173,7 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
         </Table>
       </div>}
     {!error&&!cargando&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={total} onPageChange={setPagina}/>}
-    <p className="mt-3 text-xs text-brand-500">El revisor debe ser distinto del registrador. Los cobros previos sin aplicación se atienden desde Incidencias.</p>
+    <p className="mt-3 text-xs text-brand-500">El revisor debe ser distinto del registrador.</p>
     {can('finance.edit')&&<RevisarVoucherCuotaModal
       item={revisando} decision={decision}
       onClose={()=>setRevisando(null)}

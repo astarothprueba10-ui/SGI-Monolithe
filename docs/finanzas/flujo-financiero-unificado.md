@@ -11,3 +11,5 @@ Las incidencias de cada concepto se filtran antes de paginar; la vista general c
 
 ## Alcance del sprint revisado
 Se retiran las pantallas de incidencias y recuperación/reversión de la navegación; los procedimientos y registros históricos se conservan para un sprint posterior. Ventas: Ver, Aprobar, Observar (sin adjuntar comprobante de pago); la conciliación aprobada sigue accesible dentro de Ver. Los comprobantes múltiples se gestionan individualmente. Observación exige motivo de 10 a 500 caracteres y evidencia opcional privada de hasta 5 MB, que no constituye comprobante ni afecta saldos. Una venta histórica sin comprobante se puede observar pero no aprobar. Migración 183 pendiente de autorización.
+
+La bandeja conserva la última observación de ventas sin comprobante. La consulta de observaciones y sus anexos usa permisos financieros. La limpieza de cargas abandonadas se difiere; no se eliminan evidencias ni datos existentes.

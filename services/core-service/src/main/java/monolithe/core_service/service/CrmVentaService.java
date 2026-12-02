@@ -1526,7 +1526,7 @@ public class CrmVentaService {
                     "Filtros de cobros de ventas inválidos.");
         }
         return ejecutar("""
-                SELECT public.sp_fin_ventas_cobros_pendientes_v1(
+                SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(
                     CAST(? AS bigint),CAST(? AS varchar),
                     CAST(? AS integer),CAST(? AS integer)
                 )::text
