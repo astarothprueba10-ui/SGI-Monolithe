@@ -1111,6 +1111,12 @@ public class CrmVentaService {
         return ejecutar("SELECT sgi_finanzas_privado.sp_crm_confirmar_subsanacion_venta_v2(CAST(? AS bigint),CAST(? AS uuid))::text",actor,carga);
     }
 
+    @Transactional(readOnly=true)
+    public JsonNode situacionesComerciales(Long actor) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_crm_situaciones_comerciales_v1(CAST(? AS bigint))::text",actor);
+    }
+
     /** Expediente de venta de solo lectura, con autorización por venta en PostgreSQL. */
     @Transactional(readOnly = true)
     public JsonNode detalleVenta(Long actor, Long idVenta) {

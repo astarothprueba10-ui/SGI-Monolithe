@@ -773,6 +773,12 @@ public class CrmVentaController {
                 @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes,
                 @jakarta.validation.constraints.Size(max=80) String numeroOperacion) {}
 
+        @GetMapping("/situaciones-comerciales")
+        @PreAuthorize("hasAuthority('crm.view')")
+        public ResponseEntity<JsonNode> situacionesComerciales(@AuthenticationPrincipal Jwt jwt) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.situacionesComerciales(obtenerActor(jwt)));
+        }
+
         @GetMapping("/ventas/{idVenta}/subsanaciones")
         @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
         public ResponseEntity<JsonNode> subsanacionesComerciales(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta) {

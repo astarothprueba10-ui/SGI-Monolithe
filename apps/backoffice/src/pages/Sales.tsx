@@ -57,6 +57,7 @@ import {
   opcionesUnicasVentas, periodoValido,
   type FiltrosVentas
 } from '../utils/ventasComercial';
+import { etiquetaComprador } from '../utils/situacionComercial';
 import { validarPagoVenta } from '../utils/crmPagoVenta';
 import { LotVisualPickerPanel } from '../components/sales/LotVisualPickerPanel';
 import { selectedVisualLot, visualLotAction } from '../lib/lotVisualFocus';
@@ -581,7 +582,8 @@ export function Sales() {
     setFormLotId('');
 
     try {
-      const prospects = await crmBackend.prospectos();
+      const [prospects,situaciones] = await Promise.all([crmBackend.prospectos(),crmBackend.situacionesComerciales()]);
+      const porProspecto=new Map(situaciones.map(s=>[s.idProspecto,s]));
 
       const elegibles = (prospects ?? []).filter((p) =>
         ['INTERESADO', 'NEGOCIACION', 'CON_RESERVA', 'CONVERTIDO'].includes(
@@ -589,7 +591,7 @@ export function Sales() {
         )
       );
 
-      setProspectsList(elegibles);
+      setProspectsList(elegibles.map(p=>({...p,situacionComercial:porProspecto.get(p.id_prospecto)})));
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : 'Error al cargar prospectos.';
@@ -2478,7 +2480,7 @@ export function Sales() {
             </header>}
             <div>
               <label className="mb-1 block text-[12px] font-medium text-brand-700">
-                Cliente (CRM) *
+                Comprador (CRM) *
               </label>
               <Select
                 value={selectedProspectId === '' ? '' : String(selectedProspectId)}
@@ -2489,10 +2491,10 @@ export function Sales() {
                   )
                 }
               >
-                <option value="">Seleccione un cliente del CRM...</option>
+                <option value="">Seleccione un potencial o cliente del CRM...</option>
                 {prospectsList.map((prospect) => (
                   <option key={prospect.id_prospecto} value={prospect.id_prospecto}>
-                    {prospect.nombre_completo} ({prospect.codigo}) - {prospect.categoria === 'COMPRADOR' ? 'Comprador' : prospect.estado_nombre}
+                    {prospect.nombre_completo} ({prospect.codigo}) - {etiquetaComprador(prospect)}
                   </option>
                 ))}
               </Select>

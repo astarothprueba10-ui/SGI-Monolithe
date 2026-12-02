@@ -10,7 +10,13 @@ export interface CrmEtapaOperacion {
   idLotes: number[];
 }
 
+export interface CrmSituacionComercial {
+  idProspecto:number; idCliente:number|null;
+  separacionesVigentes:number; separacionesPendientes:number;
+  ventasFinanzas:number; ventasContrato:number;
+}
 export interface CrmProspect {
+  situacionComercial?:CrmSituacionComercial;
   id_prospecto: number;
   id_persona: number;
   codigo: string;
@@ -89,6 +95,7 @@ export interface CrmBuyer {
   modalidad?: 'FINANCIADA' | 'CONTADO';
 }
 export interface CrmBuyerPortfolio {
+  situacionComercial?:CrmSituacionComercial;
   id_cliente: number;
   codigo_cliente: string;
   nombre_completo: string;
@@ -1656,6 +1663,7 @@ export const crmBackend = {
     ),
 
   asesores: () => coreApi.get<CrmAdvisor[]>('/crm/asesores'),
+  situacionesComerciales:()=>coreApi.get<CrmSituacionComercial[]>('/crm/situaciones-comerciales'),
   prospectos: () => coreApi.get<CrmProspect[]>('/crm/prospectos'),
   buscar: (f: CrmSearch) => coreApi.get<CrmPage<CrmProspect>>(`/crm/prospectos/buscar${qs({
     consulta: f.consulta?.trim(), etapa: f.etapa, origen: f.origen,
