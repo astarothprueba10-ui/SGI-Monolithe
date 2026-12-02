@@ -107,7 +107,7 @@ test('ventas con filtros y revision dentro del detalle',()=>{
  const s=read('components/finance/CobrosVentasPendientesPanel.tsx');
  assert.match(s,/tipoAbono=\{<Select/);
  assert.match(s,/idProyecto:filtros\.proyecto/);
- assert.doesNotMatch(s,/<TH>Revisión<\/TH>/);
+ assert.match(s,/<TH>Revisión<\/TH><TH>Acción<\/TH>/);
  assert.match(s,/>Ver comprobante<\/Button>/);
  assert.match(s,/detalleVenta,'APROBAR'/);
  assert.match(s,/detalleVenta,'OBSERVAR'/);
@@ -116,3 +116,5 @@ test('ventas con filtros y revision dentro del detalle',()=>{
  assert.match(finance,/Operaciones registradas/);
  assert.match(finance,/Pagos anulados/);
 });
+
+test('acciones de cobro agrupadas en menu accesible',()=>{const s=read('components/finance/CobrosVentasPendientesPanel.tsx');assert.match(s,/aria-label="Más acciones del cobro"/);assert.match(s,/createPortal/);assert.match(s,/<MenuCobro acciones=/);assert.match(s,/label:'Aprobar'/);assert.match(s,/label:'Observar'/);});
