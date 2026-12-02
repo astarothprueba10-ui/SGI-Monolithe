@@ -23,12 +23,12 @@ export function ReservasVencidasPanel(){
   useEffect(()=>{
     if(filtros.invalido){setDatos(null);setLoading(false);setError('');return;}
     let active=true;setLoading(true);setError('');
-    void crmBackend.reservasVencidasRevision({estado,busqueda:consulta,pagina:page,tamano:PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta})
-      .then(x=>{if(active){setDatos(x);setPage(p=>Math.min(p,Math.max(1,x.paginas??1)));}})
+    void crmBackend.reservasVencidasRevision({estado,busqueda:consulta,pagina:page,tamano:PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined})
+      .then(x=>{if(active){filtros.setProyectos(x.proyectos??[]);setDatos(x);setPage(p=>Math.min(p,Math.max(1,x.paginas??1)));}})
       .catch(e=>{if(active){setDatos(null);setError(e instanceof Error?e.message:'No fue posible consultar separaciones vencidas.');}})
       .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
-  },[revision,page,estado,consulta,filtros.metodo,filtros.desde,filtros.hasta,filtros.invalido]);
+  },[revision,page,estado,consulta,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
   return <div className="space-y-4">
     <Alert tone="warning" title="Protección de dinero y disponibilidad de lotes">
       El vencimiento comercial no devuelve dinero ni reactiva la reserva. Los pagos y comprobantes se conservan para revisión financiera.

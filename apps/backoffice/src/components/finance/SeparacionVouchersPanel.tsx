@@ -68,9 +68,10 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       estado: statusFilter,
       busqueda: searchApplied || undefined,
       pagina: page,
-      tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta
+      tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined
     }).then(res => {
       if (!vigente) return;
+      filtros.setProyectos(res.proyectos??[]);
       const total = res?.total ?? 0;
       setTotalCount(total);
       const ultima = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -85,7 +86,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       setError(msg);
     }).finally(() => { if (vigente) setLoading(false); });
     return () => { vigente = false; };
-  }, [statusFilter, page, searchApplied, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.invalido]);
+  }, [statusFilter, page, searchApplied, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
 
   const handleViewReceipt = async (item: CrmSeparacionVoucherItem) => {
     try {

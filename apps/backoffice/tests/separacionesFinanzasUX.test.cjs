@@ -86,3 +86,19 @@ test('barra compacta compartida, estado solo en todos los comprobantes y reset p
   else assert.doesNotMatch(s,/estado=\{/);
  }
 });
+
+test('proyecto entre buscador y metodo, con filtro remoto y reset',()=>{
+ const barra=read('components/finance/FiltrosSeparacion.tsx');
+ assert.ok(barra.indexOf('<SearchInput')<barra.indexOf('aria-label="Proyecto"'));
+ assert.ok(barra.indexOf('aria-label="Proyecto"')<barra.indexOf('aria-label="Método de pago"'));
+ assert.match(barra,/f\.setProyecto\(''\)/);
+ for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ReservasVencidasPanel']){
+  const s=read('components/finance/'+name+'.tsx');
+  assert.match(s,/idProyecto:filtros\.proyecto\|\|undefined/);
+  assert.match(s,/filtros\.hasta,filtros\.proyecto,filtros\.invalido/);
+  assert.match(s,/filtros\.setProyectos/);
+ }
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/185_fin_proyecto_filtros_separaciones_v2.sql'),'utf8');
+ assert.equal((sql.match(/pr\.id_proyecto=p_proyecto/g)||[]).length,5);
+ assert.equal((sql.match(/'proyectos',\(SELECT/g)||[]).length,3);
+});

@@ -455,6 +455,17 @@ public class CrmVentaService {
     }
 
     @Transactional(readOnly = true)
+    public JsonNode listarConciliacionesSeparacion(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long idProyecto) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_conciliaciones_separacion_filtros_v2(
+              CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),
+              CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint)
+            )::text
+            """,actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta,idProyecto);
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode listarConciliacionesSeparacion(
             Long actor,
             String estado,
@@ -489,6 +500,17 @@ public class CrmVentaService {
               CAST(? AS varchar),CAST(? AS date),CAST(? AS date)
             )::text
             """,actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode listarVouchersSeparacion(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long idProyecto) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_vouchers_separacion_filtros_v2(
+              CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),
+              CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint)
+            )::text
+            """,actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta,idProyecto);
     }
 
     @Transactional(readOnly = true)
@@ -1370,6 +1392,17 @@ public class CrmVentaService {
               CAST(? AS varchar),CAST(? AS date),CAST(? AS date)
             )::text
             """,actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode reservasVencidasParaRevision(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long idProyecto) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_vencidas_separacion_filtros_v2(
+              CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),
+              CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint)
+            )::text
+            """,actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta,idProyecto);
     }
 
     @Transactional(readOnly = true)

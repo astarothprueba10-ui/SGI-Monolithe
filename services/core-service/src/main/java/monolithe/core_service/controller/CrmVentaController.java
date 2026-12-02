@@ -273,10 +273,11 @@ public class CrmVentaController {
                         @RequestParam(defaultValue = "1") Integer pagina,
                         @RequestParam(defaultValue = "20") Integer tamano,
                         @RequestParam(required=false) String metodo,
+                        @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
 
-                if(metodo!=null||desde!=null||hasta!=null) return service.listarConciliacionesSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta);
+                if(metodo!=null||desde!=null||hasta!=null||idProyecto!=null) return service.listarConciliacionesSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto);
                 return service.listarConciliacionesSeparacion(
                                 obtenerActor(jwt),
                                 estado,
@@ -468,10 +469,11 @@ public class CrmVentaController {
                         @RequestParam(defaultValue = "1") Integer pagina,
                         @RequestParam(defaultValue = "20") Integer tamano,
                         @RequestParam(required=false) String metodo,
+                        @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
 
-                if(metodo!=null||desde!=null||hasta!=null) return service.listarVouchersSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta);
+                if(metodo!=null||desde!=null||hasta!=null||idProyecto!=null) return service.listarVouchersSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto);
                 return service.listarVouchersSeparacion(
                                 obtenerActor(jwt),
                                 estado,
@@ -841,10 +843,11 @@ public class CrmVentaController {
         public ResponseEntity<JsonNode> reservasVencidasParaRevision(
                 @AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String estado,@RequestParam(required=false) String busqueda,@RequestParam(defaultValue="1") Integer pagina,@RequestParam(defaultValue="15") Integer tamano,
                         @RequestParam(required=false) String metodo,
+                        @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(metodo==null&&desde==null&&hasta==null&&estado==null&&busqueda==null?service.reservasVencidasParaRevision(obtenerActor(jwt)):service.reservasVencidasParaRevision(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta));
+                    .body(metodo==null&&desde==null&&hasta==null&&idProyecto==null&&estado==null&&busqueda==null?service.reservasVencidasParaRevision(obtenerActor(jwt)):service.reservasVencidasParaRevision(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto));
         }
 
         /** Cobros de venta no verificados por Finanzas: consulta sin efectos contables. */

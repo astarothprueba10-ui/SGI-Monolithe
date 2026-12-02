@@ -52,11 +52,12 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                     estado,
                     busqueda: busquedaAplicada,
                     pagina,
-                    tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta
+                    tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined
                 });
 
                 if (!vigente) return;
 
+                filtros.setProyectos(resultado.proyectos??[]);
                 setItems(resultado.items ?? []);
                 setCuentas(resultado.cuentas ?? []);
                 setCategorias(resultado.categorias ?? []);
@@ -85,7 +86,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
         return () => {
             vigente = false;
         };
-    }, [estado, busquedaAplicada, pagina, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.invalido]);
+    }, [estado, busquedaAplicada, pagina, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
