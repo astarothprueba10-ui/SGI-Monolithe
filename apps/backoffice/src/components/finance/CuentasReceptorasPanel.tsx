@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { RefreshCwIcon, LandmarkIcon, ShieldCheckIcon } from 'lucide-react';
+import { RefreshCwIcon, LandmarkIcon, ShieldCheckIcon, SmartphoneIcon, WalletIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Alert, EmptyState } from '../ui/Feedback';
@@ -11,6 +11,11 @@ import { crmBackend, type CrmCuentasVenta } from '../../services/crmBackend';
 type Moneda='PEN'|'USD';
 type TipoCuenta='BANCO'|'CAJA'|'BILLETERA_DIGITAL';
 const bancos=['BCP','Interbank','BBVA','Banco de la Nación','Otro banco'] as const;
+const tiposCuenta=[
+ {value:'BANCO',label:'Cuenta bancaria',descripcion:'Transferencias y depósitos',icon:LandmarkIcon},
+ {value:'BILLETERA_DIGITAL',label:'Yape / Plin',descripcion:'Un celular compartido',icon:SmartphoneIcon},
+ {value:'CAJA',label:'Caja',descripcion:'Recepción de efectivo',icon:WalletIcon},
+] as const;
 const inicio={tipo:'BANCO' as TipoCuenta,nombre:'',banco:'',titular:'',numeroCuenta:'',cci:'',moneda:'PEN' as Moneda};
 const digitos=(v:string)=>v.replace(/[^0-9]/g,'');
 export function CuentasReceptorasPanel(){
@@ -38,6 +43,11 @@ export function CuentasReceptorasPanel(){
   const numeroValido=form.tipo==='CAJA'||(form.tipo==='BANCO'?/^\d{8,30}$/.test(form.numeroCuenta):/^9\d{8}$/.test(form.numeroCuenta))&&!/^([0-9])\1+$/.test(form.numeroCuenta);
   const valido=form.nombre.trim().length>=5&&form.banco.trim().length>=3&&form.titular.trim().length>=5
     &&numeroValido&&(form.tipo!=='BANCO'||!form.cci||(/^\d{20}$/.test(form.cci)&&!/^([0-9])\1+$/.test(form.cci)))&&confirmacion;
+  const cambiarTipo=(tipo:TipoCuenta)=>{
+    if(guardando||tipo===form.tipo)return;
+    setForm(s=>({...inicio,tipo,titular:s.titular,banco:tipo==='BILLETERA_DIGITAL'?'Yape / Plin':'',moneda:'PEN'}));
+    setOtroBanco(false);setConfirmacion(false);
+  };
   const guardar=async()=>{
     if(!puedeCrear||!valido||guardando)return;
     setGuardando(true);
@@ -58,21 +68,16 @@ export function CuentasReceptorasPanel(){
   };
 
   return <div className="space-y-4">
-    <Alert tone="info" title="Solo cuentas receptoras verificadas">
-      Gerencia debe registrar una cuenta perteneciente realmente a la empresa.
-      Los números de cuenta y CCI se almacenan de forma privada y no se devuelven
-      íntegramente en esta pantalla. Registrar una cuenta no confirma ningún pago.
-    </Alert>
     <Card>
       <CardHeader title="Cuentas disponibles para conciliación"
-        description="Se excluyen las cuentas de demostración. Elige la cuenta correcta al verificar cada cobro."
+        description="Selecciona una cuenta autorizada según el método de pago."
         actions={<Button variant="secondary" icon={RefreshCwIcon} disabled={cargando}
           onClick={cargar}>Actualizar</Button>}/>
       {cargando&&<p className="p-5 text-sm text-brand-500">Consultando cuentas…</p>}
       {error&&<div className="p-4"><Alert tone="danger" title="Error de consulta">{error}</Alert></div>}
       {!cargando&&!error&&datos?.cuentas.length===0&&
-        <EmptyState title="No existen cuentas reales configuradas"
-          description="Gerencia puede registrar un banco, caja o billetera real."/>}
+        <EmptyState title="No hay cuentas receptoras configuradas"
+          description="Registra una cuenta bancaria, una billetera o una caja para continuar."/>}
       {!cargando&&!error&&Boolean(datos?.cuentas.length)&&
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
           {datos?.cuentas.map(c=><div key={c.idCuenta}
@@ -90,17 +95,22 @@ export function CuentasReceptorasPanel(){
     </Card>
     {puedeCrear&&<Card>
       <CardHeader title="Registrar cuenta receptora"
-        description="Operación exclusiva de Gerencia con permisos financieros. No permite editar cuentas existentes."/>
+        description="Selecciona el tipo de cuenta y completa sus datos. Configuración exclusiva de Gerencia."/>
       <div className="grid gap-4 p-5 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-brand-700">Tipo de cuenta *
-          <Select className="mt-1" value={form.tipo} onChange={e=>{setForm(s=>({...s,tipo:e.target.value as TipoCuenta,banco:e.target.value==='BILLETERA_DIGITAL'?'Yape / Plin':'',numeroCuenta:'',cci:'',moneda:e.target.value==='BILLETERA_DIGITAL'?'PEN':s.moneda}));setOtroBanco(false);setConfirmacion(false);}}>
-            <option value="BANCO">Cuenta bancaria</option><option value="CAJA">Caja (efectivo)</option><option value="BILLETERA_DIGITAL">Yape / Plin</option>
-          </Select>
-        </label>
+        <fieldset className="min-w-0 sm:col-span-2">
+          <legend className="mb-2 text-xs font-semibold text-brand-700">Tipo de cuenta *</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {tiposCuenta.map(t=><label key={t.value} className={'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-brand-500 '+(form.tipo===t.value?'border-brand-700 bg-brand-50':'border-brand-200 bg-white hover:bg-brand-50/50')}>
+              <input type="radio" name="tipo-cuenta-receptora" value={t.value} checked={form.tipo===t.value} disabled={guardando} onChange={()=>cambiarTipo(t.value)} className="shrink-0"/>
+              <t.icon className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true"/>
+              <span className="min-w-0"><span className="block text-sm font-semibold text-brand-900">{t.label}</span><span className="block text-xs text-brand-500">{t.descripcion}</span></span>
+            </label>)}
+          </div>
+        </fieldset>
         <label className="text-xs font-semibold text-brand-700">
-          Nombre para identificar la cuenta *
+          {form.tipo==='CAJA'?'Nombre de la caja':'Nombre para identificar la cuenta'} *
           <Input className="mt-1" maxLength={120} value={form.nombre}
-            placeholder="Cuenta principal de cobranzas"
+            placeholder={form.tipo==='BANCO'?'Cuenta principal de cobranzas':form.tipo==='CAJA'?'Caja principal':'Yape / Plin — Cobranzas'}
             onChange={e=>setForm(s=>({...s,nombre:e.target.value}))}/>
         </label>
         <label className="text-xs font-semibold text-brand-700">
@@ -113,7 +123,7 @@ export function CuentasReceptorasPanel(){
           </>:form.tipo==='BILLETERA_DIGITAL'?<Input className="mt-1" value="Yape / Plin" readOnly/>:<Input className="mt-1" maxLength={120} value={form.banco} placeholder="Sede autorizada" onChange={e=>setForm(s=>({...s,banco:e.target.value}))}/>}
         </label>
         <label className="text-xs font-semibold text-brand-700 sm:col-span-2">
-          {form.tipo==='CAJA'?'Titular / responsable autorizado':'Titular legal de la cuenta'} *
+          {form.tipo==='CAJA'?'Responsable autorizado':form.tipo==='BILLETERA_DIGITAL'?'Titular de la billetera':'Titular legal de la cuenta'} *
           <Input className="mt-1" maxLength={180} value={form.titular}
             placeholder="Titular o responsable según autorización"
             onChange={e=>setForm(s=>({...s,titular:e.target.value}))}/>
@@ -134,11 +144,9 @@ export function CuentasReceptorasPanel(){
         </label>}
         <label className="text-xs font-semibold text-brand-700">
           Moneda *
-          <Select className="mt-1" value={form.moneda} disabled={form.tipo==='BILLETERA_DIGITAL'}
-            onChange={e=>setForm(s=>({...s,moneda:e.target.value as Moneda}))}>
-            <option value="PEN">PEN — Soles</option>
-            <option value="USD">USD — Dólares</option>
-          </Select>
+          {form.tipo==='BILLETERA_DIGITAL'?<Input className="mt-1" value="PEN — Soles" readOnly/>:<Select className="mt-1" value={form.moneda} onChange={e=>setForm(s=>({...s,moneda:e.target.value as Moneda}))}>
+            <option value="PEN">PEN — Soles</option><option value="USD">USD — Dólares</option>
+          </Select>}
         </label>
         <div className="flex items-center gap-2 self-end rounded-lg bg-brand-50 p-3 text-xs text-brand-700">
           <ShieldCheckIcon size={18}/>
@@ -148,8 +156,7 @@ export function CuentasReceptorasPanel(){
           <input type="checkbox" checked={confirmacion}
             onChange={e=>setConfirmacion(e.target.checked)}/>
           <span className="text-xs text-brand-700">
-            He cotejado los datos con la documentación o autorización oficial de la empresa.
-            Confirmo que esta cuenta es real y está autorizada para recibir ingresos.
+            Confirmo que los datos son correctos y que la cuenta está autorizada por la empresa para recibir ingresos.
           </span>
         </label>
         <div className="sm:col-span-2 flex justify-end">

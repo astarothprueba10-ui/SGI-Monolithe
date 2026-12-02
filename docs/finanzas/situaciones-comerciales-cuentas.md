@@ -6,3 +6,5 @@
 - Pendiente: ejecutar migración, compilar y validar en entorno local; preparar cuentas de ensayo en una base aislada.
 
 Se prepara `database/seeds/189_cuentas_receptoras_ensayo.sql` con cinco cuentas sintéticas, nombres comerciales normales y marca interna FIXTURE. La ejecución requiere base local aislada `sgi_monolithe_test` y activación explícita de sesión. No ejecutar en la base compartida. La migración 189 también valida Yape/Plin (PEN, celular peruano de nueve dígitos y proveedor conjunto) en servidor. No se efectuará ninguna transferencia con los identificadores de ensayo.
+
+Ajuste UI: resumen compacto de operaciones en CRM con detalle completo accesible; selector de tipo de cuenta mediante tres opciones visibles, campos condicionales y restablecimiento al cambiar el tipo. La semilla de cinco cuentas sigue reservada a la base aislada; este ajuste no requiere migración ni crea cuentas en Supabase.

@@ -15,3 +15,16 @@ export function etiquetaComprador(p:CrmProspect):string {
  const estado=cliente?'Cliente':operaciones.length?'Potencial':p.estado_codigo==='CON_RESERVA'?'Con separación':p.estado_nombre;
  return [estado,...operaciones].join(' · ');
 }
+
+/** Una línea por comprador; las descripciones completas permanecen en el título accesible. */
+export function resumenOperaciones(s?:CrmSituacionComercial):{texto:string;detalle:string}|null {
+ if(!s)return null;
+ const partes=[
+  s.ventasFinanzas>0?'Finanzas ('+s.ventasFinanzas+')':'',
+  s.ventasContrato>0?'Contrato ('+s.ventasContrato+')':'',
+  s.separacionesVigentes>0?'Separación ('+s.separacionesVigentes+')':'',
+  s.separacionesPendientes>0?'Por validar ('+s.separacionesPendientes+')':''
+ ].filter(Boolean);
+ if(!partes.length)return null;
+ return {texto:partes.join(' · '),detalle:etiquetasOperaciones(s).join(' · ')};
+}

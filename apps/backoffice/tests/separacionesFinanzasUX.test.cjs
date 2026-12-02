@@ -143,3 +143,20 @@ test('subsanacion comercial conserva evidencia y bloquea aprobacion pendiente',(
  for(const marker of ['comprobante_anterior','fn_crm_puede_subsanar_venta_v1','ENABLE ROW LEVEL SECURITY','SUBSANACION_PENDIENTE','validacion_previa_requerida'])assert.ok(sql.includes(marker));
  assert.doesNotMatch(sql,/DELETE FROM storage\.objects/i);
 });
+
+test('resumen CRM compacto y formulario receptor por tipo',()=>{
+ const crm=read('pages/Crm.tsx');
+ const resumen=read('components/crm/ResumenOperaciones.tsx');
+ const util=read('utils/situacionComercial.ts');
+ const cuenta=read('components/finance/CuentasReceptorasPanel.tsx');
+ assert.match(crm,/<ResumenOperaciones situacion=\{lead.situacionComercial\}/);
+ assert.match(crm,/<ResumenOperaciones situacion=\{buyer.situacionComercial\}/);
+ assert.match(resumen,/truncate whitespace-nowrap/);
+ assert.match(resumen,/title=\{resumen.detalle\}/);
+ assert.match(util,/Finanzas \(/);
+ assert.match(cuenta,/type="radio" name="tipo-cuenta-receptora"/);
+ assert.match(cuenta,/form.tipo==='BANCO'&&<label/);
+ assert.match(cuenta,/form.tipo!=='CAJA'&&<label/);
+ assert.match(cuenta,/Celular asociado a Yape y Plin/);
+ assert.match(cuenta,/form.tipo==='BILLETERA_DIGITAL'\?<Input className="mt-1" value="PEN — Soles" readOnly/);
+});
