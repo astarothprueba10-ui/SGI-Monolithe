@@ -160,3 +160,14 @@ test('resumen CRM compacto y formulario receptor por tipo',()=>{
  assert.match(cuenta,/Celular asociado a Yape y Plin/);
  assert.match(cuenta,/form.tipo==='BILLETERA_DIGITAL'\?<Input className="mt-1" value="PEN — Soles" readOnly/);
 });
+
+test('cuentas receptoras requieren MFA y baja logica',()=>{
+ const s=read('components/finance/CuentasReceptorasPanel.tsx');
+ assert.match(s,/icon=\{Trash2Icon\}/);
+ assert.match(s,/crmBackend\.gestionarCuentaReceptora/);
+ assert.match(s,/crmBackend\.desactivarCuentaReceptora/);
+ assert.match(s,/autoComplete="one-time-code"/);
+ assert.match(s,/setCodigo\(''\)/);
+ const api=read('services/crmBackend.ts');
+ assert.match(api,/authSecuredApi\.post<CrmCuentaReceptoraCreada>\('\/financing-mfa\/cuentas-receptoras'/);
+});

@@ -96,6 +96,27 @@ public class FinancingTotpController {
             .body(service.autorizar(jwt,req.codigo(),req.versionEsperada(),req.borrador(),req.nonce()));
     }
 
+    public record GestionCuenta(
+        @NotBlank @Pattern(regexp="[0-9]{6}") String codigo,
+        @NotBlank @Pattern(regexp="ALTA|BAJA") String accion,
+        @Positive Long idCuenta,
+        @Pattern(regexp="BANCO|CAJA|BILLETERA_DIGITAL") String tipo,
+        @jakarta.validation.constraints.Size(max=120) String nombre,
+        @jakarta.validation.constraints.Size(max=120) String entidad,
+        @jakarta.validation.constraints.Size(max=180) String titular,
+        @jakarta.validation.constraints.Size(max=80) String numero,
+        @jakarta.validation.constraints.Size(max=40) String cci,
+        @Pattern(regexp="PEN|USD") String moneda
+    ) {}
+
+    @PostMapping("/cuentas-receptoras")
+    @PreAuthorize("hasAuthority('financing.configure') and hasAuthority('finance.view') and hasAuthority('finance.edit')")
+    public ResponseEntity<String> gestionarCuenta(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody GestionCuenta req) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+          .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+          .body(service.gestionarCuentaReceptora(jwt,req.codigo(),req.accion(),req.idCuenta(),req.tipo(),req.nombre(),req.entidad(),req.titular(),req.numero(),req.cci(),req.moneda()));
+    }
+
     @PostMapping("/revoke")
     @PreAuthorize("hasAuthority('financing.configure')")
     public ResponseEntity<Map<String,String>> revocar(@AuthenticationPrincipal Jwt jwt,

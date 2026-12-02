@@ -822,9 +822,7 @@ public class CrmVentaController {
         public ResponseEntity<JsonNode> crearCuentaReceptora(
                 @AuthenticationPrincipal Jwt jwt,
                 @Valid @RequestBody CrearCuentaReceptoraRequest request) {
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .cacheControl(CacheControl.noStore())
-                    .body(service.crearCuentaReceptora(obtenerActor(jwt),request));
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Se requiere MFA financiero para registrar cuentas.");
         }
 
         @PostMapping("/finanzas/cuentas-receptoras/no-bancarias")
@@ -832,8 +830,7 @@ public class CrmVentaController {
         public ResponseEntity<JsonNode> crearCuentaNoBancaria(
                 @AuthenticationPrincipal Jwt jwt,
                 @Valid @RequestBody monolithe.core_service.dto.CrearCuentaNoBancariaRequest request) {
-            return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(service.crearCuentaNoBancaria(obtenerActor(jwt),request));
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Se requiere MFA financiero para registrar cuentas.");
         }
 
         @GetMapping("/finanzas/ventas/cuentas-receptoras")

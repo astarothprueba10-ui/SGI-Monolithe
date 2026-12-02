@@ -1,4 +1,4 @@
-import { coreApi } from '../lib/apiClient';
+import { coreApi, authSecuredApi } from '../lib/apiClient';
 import type { CondicionesFrancesas } from '../utils/financiamientoFrances';
 import { supabase } from '../lib/supabase';
 
@@ -2070,15 +2070,10 @@ export const crmBackend = {
     '/crm/finanzas/ventas/cuentas-receptoras'
   ),
 
-  crearCuentaNoBancaria:(datos:{tipo:'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;moneda:'PEN'|'USD'}) =>
-    coreApi.post<CrmCuentaReceptoraCreada>('/crm/finanzas/cuentas-receptoras/no-bancarias',datos),
-
-  crearCuentaReceptora: (datos:{
-    nombre:string;banco:string;titular:string;numeroCuenta:string;cci:string|null;
-    moneda:'PEN'|'USD'
-  })=>coreApi.post<CrmCuentaReceptoraCreada>(
-    '/crm/finanzas/ventas/cuentas-receptoras',datos
-  ),
+  gestionarCuentaReceptora: (datos: {accion:'ALTA';tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;cci:string|null;moneda:'PEN'|'USD';codigo:string}) =>
+    authSecuredApi.post<CrmCuentaReceptoraCreada>('/financing-mfa/cuentas-receptoras',datos),
+  desactivarCuentaReceptora: (idCuenta:number,codigo:string) =>
+    authSecuredApi.post<{idCuenta:number;nombre:string;desactivada:true;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'BAJA',idCuenta,codigo}),
 
   subsanacionesVenta:(idVenta:number)=>coreApi.get<CrmSubsanacionesVenta>(`/crm/ventas/${idVenta}/subsanaciones`),
   subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null)=>{

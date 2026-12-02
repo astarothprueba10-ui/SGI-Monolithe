@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { RefreshCwIcon, LandmarkIcon, ShieldCheckIcon, SmartphoneIcon, WalletIcon } from 'lucide-react';
+import { RefreshCwIcon, LandmarkIcon, ShieldCheckIcon, SmartphoneIcon, WalletIcon, Trash2Icon, LockKeyholeIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
-import { Button } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { Alert, EmptyState } from '../ui/Feedback';
 import { Input, Select } from '../ui/Field';
 import { useAuth } from '../../contexts/AuthContext';
@@ -28,6 +29,10 @@ export function CuentasReceptorasPanel(){
   const [guardando,setGuardando]=useState(false);
   const [error,setError]=useState('');
   const [confirmacion,setConfirmacion]=useState(false);
+  const [operacion,setOperacion]=useState<{accion:'ALTA';datos:typeof inicio}|{accion:'BAJA';cuenta:CrmCuentasVenta['cuentas'][number]}|null>(null);
+  const [codigo,setCodigo]=useState('');
+  const [errorMfa,setErrorMfa]=useState('');
+  const cerrarMfa=()=>{if(!guardando){setOperacion(null);setCodigo('');setErrorMfa('');}};
   const cargar=()=>setRevision(n=>n+1);
   useEffect(()=>{
     let active=true;setCargando(true);setError('');
@@ -39,7 +44,7 @@ export function CuentasReceptorasPanel(){
   },[revision]);
 
   useEffect(()=>{setConfirmacion(false);},[form]);
-  const puedeCrear=can('finance.edit')&&Boolean(datos?.puedeConfigurar);
+  const puedeCrear=can('finance.edit')&&can('financing.configure')&&Boolean(datos?.puedeConfigurar);
   const numeroValido=form.tipo==='CAJA'||(form.tipo==='BANCO'?/^\d{8,30}$/.test(form.numeroCuenta):/^9\d{8}$/.test(form.numeroCuenta))&&!/^([0-9])\1+$/.test(form.numeroCuenta);
   const valido=form.nombre.trim().length>=5&&form.banco.trim().length>=3&&form.titular.trim().length>=5
     &&numeroValido&&(form.tipo!=='BANCO'||!form.cci||(/^\d{20}$/.test(form.cci)&&!/^([0-9])\1+$/.test(form.cci)))&&confirmacion;
@@ -48,22 +53,30 @@ export function CuentasReceptorasPanel(){
     setForm(s=>({...inicio,tipo,titular:s.titular,banco:tipo==='BILLETERA_DIGITAL'?'Yape / Plin':'',moneda:'PEN'}));
     setOtroBanco(false);setConfirmacion(false);
   };
-  const guardar=async()=>{
+  const guardar=()=>{
     if(!puedeCrear||!valido||guardando)return;
-    setGuardando(true);
+    setCodigo('');setErrorMfa('');setOperacion({accion:'ALTA',datos:{...form}});
+  };
+  const confirmarMfa=async()=>{
+    if(!puedeCrear||!operacion||guardando||!/^[0-9]{6}$/.test(codigo))return;
+    setGuardando(true);setErrorMfa('');
+    const codigoTemporal=codigo;setCodigo('');
     try{
-      const r=form.tipo==='BANCO'?await crmBackend.crearCuentaReceptora({
-        nombre:form.nombre.trim(),banco:form.banco.trim(),
-        titular:form.titular.trim(),numeroCuenta:form.numeroCuenta,
-        cci:form.cci||null,moneda:form.moneda
-      }):await crmBackend.crearCuentaNoBancaria({tipo:form.tipo,nombre:form.nombre.trim(),entidad:form.banco.trim(),titular:form.titular.trim(),numero:form.tipo==='CAJA'?null:form.numeroCuenta,moneda:form.moneda});
-      toast.success('Cuenta receptora registrada',
-        {description:`${r.nombre} · ${r.terminaEn?'terminación '+r.terminaEn+' · ':''}${r.moneda}`});
-      setForm(inicio);setOtroBanco(false);setConfirmacion(false);cargar();
+      if(operacion.accion==='BAJA'){
+        const r=await crmBackend.desactivarCuentaReceptora(operacion.cuenta.idCuenta,codigoTemporal);
+        if(!r.desactivada||r.idCuenta!==operacion.cuenta.idCuenta)throw new Error('No se pudo confirmar la desactivación.');
+        toast.success('Cuenta receptora desactivada',{description:r.nombre});
+      }else{
+        const d=operacion.datos;
+        const r=await crmBackend.gestionarCuentaReceptora({accion:'ALTA',tipo:d.tipo,nombre:d.nombre.trim(),entidad:d.banco.trim(),titular:d.titular.trim(),numero:d.tipo==='CAJA'?null:d.numeroCuenta,cci:d.tipo==='BANCO'?d.cci||null:null,moneda:d.moneda,codigo:codigoTemporal});
+        if(!r.idCuenta||!r.auditoriaRegistrada)throw new Error('No se pudo confirmar el registro.');
+        toast.success('Cuenta receptora registrada',{description:r.nombre});
+        setForm(inicio);setOtroBanco(false);setConfirmacion(false);
+      }
+      setOperacion(null);cargar();
     }catch(e){
-      toast.error('No se pudo registrar la cuenta',{
-        description:e instanceof Error?e.message:'Verifica los datos de la cuenta.'
-      });
+      setErrorMfa(e instanceof Error?e.message:'No se pudo confirmar el cambio. Consulta las cuentas antes de reintentar.');
+      cargar();
     }finally{setGuardando(false);}
   };
 
@@ -90,6 +103,7 @@ export function CuentasReceptorasPanel(){
                 {c.terminaEn?`•••• ${c.terminaEn}`:c.codigo}
               </p>
             </div>
+            {puedeCrear&&<IconButton icon={Trash2Icon} label={'Desactivar '+c.nombre} className="ml-auto text-rose-600 hover:bg-rose-50 hover:text-rose-700" disabled={guardando||!!operacion} onClick={()=>{setCodigo('');setErrorMfa('');setOperacion({accion:'BAJA',cuenta:c});}}/>}
           </div>)}
         </div>}
     </Card>
@@ -150,7 +164,7 @@ export function CuentasReceptorasPanel(){
         </label>
         <div className="flex items-center gap-2 self-end rounded-lg bg-brand-50 p-3 text-xs text-brand-700">
           <ShieldCheckIcon size={18}/>
-          Acceso exclusivo de Gerencia · operación auditada
+          Acceso exclusivo de Gerencia · verificación MFA
         </div>
         <label className="flex items-start gap-2 sm:col-span-2">
           <input type="checkbox" checked={confirmacion}
@@ -160,13 +174,26 @@ export function CuentasReceptorasPanel(){
           </span>
         </label>
         <div className="sm:col-span-2 flex justify-end">
-          <Button variant="primary" disabled={!valido||guardando}
-            onClick={()=>void guardar()}>
+          <Button variant="primary" disabled={!valido||guardando||!!operacion}
+            onClick={guardar}>
             {guardando?'Registrando…':'Registrar cuenta receptora'}
           </Button>
         </div>
       </div>
     </Card>}
+    <Modal open={!!operacion} onClose={cerrarMfa} title={operacion?.accion==='BAJA'?'Desactivar cuenta receptora':'Confirmar registro de cuenta'}
+      description="Verificación con el autenticador financiero de MONOLITHE."
+      footer={<><Button disabled={guardando} onClick={cerrarMfa}>Cancelar</Button><Button variant={operacion?.accion==='BAJA'?'danger':'primary'} icon={LockKeyholeIcon} disabled={guardando||codigo.length!==6||!puedeCrear} onClick={()=>void confirmarMfa()}>{guardando?'Verificando…':operacion?.accion==='BAJA'?'Desactivar cuenta':'Confirmar registro'}</Button></>}>
+      <div className="space-y-3">
+        <p className="text-sm font-semibold text-brand-900">{operacion?.accion==='BAJA'?operacion.cuenta.nombre:operacion?.datos.nombre}</p>
+        {operacion?.accion==='BAJA'&&<Alert tone="warning" title="Retirar de futuros cobros">La cuenta dejará de estar disponible. Los pagos y movimientos anteriores se conservan.</Alert>}
+        <label className="block text-xs font-medium text-brand-700">Código de autenticación (6 dígitos)
+          <Input className="mt-1" type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={codigo} disabled={guardando} onChange={e=>setCodigo(digitos(e.target.value).slice(0,6))}/>
+        </label>
+        <p className="text-xs text-brand-500">Usa el mismo autenticador configurado para los planes de financiamiento. Cada operación requiere un código nuevo.</p>
+        {errorMfa&&<Alert tone="danger" title="No se confirmó la operación">{errorMfa}</Alert>}
+      </div>
+    </Modal>
     {!puedeCrear&&!cargando&&!error&&
       <p className="text-xs text-brand-500">La configuración de cuentas corresponde exclusivamente a Gerencia autorizada.</p>}
   </div>;
