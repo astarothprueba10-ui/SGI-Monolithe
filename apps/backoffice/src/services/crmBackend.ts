@@ -348,6 +348,7 @@ export interface CrmSeparacionUpload {
 }
 
 export interface CrmSeparacionVoucherItem {
+  proyecto?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
   id_voucher: number;
@@ -681,6 +682,7 @@ export interface CrmComprobanteSubsanado {
   estadoRevision:'PENDIENTE';reutilizado:boolean;dineroConfirmado?:false;
 }
 export interface CrmReservaVencidaRevision {
+  metodosPago?:string;
   idReserva:number;
   codigo:string;
   fechaVencimiento:string;
@@ -695,6 +697,7 @@ export interface CrmReservaVencidaRevision {
   fechaReserva:string;
 }
 export interface CrmReservasVencidasRevision {
+  total?:number;paginas?:number;pagina?:number;tamano?:number;
   items:CrmReservaVencidaRevision[];
   soloConsulta:true;
 }
@@ -1323,6 +1326,7 @@ export interface CrmCancelPendingSaleResult {
 }
 
 export interface CrmConciliacionSeparacion {
+  proyecto?:string; nombre_metodo_pago?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
   id_pago: number;
@@ -2087,8 +2091,8 @@ export const crmBackend = {
   decidirCambioReserva: (idSolicitud:number,data:{aprobar:boolean;motivo:string}) =>
     coreApi.post<{idSolicitud:number;estado:string}>(`/crm/cambios-reserva/${idSolicitud}/decision`,data),
 
-  reservasVencidasRevision: () => coreApi.get<CrmReservasVencidasRevision>(
-    '/crm/finanzas/separaciones/vencidas-revision'
+  reservasVencidasRevision: (params:{estado?:string;busqueda?:string;pagina?:number;tamano?:number;metodo?:string;desde?:string;hasta?:string}={}) => coreApi.get<CrmReservasVencidasRevision>(
+    `/crm/finanzas/separaciones/vencidas-revision${qs(params)}`
   ),
 
   listarHistorialCobros: (params:{
@@ -2238,7 +2242,7 @@ export const crmBackend = {
     | 'PENDIENTE'
     | 'CONCILIADO'
     | 'REQUIERE_REVISION';
-    busqueda?: string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;
     pagina?: number;
     tamano?: number;
   }) =>
@@ -2246,6 +2250,7 @@ export const crmBackend = {
       `/crm/finanzas/conciliaciones/separaciones${qs({
         estado: params?.estado ?? 'TODOS',
         busqueda: params?.busqueda?.trim(),
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,
         pagina: params?.pagina ?? 1,
         tamano: params?.tamano ?? 20
       })}`
@@ -2442,13 +2447,14 @@ export const crmBackend = {
 
   listarVouchersSeparacion: (params?: {
     estado?: string;
-    busqueda?: string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;
     pagina?: number;
     tamano?: number;
   }) => {
     const query = qs({
       estado: params?.estado,
       busqueda: params?.busqueda,
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,
       pagina: params?.pagina,
       tamano: params?.tamano
     });
