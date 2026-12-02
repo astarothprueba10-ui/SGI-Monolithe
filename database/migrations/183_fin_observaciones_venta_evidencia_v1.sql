@@ -136,7 +136,7 @@ GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_preparar_evidencia_observa
 -- La venta antigua sin comprobante también muestra la última observación en la bandeja.
 CREATE FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(
  p_actor bigint,p_busqueda varchar,p_pagina integer,p_tamano integer
-) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $$
 DECLARE r jsonb;items jsonb;
 BEGIN
  IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),false)
@@ -153,7 +153,7 @@ BEGIN
    ORDER BY ob.observado_en DESC,ob.id_observacion LIMIT 1
  ) o ON (i.item->>'comprobantes')::integer=0;
  RETURN jsonb_set(r,'{items}',items);
-END $;
+END $$;
 REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(bigint,varchar,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_ventas_cobros_con_observacion_v1(bigint,varchar,integer,integer) TO sigi_app_user,sgi_backend_user;
 COMMIT;
