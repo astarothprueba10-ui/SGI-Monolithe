@@ -779,7 +779,7 @@ BEGIN
    INTO v_plan FROM public.pag_planes_pago pp
    JOIN public.cfg_estados_plan_pago e ON e.id_estado_plan_pago=pp.id_estado_plan_pago
    WHERE pp.id_venta=v_m.id_venta AND pp.es_vigente FOR UPDATE OF pp;
-   IF NOT FOUND OR NOT v_plan.es_vigente OR v_plan.estado_plan<>CASE WHEN v_m.estado_venta='PENDIENTE' THEN 'PENDIENTE' ELSE 'ACTIVO' END
+   IF NOT FOUND OR NOT v_plan.es_vigente OR v_plan.estado_plan<>(CASE WHEN v_m.estado_venta='PENDIENTE' THEN 'PENDIENTE' ELSE 'ACTIVO' END)
      OR v_plan.id_moneda<>v_m.id_moneda
      OR v_plan.monto_inicial<>v_m.monto_pendiente_revision
    THEN RAISE EXCEPTION 'INICIAL_INCONSISTENTE|El cronograma no coincide con la inicial.'; END IF;
@@ -3117,4 +3117,185 @@ REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_confirmar_cobro_venta_v2(bigi
 GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_confirmar_cobro_venta_v2(bigint,bigint,bigint,date,varchar,varchar),
  sgi_finanzas_privado.sp_fin_confirmar_desglose_venta_v2(bigint,bigint,bigint,date,varchar) TO sigi_app_user,sgi_backend_user;
 
+CREATE OR REPLACE FUNCTION public.sp_crm_cancelar_venta_pendiente_v6(p_actor bigint, p_venta bigint, p_motivo character varying)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+  x_lote bigint;
+  x_reserva bigint;
+  x_estado_lote integer;
+  x_estado_nombre varchar;
+  x_venta_codigo varchar;
+  x_contrato bigint;
+  x_contrato_codigo varchar;
+  x_plan bigint;
+  x_prospecto bigint;
+  x_estado integer;
+  x_lote_disponible integer;
+  x_contrato_anulado integer;
+  x_reserva_cancelada integer;
+  x_plan_anulado integer;
+  x_otra_venta boolean;
+  x_otra_reserva boolean;
+  x_tipo_seguimiento integer;
+BEGIN
+  IF p_actor IS NULL OR p_actor<=0 OR p_venta IS NULL OR p_venta<=0
+     OR p_motivo IS NULL OR length(btrim(p_motivo)) NOT BETWEEN 10 AND 250 THEN
+    RAISE EXCEPTION 'DATOS_INVALIDOS|Venta y motivo de 10-250 caracteres requeridos.';
+  END IF;
+  IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'sales.reject'),false) THEN
+    RAISE EXCEPTION 'DENEGADO|Se requiere sales.reject.';
+  END IF;
+
+  IF EXISTS(SELECT 1 FROM public.ven_ventas v JOIN public.ven_separaciones_grupo_lotes_v1 g USING(id_reserva) WHERE v.id_venta=p_venta) THEN
+    RAISE EXCEPTION 'VENTA_NO_CANCELABLE|La venta tiene una reserva acumulada. Solicite revisión financiera; no se libera el lote automáticamente.';
+  END IF;
+  SELECT id_lote INTO x_lote FROM public.ven_ventas WHERE id_venta=p_venta;
+  IF x_lote IS NULL THEN
+    RAISE EXCEPTION 'VENTA_NO_EXISTE|No existe la venta.';
+  END IF;
+
+  SELECT l.id_estado_lote,el.codigo INTO x_estado_lote,x_estado_nombre
+  FROM public.inm_lotes l
+  JOIN public.cfg_estados_lote el ON el.id_estado_lote=l.id_estado_lote
+  WHERE l.id_lote=x_lote FOR UPDATE OF l;
+
+  IF x_estado_nombre IS DISTINCT FROM 'RESERVADO' THEN
+    RAISE EXCEPTION 'VENTA_NO_CANCELABLE|El lote ya no esta reservado.';
+  END IF;
+
+  SELECT v.codigo,v.id_reserva INTO x_venta_codigo,x_reserva
+  FROM public.ven_ventas v
+  JOIN public.cfg_estados_venta e ON e.id_estado_venta=v.id_estado_venta
+  WHERE v.id_venta=p_venta AND e.codigo='PENDIENTE'
+    AND v.codigo LIKE 'VTA-PND-%' FOR UPDATE OF v;
+  IF x_venta_codigo IS NULL THEN
+    RAISE EXCEPTION 'VENTA_NO_CANCELABLE|Solo se anulan las nuevas ventas pendientes.';
+  END IF;
+
+  SELECT c.id_contrato,c.codigo INTO x_contrato,x_contrato_codigo
+  FROM public.ven_contratos c
+  JOIN public.cfg_estados_contrato e ON e.id_estado_contrato=c.id_estado_contrato
+  WHERE c.id_venta=p_venta AND e.codigo='PENDIENTE_FIRMA' AND c.fecha_firma IS NULL
+  FOR UPDATE OF c;
+  IF x_contrato IS NULL OR
+    (SELECT count(*) FROM public.ven_contratos WHERE id_venta=p_venta)<>1 THEN
+    RAISE EXCEPTION 'VENTA_NO_CANCELABLE|El contrato no esta pendiente de firma.';
+  END IF;
+
+  -- Mismo bloqueo que conciliación: no liberar un lote con dinero recibido.
+  PERFORM 1 FROM public.ven_ventas_medios_pago WHERE id_venta=p_venta FOR UPDATE;
+  IF EXISTS (SELECT 1 FROM public.pag_pagos pg JOIN public.cfg_estados_pago ep USING(id_estado_pago)
+     WHERE (pg.id_venta=p_venta OR (x_reserva IS NOT NULL AND pg.id_reserva=x_reserva))
+     AND ep.codigo='CONFIRMADO' AND pg.monto>0)
+  THEN RAISE EXCEPTION 'VENTA_NO_CANCELABLE|Hay dinero confirmado; la anulación y liberación requieren resolución financiera.'; END IF;
+
+  SELECT p.id_plan_pago INTO x_plan
+  FROM public.pag_planes_pago p
+  JOIN public.cfg_estados_plan_pago e ON e.id_estado_plan_pago=p.id_estado_plan_pago
+  WHERE p.id_venta=p_venta AND e.codigo='PENDIENTE' AND p.es_vigente
+  FOR UPDATE OF p;
+  IF (SELECT count(*) FROM public.pag_planes_pago WHERE id_venta=p_venta)
+     <> (CASE WHEN x_plan IS NULL THEN 0 ELSE 1 END)
+     OR EXISTS (SELECT 1 FROM public.pag_cuotas WHERE id_plan_pago=x_plan) THEN
+    RAISE EXCEPTION 'VENTA_NO_CANCELABLE|Existe actividad en el plan de pago.';
+  END IF;
+
+  SELECT id_estado_venta INTO STRICT x_estado FROM public.cfg_estados_venta
+  WHERE codigo='ANULADA' AND activo;
+  SELECT id_estado_contrato INTO STRICT x_contrato_anulado
+  FROM public.cfg_estados_contrato WHERE codigo='ANULADO' AND activo;
+  SELECT id_estado_lote INTO STRICT x_lote_disponible
+  FROM public.cfg_estados_lote WHERE codigo='DISPONIBLE' AND activo;
+  SELECT id_estado_reserva INTO STRICT x_reserva_cancelada
+  FROM public.cfg_estados_reserva WHERE codigo='CANCELADA' AND activo;
+  IF x_plan IS NOT NULL THEN
+    SELECT id_estado_plan_pago INTO STRICT x_plan_anulado
+    FROM public.cfg_estados_plan_pago WHERE codigo='ANULADO' AND activo;
+  END IF;
+
+  UPDATE public.ven_ventas SET id_estado_venta=x_estado,
+    observaciones=concat_ws(' / ',nullif(observaciones,''),
+      'CANCELADA por usuario '||p_actor||': '||btrim(p_motivo)),
+    fecha_actualizacion=now()
+  WHERE id_venta=p_venta;
+
+  UPDATE public.ven_contratos
+  SET id_estado_contrato=x_contrato_anulado,
+    observaciones=concat_ws(' / ',nullif(observaciones,''),
+      'ANULADO: '||btrim(p_motivo)),fecha_actualizacion=now()
+  WHERE id_contrato=x_contrato;
+
+  IF x_plan IS NOT NULL THEN
+    UPDATE public.pag_planes_pago
+    SET id_estado_plan_pago=x_plan_anulado,es_vigente=false,
+      fecha_cierre=now(),motivo_cierre=left(btrim(p_motivo),255),
+      fecha_actualizacion=now()
+    WHERE id_plan_pago=x_plan;
+  END IF;
+
+  IF x_reserva IS NOT NULL THEN
+    UPDATE public.ven_reservas r
+    SET id_estado_reserva=x_reserva_cancelada,fecha_actualizacion=now()
+    WHERE r.id_reserva=x_reserva AND r.id_lote=x_lote AND
+      EXISTS (SELECT 1 FROM public.cfg_estados_reserva er
+              WHERE er.id_estado_reserva=r.id_estado_reserva AND er.codigo='CONVERTIDA');
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.ven_ventas v
+    JOIN public.cfg_estados_venta e ON e.id_estado_venta=v.id_estado_venta
+    WHERE v.id_lote=x_lote AND v.id_venta<>p_venta AND e.codigo<>'ANULADA'
+  ) INTO x_otra_venta;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.ven_reservas r
+    JOIN public.cfg_estados_reserva e ON e.id_estado_reserva=r.id_estado_reserva
+    WHERE r.id_lote=x_lote AND e.codigo='VIGENTE' AND r.fecha_vencimiento>now()
+  ) INTO x_otra_reserva;
+
+  IF NOT x_otra_venta AND NOT x_otra_reserva THEN
+    UPDATE public.inm_lotes
+    SET id_estado_lote=x_lote_disponible,fecha_actualizacion=now()
+    WHERE id_lote=x_lote;
+    INSERT INTO public.inm_lotes_historial_estado
+      (id_lote,id_estado_anterior,id_estado_nuevo,motivo,fecha_cambio,id_usuario)
+    VALUES (x_lote,x_estado_lote,x_lote_disponible,
+      left('Anulacion '||x_venta_codigo||': '||btrim(p_motivo),255),now(),p_actor);
+  END IF;
+
+  SELECT p.id_prospecto INTO x_prospecto
+  FROM public.ven_ventas_clientes vc
+  JOIN public.crm_clientes cl ON cl.id_cliente=vc.id_cliente
+  JOIN public.crm_prospectos p ON p.id_persona=cl.id_persona
+  WHERE vc.id_venta=p_venta AND vc.titular
+  ORDER BY p.id_prospecto DESC LIMIT 1;
+
+  IF x_prospecto IS NOT NULL THEN
+    SELECT id_tipo_seguimiento INTO x_tipo_seguimiento
+    FROM public.cfg_tipos_seguimiento WHERE codigo='OTRO' AND activo;
+    IF x_tipo_seguimiento IS NOT NULL THEN
+      INSERT INTO public.crm_seguimientos
+        (id_prospecto,id_tipo_seguimiento,asunto,detalle,resultado,
+         requiere_seguimiento,id_usuario_registro)
+      VALUES (x_prospecto,x_tipo_seguimiento,'Venta pendiente cancelada',
+        'Venta '||x_venta_codigo||'; motivo: '||btrim(p_motivo),
+        'Cancelada',false,p_actor);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object('success',true,'idVenta',p_venta,
+    'codigoVenta',x_venta_codigo,'codigoContrato',x_contrato_codigo,
+    'estadoVenta','ANULADA','estadoContrato','ANULADO',
+    'estadoLote',CASE WHEN NOT x_otra_venta AND NOT x_otra_reserva
+       THEN 'DISPONIBLE' ELSE 'RESERVADO' END,
+    'motivo',btrim(p_motivo),'mensaje','Venta pendiente cancelada.');
+EXCEPTION
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'CONFIGURACION_INVALIDA|Catalogos incompletos o duplicados.';
+END;
+$function$;
 COMMIT;

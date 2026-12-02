@@ -6,3 +6,5 @@
 - Histórico: no se cambian ventas contratadas, contratos firmados, pagos, ni archivos. Se mantienen los procedimientos de cobro histórico. Las ventas pendientes anteriores quedan sujetas al control previo.
 - Pendiente de pruebas de integración en una base aislada: venta directa, separación agrupada, crédito total, inicial, múltiples documentos, efectivo, observación y subsanación comercial, reintento, concurrencia, anulación, autorización y cargas. No aplicar la migración sin completar la validación.
 - Pendiente: flujo explícito de subsanación comercial, restricciones de inicial adicional histórica frente a nuevas ventas, revisión transversal de vistas comerciales y portal. No eliminar datos ni flujos de recuperación históricos.
+
+Se bloquea la cancelación automática de solicitudes con pagos de venta o separación confirmados, manteniendo el lote reservado. Se habilita la selección de hasta ocho comprobantes en la venta individual. El registro multílote conserva de momento un comprobante por cada lote para evitar reutilizar transferencias.

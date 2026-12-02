@@ -1090,7 +1090,6 @@ export function Sales() {
     const candidatos = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (!candidatos.length) return;
-    if(formSaleModality==='FINANCIADA' && candidatos.length!==1){toast.error('Adjunte un único comprobante para la inicial.');return;}
     if (formSaleModality!=='FINANCIADA' && comprobantesVenta.length + candidatos.length > 8) {
       toast.error('Se permiten como máximo 8 comprobantes por venta.');
       return;
@@ -1167,7 +1166,6 @@ export function Sales() {
       return;
     }
 
-    if(esFinanciada && montoInicial>reservaAplicable && (formPaymentMethod==='EFECTIVO'?comprobantesVenta.length>1:comprobantesVenta.length!==1)){toast.error('Adjunte un único comprobante para la inicial adicional.');return;}
     const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
     if (errorPago) {
       toast.error(errorPago);
@@ -3266,7 +3264,7 @@ export function Sales() {
                     onChange={agregarComprobantesVenta}
                     className="block w-full min-w-0 text-xs text-brand-700 file:mr-3 file:rounded-md file:border file:border-brand-200 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-800 hover:file:bg-brand-50" />
                   <p className="text-[11px] text-brand-500">
-                    {formSaleModality==='FINANCIADA'?'Máximo un comprobante por inicial.':'Hasta 8 archivos.'} PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
+                    Hasta 8 archivos. PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
                   </p>
                   {formPaymentMethod==='EFECTIVO'&&!comprobantesVenta.length&&<p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">Se generará una declaración interna de efectivo pendiente de verificación de caja por Finanzas.</p>}
                   {comprobantesVenta.length > 0 && (
