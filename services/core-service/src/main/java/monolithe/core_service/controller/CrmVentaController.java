@@ -857,10 +857,15 @@ public class CrmVentaController {
                 @AuthenticationPrincipal Jwt jwt,
                 @RequestParam(required = false) String busqueda,
                 @RequestParam(defaultValue = "1") Integer pagina,
-                @RequestParam(defaultValue = "20") Integer tamano) {
+                @RequestParam(defaultValue = "20") Integer tamano,
+                @RequestParam(required=false) Long idProyecto,
+                @RequestParam(required=false) String tipoAbono,
+                @RequestParam(required=false) String metodo,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarCobrosVentaPendientes(
-                            obtenerActor(jwt),busqueda,pagina,tamano));
+                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta));
         }
 
         @GetMapping("/finanzas/movimientos")

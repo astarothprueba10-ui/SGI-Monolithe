@@ -31,7 +31,7 @@ export function ReservasVencidasPanel(){
   },[revision,page,estado,consulta,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
   return <div className="space-y-4">
     <Alert tone="warning" title="Protección de dinero y disponibilidad de lotes">
-      El vencimiento comercial no devuelve dinero ni reactiva la reserva. Los pagos y comprobantes se conservan para revisión financiera.
+      El vencimiento comercial no devuelve dinero ni reactiva la separación. Los pagos y comprobantes se conservan para revisión financiera.
     </Alert>
     <Card>
       <CardHeader title="Separaciones con plazo vencido"
@@ -40,25 +40,26 @@ export function ReservasVencidasPanel(){
       <div className="p-4">
         <FiltrosSeparacion f={filtros} fechaLabel="Vencimiento"
           search={buscar} onSearchChange={setBuscar}
-          searchLabel="Buscar reservas vencidas" placeholder="Buscar reserva, proyecto o lote"
+          searchLabel="Buscar separaciones vencidas" placeholder="Buscar separación, cliente, proyecto o lote"
           onChange={()=>setPage(1)}
           onReset={()=>{setBuscar('');setConsulta('');setPage(1);setRevision(n=>n+1);}}/>
       </div>
       {error&&<div className="p-4"><Alert tone="danger" title="Error al consultar separaciones">{error}</Alert></div>}
       {loading&&<p className="p-5 text-sm text-brand-500">Consultando separaciones vencidas…</p>}
       {!loading&&!error&&datos?.items.length===0&&
-        <EmptyState title="Sin reservas vencidas" description="No existen separaciones fuera de plazo."/>}
+        <EmptyState title="Sin separaciones vencidas" description="No existen separaciones fuera de plazo."/>}
       {!loading&&!error&&Boolean(datos?.items.length)&&<>
-        <Table columnWidths={[145,300,125,200,180,145,145]} head={<>
-          <TH>Reserva</TH><TH>Proyecto / lote</TH><TH>Venció</TH>
+        <Table columnWidths={[145,230,280,125,185,150,135,135]} head={<>
+          <TH>Separación</TH><TH>Cliente</TH><TH>Proyecto / lote</TH><TH>Venció</TH>
           <TH>Estado registrado</TH><TH>Método de pago</TH><TH align="right">Monto separación</TH>
           <TH align="right">Pago confirmado</TH>
         </>}>
           {datos?.items.map(item=><TR key={item.idReserva}>
             <TD className="whitespace-nowrap font-semibold text-brand-900">{item.codigo}</TD>
+            <TD>{item.cliente??'Sin cliente identificado'}</TD>
             <TD className="min-w-[200px]">{item.proyecto}
               <span className="block font-mono text-xs font-semibold text-brand-700">{item.codigoLote}</span>
-              <span className="block text-xs text-brand-500">Lote: {item.estadoLote}</span>
+              <span className="block text-xs text-brand-500">Lote: {item.estadoLoteNombre??item.estadoLote.toLowerCase().replaceAll('_',' ')}</span>
             </TD>
             <TD className="whitespace-nowrap text-red-700">{fecha(item.fechaVencimiento)}</TD>
             <TD>{item.estadoReserva === 'VENCIDA' ? 'Anulada · Plazo vencido' : item.estadoReserva}</TD>

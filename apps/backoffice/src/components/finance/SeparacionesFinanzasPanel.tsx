@@ -9,7 +9,7 @@ const vistas = [
   { id: 'por_revisar', label: 'Por revisar', description: 'Comprobantes pendientes de aprobación o rechazo.' },
   { id: 'por_conciliar', label: 'Por conciliar', description: 'Pagos confirmados que todavía requieren registrar el ingreso en su cuenta receptora.' },
   { id: 'conciliadas', label: 'Conciliadas', description: 'Pagos con un movimiento financiero registrado.' },
-  { id: 'vencidas', label: 'Vencidas', description: 'Reservas fuera de plazo y situación de los importes recibidos.' },
+  { id: 'vencidas', label: 'Vencidas', description: 'Separaciones fuera de plazo y situación de los importes recibidos.' },
 ] as const;
 type Vista = typeof vistas[number]['id'];
 
@@ -19,7 +19,7 @@ export function SeparacionesFinanzasPanel() {
   const activa = vistas.find(v => v.id === vista)!;
   return <div className="min-w-0 space-y-4">
     <Card>
-      <CardHeader title="Control financiero de separaciones" description="Revisa comprobantes, registra la recepción del dinero y consulta las reservas vencidas desde una sola sección." />
+      <CardHeader title="Control financiero de separaciones" description="Revisa comprobantes, registra la recepción del dinero y consulta las separaciones vencidas desde una sola sección." />
       <div className="space-y-3 px-5 py-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Tareas de separaciones">
           {vistas.map(v => <button key={v.id} type="button" aria-pressed={vista === v.id}
@@ -30,7 +30,7 @@ export function SeparacionesFinanzasPanel() {
           </button>)}
         </div>
         <p className="text-sm text-brand-600">{activa.description}</p>
-        {vista !== 'vencidas' && <p className="text-xs text-brand-500">Confirma el cobro una vez verificado el ingreso. Por conciliar conserva los pagos anteriores todavía sin movimiento. Una reserva vencida no se reactiva al conciliar.</p>}
+        {vista !== 'vencidas' && <p className="text-xs text-brand-500">Confirma el cobro una vez verificado el ingreso. Por conciliar conserva los pagos anteriores todavía sin movimiento. Una separación vencida no se reactiva al conciliar.</p>}
       </div>
     </Card>
     {vista === 'por_revisar' && <SeparacionVouchersPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}

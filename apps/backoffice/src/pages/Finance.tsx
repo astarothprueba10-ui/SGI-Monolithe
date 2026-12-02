@@ -94,11 +94,11 @@ export function Finance() {
         {[
           {nombre:'Pagos confirmados',valor:resumen?.confirmado,color:'text-emerald-700'},
           {nombre:'Pagos en revisión',valor:resumen?.registrado,color:'text-amber-800'},
-          {nombre:'Pagos aplicados',valor:resumen?.aplicado,color:'text-brand-900'},
-          {nombre:'Financiamiento sin aplicar',valor:resumen?.confirmadoSinImputarFinanciamiento,color:'text-brand-900'}
+          {nombre:'Operaciones registradas',valor:resumen?datos?.total:undefined,color:'text-brand-900',cantidad:true},
+          {nombre:'Pagos anulados',valor:resumen?.anulado,color:'text-rose-700'}
         ].map(a=><Card key={a.nombre} className="p-3">
           <p className="text-xs text-brand-500">{a.nombre}</p>
-          <p className={'mt-1 text-xl font-semibold tabular-nums '+a.color}>{a.valor===undefined?'—':money(a.valor,moneda)}</p>
+          <p className={'mt-1 text-xl font-semibold tabular-nums '+a.color}>{a.valor===undefined?'—':a.cantidad?new Intl.NumberFormat('es-PE').format(a.valor):money(a.valor,moneda)}</p>
         </Card>)}
       </div>
       <Card className="my-3">
@@ -158,7 +158,7 @@ export function Finance() {
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             ['Cliente',detalle.cliente],['Proyecto',detalle.proyecto],['Lote',detalle.lote],
-            ...(detalle.tipo==='SEPARACION'?[['Código de reserva',detalle.reserva]]:[['Venta',detalle.venta]]),
+            ...(detalle.tipo==='SEPARACION'?[['Código de separación',detalle.reserva]]:[['Venta',detalle.venta]]),
             ['Método de pago',detalle.metodoPago],['Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
             [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOperacion)],['Fecha de confirmación',fecha(detalle.fechaConfirmacion)],

@@ -12,18 +12,19 @@ function columns(head: React.ReactNode): number {
 }
 
 /** Tabla con anchos legibles y desplazamiento confinado a su propio contenedor. */
-export function Table({ head, children, className, columnWidths }: {
+export function Table({ head, children, className, columnWidths, showOverflowHint = true }: {
   head: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   /** Explicit widths for tables with many columns; scroll stays inside table. */
   columnWidths?: number[];
+  showOverflowHint?: boolean;
 }) {
   const { ref, overflow } = useHorizontalOverflow();
   const minWidth = columnWidths?.reduce((sum, width) => sum + width, 0)
     ?? Math.max(22, columns(head) * 8) * 16;
   return <div className={cn('w-full min-w-0 max-w-full', className)}>
-    {overflow && <p className="px-4 py-2 text-[11px] text-brand-500">Desplaza la tabla horizontalmente para ver todas las columnas.</p>}
+    {showOverflowHint && overflow && <p className="px-4 py-2 text-[11px] text-brand-500">Desplaza la tabla horizontalmente para ver todas las columnas.</p>}
     <div ref={ref} className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
       role="region" aria-label="Tabla de datos: desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
       <table className={cn('w-full min-w-[var(--table-min-width)] border-collapse text-left text-[13px]',

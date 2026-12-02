@@ -124,7 +124,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                     </p>
                 ) : (
                     <Table columnWidths={[125,290,200,310,170,200,140,150,...(mostrarAccion?[125]:[])]}
-                        head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Reserva / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH>{mostrarAccion&&<TH>Acción</TH>}</>}>
+                        head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Separación / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH>{mostrarAccion&&<TH>Acción</TH>}</>}>
                         {items.map(item => <TR key={item.id_pago}>
                           <TD className="whitespace-nowrap">{fechaSeparacion(item.fecha_operacion)}</TD>
                           <TD><p className="break-all font-semibold text-brand-900">{item.codigo_pago}</p><p className="text-xs text-brand-500">{item.comprador}</p></TD>

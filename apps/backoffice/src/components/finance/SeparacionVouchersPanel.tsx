@@ -180,8 +180,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             description="No existen comprobantes con los filtros seleccionados."
           />
         ) : (
-          <Table columnWidths={[120,280,190,310,180,130,145,280]}
-            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Reserva</TH><TH>Proyecto / lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="right">Acciones</TH></>}>
+          <Table showOverflowHint={false} columnWidths={[120,245,145,275,170,120,125,items.some(row=>row.estado_voucher==='PENDIENTE')?270:100]}
+            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Separación</TH><TH>Proyecto / lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Acciones</TH></>}>
             {items.map(row => (<TR key={row.id_voucher}>
                 <TD className="whitespace-nowrap">{fechaSeparacion(row.fecha_carga)}</TD>
                 <TD><p className="break-all font-semibold text-brand-900">{row.codigo_voucher}</p><p className="text-xs text-brand-500">{row.nombre_cliente}</p></TD>
@@ -190,8 +190,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
                 <TD><p>{row.nombre_metodo_pago || row.metodo_pago}</p><p className="text-xs text-brand-500">{row.metodo_pago==='EFECTIVO'?'No aplica':row.numero_operacion||'—'}</p></TD>
                 <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(row.monto)}</TD>
                 <TD><StatusBadge status={row.estado_voucher==='PENDIENTE'?'Por revisar':row.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={row.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/></TD>
-                <TD align="right">
-                  <div className="flex items-center justify-end gap-1.5">
+                <TD>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -276,7 +276,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             {cuentas&&compatibles.length===0&&<p className="text-amber-800">No hay cuenta receptora real compatible. Configúrala en Financiamiento y pagos.</p>}
             <label className="flex items-start gap-2"><input type="checkbox" checked={confirmo} onChange={e=>setConfirmo(e.target.checked)}/> Confirmo que revisé la evidencia y verifiqué el ingreso en esta cuenta.</label>
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900">
-              {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Se registra el ingreso y se confirma el pago. Si la reserva venció, no se reactiva; en caso contrario pasa a VIGENTE.'}
+              {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Se registra el ingreso y se confirma el pago. Si la separación venció, no se reactiva; en caso contrario pasa a VIGENTE.'}
             </div>
           </div>
         )}

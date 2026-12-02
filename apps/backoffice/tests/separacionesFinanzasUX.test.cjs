@@ -71,8 +71,8 @@ test('barra compacta compartida, estado solo en todos los comprobantes y reset p
  assert.match(barra,/<SearchInput/);
  assert.ok(barra.indexOf('<SearchInput')<barra.indexOf('aria-label="Método de pago"'));
  assert.ok(barra.indexOf('aria-label="Método de pago"')<barra.indexOf('{estado}'));
- assert.match(barra,/!estado&&fechas/);
- assert.match(barra,/estado&&<div[^>]*>\{fechas\}/);
+ assert.match(barra,/!estado&&!tipoAbono&&fechas/);
+ assert.match(barra,/\(estado\|\|tipoAbono\)&&<div[^>]*>\{fechas\}/);
  assert.match(barra,/RefreshCwIcon/);
  assert.match(barra,/aria-label="Restablecer filtros y recargar"/);
  assert.match(barra,/f.setMetodo\('TODOS'\);f.setDesde\(''\);f.setHasta\(''\);/);
@@ -101,4 +101,18 @@ test('proyecto entre buscador y metodo, con filtro remoto y reset',()=>{
  const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/185_fin_proyecto_filtros_separaciones_v2.sql'),'utf8');
  assert.equal((sql.match(/pr\.id_proyecto=p_proyecto/g)||[]).length,5);
  assert.equal((sql.match(/'proyectos',\(SELECT/g)||[]).length,3);
+});
+
+test('ventas con filtros y revision dentro del detalle',()=>{
+ const s=read('components/finance/CobrosVentasPendientesPanel.tsx');
+ assert.match(s,/tipoAbono=\{<Select/);
+ assert.match(s,/idProyecto:filtros\.proyecto/);
+ assert.doesNotMatch(s,/<TH>Revisión<\/TH>/);
+ assert.match(s,/>Ver comprobante<\/Button>/);
+ assert.match(s,/detalleVenta,'APROBAR'/);
+ assert.match(s,/detalleVenta,'OBSERVAR'/);
+ assert.match(read('components/finance/ReservasVencidasPanel.tsx'),/<TH>Cliente<\/TH>/);
+ assert.match(read('components/finance/SeparacionVouchersPanel.tsx'),/showOverflowHint=\{false\}/);
+ assert.match(finance,/Operaciones registradas/);
+ assert.match(finance,/Pagos anulados/);
 });

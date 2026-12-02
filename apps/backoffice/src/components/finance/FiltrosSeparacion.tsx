@@ -22,9 +22,10 @@ type Props={
  searchLabel:string;
  placeholder:string;
  estado?:ReactNode;
+ tipoAbono?:ReactNode;
 };
 
-export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearchChange,searchLabel,placeholder,estado}:Props){
+export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearchChange,searchLabel,placeholder,estado,tipoAbono}:Props){
  const reset=()=>{
   f.setProyecto('');f.setMetodo('TODOS');f.setDesde('');f.setHasta('');
   onReset();
@@ -49,13 +50,14 @@ export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearch
     <option value="">Todos los proyectos</option>
     {f.proyectos.map(p=><option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
    </Select>
+   {tipoAbono}
    <Select className="w-full sm:w-[210px] sm:shrink-0" aria-label="Método de pago" value={f.metodo} onChange={e=>{f.setMetodo(e.target.value);onChange();}}>
     {metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}
    </Select>
    {estado}
-   {!estado&&fechas}
+   {!estado&&!tipoAbono&&fechas}
   </div>
-  {estado&&<div className="flex flex-wrap items-center gap-3">{fechas}</div>}
+  {(estado||tipoAbono)&&<div className="flex flex-wrap items-center gap-3">{fechas}</div>}
   {f.invalido&&<p role="alert" className="text-xs text-rose-700">La fecha inicial no puede ser posterior a la final.</p>}
  </div>;
 }

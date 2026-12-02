@@ -636,6 +636,7 @@ export interface CrmConciliacionDesgloseVenta {
   comprobantesRestantes:number;dineroConfirmado:true;
 }
 export interface CrmCobrosVentasPendientesPage {
+  proyectos?:{id:number;nombre:string}[];
   total:number;
   montoPendiente:number;
   pagina:number;
@@ -682,6 +683,7 @@ export interface CrmComprobanteSubsanado {
   estadoRevision:'PENDIENTE';reutilizado:boolean;dineroConfirmado?:false;
 }
 export interface CrmReservaVencidaRevision {
+  cliente?:string|null; estadoLoteNombre?:string;
   metodosPago?:string;
   idReserva:number;
   codigo:string;
@@ -1970,7 +1972,7 @@ export const crmBackend = {
       {}
     ),
 
-  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number} = {}) =>
+  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string} = {}) =>
     coreApi.get<CrmCobrosVentasPendientesPage>(
       `/crm/finanzas/ventas/cobros-pendientes${qs(f)}`
     ),

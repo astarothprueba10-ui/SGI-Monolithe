@@ -1398,7 +1398,7 @@ public class CrmVentaService {
     public JsonNode reservasVencidasParaRevision(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long idProyecto) {
         validarActor(actor);
         return ejecutar("""
-            SELECT sgi_finanzas_privado.sp_fin_vencidas_separacion_filtros_v2(
+            SELECT sgi_finanzas_privado.sp_fin_vencidas_separacion_filtros_v3(
               CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),
               CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint)
             )::text
@@ -1578,6 +1578,17 @@ public class CrmVentaService {
                 SELECT public.sp_crm_vincular_venta_operacion_agrupada_v1(
                   CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint))::text
                 """,actor,idOperacion,idVenta);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode listarCobrosVentaPendientes(Long actor,String busqueda,Integer pagina,Integer tamano,Long idProyecto,String tipoAbono,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v1(
+              CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),
+              CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date)
+            )::text
+            """,actor,busqueda,pagina==null?1:pagina,tamano==null?20:tamano,idProyecto,tipoAbono==null?"TODOS":tipoAbono,metodo==null?"TODOS":metodo,desde,hasta);
     }
 
     @Transactional(readOnly = true)
