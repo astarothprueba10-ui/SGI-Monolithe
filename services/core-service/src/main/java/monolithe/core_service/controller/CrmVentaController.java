@@ -729,6 +729,33 @@ public class CrmVentaController {
                             request.numeroOperacion(),request.observaciones()));
         }
 
+        @PostMapping("/finanzas/ventas/{idVenta}/observaciones/preparar-carga")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
+        public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararEvidenciaObservacion(
+                @AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta,
+                @Valid @RequestBody monolithe.core_service.dto.PrepararEvidenciaObservacionRequest request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                separacionStorageService.prepararCargaEvidenciaObservacion(obtenerActor(jwt),idVenta,request));
+        }
+        @PostMapping("/finanzas/ventas/{idVenta}/observaciones")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
+        public ResponseEntity<JsonNode> observarCobroVenta(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta,
+                @Valid @RequestBody monolithe.core_service.dto.ObservarCobroVentaRequest request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.observarCobroVenta(obtenerActor(jwt),idVenta,request));
+        }
+        @GetMapping("/finanzas/ventas/{idVenta}/observaciones")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<JsonNode> observacionesVenta(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.observacionesVenta(obtenerActor(jwt),idVenta));
+        }
+        @GetMapping("/finanzas/ventas/{idVenta}/observaciones/{idObservacion}/url-firmada")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<EnlaceLecturaVoucherResponse> leerEvidenciaObservacion(@AuthenticationPrincipal Jwt jwt,
+                @PathVariable Long idVenta,@PathVariable java.util.UUID idObservacion) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                separacionStorageService.prepararLecturaEvidenciaObservacion(obtenerActor(jwt),idVenta,idObservacion));
+        }
+
         @PostMapping("/finanzas/ventas/{idVenta}/subsanacion/preparar-carga")
         @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
         public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacionVenta(

@@ -849,6 +849,9 @@ export interface CrmAbonosSeparacion {
   agrupada:boolean;
   items:{idVoucher:number;nombreArchivo:string;tipoMime:string;montoAbono:number;montoLote:number;metodo:string;estado:string}[];
 }
+export interface CrmObservacionCobroVenta {
+  idObservacion:string;idComprobante:number|null;idDesglose:number|null;motivo:string;fecha:string;nombreArchivo:string|null;
+}
 export interface CrmVoucherReadUrl {
   bucket: string;
   claveArchivo: string;
@@ -1992,6 +1995,27 @@ export const crmBackend = {
   }) => coreApi.post<CrmConciliacionDesgloseVenta>(
     `/crm/finanzas/ventas/desgloses/${idDesglose}/conciliar`,body
   ),
+
+  observarCobroVenta:async(idVenta:number,idComprobante:number|null,idDesglose:number|null,motivo:string,archivo?:File|null)=>{
+    let idCarga:string|null=null;
+    if(archivo){
+      if(archivo.size<1||archivo.size>5242880||!archivo.name.trim()||archivo.name.length>255||!['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type))
+        throw new Error('Selecciona un PDF o imagen de hasta 5 MB.');
+      const firma=await coreApi.post<CrmCargaVoucherCuota>(
+        `/crm/finanzas/ventas/${idVenta}/observaciones/preparar-carga`,
+        {idComprobante,idDesglose,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size});
+      const token=new URL(firma.urlCarga).searchParams.get('token');
+      if(!token||firma.bucket!=='vouchers-ventas-private'||firma.tipoMime!==archivo.type||!firma.idCarga||!firma.claveArchivo.startsWith(`ventas/observaciones/v-${idVenta}/`))
+        throw new Error('Autorización de evidencia inválida.');
+      const {error}=await supabase.storage.from(firma.bucket).uploadToSignedUrl(firma.claveArchivo,token,archivo,{contentType:archivo.type,upsert:false});
+      if(error)throw new Error('No se pudo cargar la evidencia privada: '+error.message);
+      idCarga=firma.idCarga;
+    }
+    return coreApi.post<{idObservacion:string;estado:'OBSERVADO'}>(`/crm/finanzas/ventas/${idVenta}/observaciones`,
+      {idComprobante,idDesglose,motivo:motivo.trim(),idCarga});
+  },
+  observacionesCobroVenta:(idVenta:number)=>coreApi.get<{items:CrmObservacionCobroVenta[]}>(`/crm/finanzas/ventas/${idVenta}/observaciones`),
+  obtenerEvidenciaObservacion:(idVenta:number,idObservacion:string)=>coreApi.get<CrmVoucherReadUrl>(`/crm/finanzas/ventas/${idVenta}/observaciones/${idObservacion}/url-firmada`),
 
   revisarComprobanteVenta: (idVenta:number,idComprobante:number,body:{
     aprobar:boolean;motivo?:string|null

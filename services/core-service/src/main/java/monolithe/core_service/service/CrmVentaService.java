@@ -1347,6 +1347,34 @@ public class CrmVentaService {
                 """,actor);
     }
 
+    @Transactional
+    public JsonNode prepararEvidenciaObservacion(Long actor,Long venta,monolithe.core_service.dto.PrepararEvidenciaObservacionRequest req) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_preparar_evidencia_observacion_v1(
+              CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),
+              CAST(? AS varchar),CAST(? AS varchar),CAST(? AS bigint))::text
+            """,actor,venta,req.idComprobante(),req.idDesglose(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes());
+    }
+    @Transactional
+    public JsonNode observarCobroVenta(Long actor,Long venta,monolithe.core_service.dto.ObservarCobroVentaRequest req) {
+        validarActor(actor);
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_observar_cobro_venta_v1(
+              CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS uuid))::text
+            """,actor,venta,req.idComprobante(),req.idDesglose(),req.motivo(),req.idCarga());
+    }
+    @Transactional(readOnly=true)
+    public JsonNode observacionesVenta(Long actor,Long venta) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_listar_observaciones_venta_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,venta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode rutaEvidenciaObservacion(Long actor,Long venta,java.util.UUID observacion) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_leer_evidencia_observacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid))::text",actor,venta,observacion);
+    }
+
     /** Solicitud de carga asociada a una venta formalizada sin comprobante. */
     @Transactional
     public JsonNode prepararSubsanacionVenta(Long actor,Long venta,

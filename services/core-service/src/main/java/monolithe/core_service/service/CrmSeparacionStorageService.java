@@ -110,15 +110,27 @@ public class CrmSeparacionStorageService {
         return firmarCargaFinanciada(preautorizacion,tipoMime);
     }
 
+    public EnlaceCargaVoucherCuotaResponse prepararCargaEvidenciaObservacion(Long actor,Long venta,
+            monolithe.core_service.dto.PrepararEvidenciaObservacionRequest req) {
+        var firma=firmarCargaFinanciada(ventaService.prepararEvidenciaObservacion(actor,venta,req),req.tipoMime(),true);
+        return new EnlaceCargaVoucherCuotaResponse(firma.idCarga(),firma.bucket(),firma.claveArchivo(),firma.urlCarga(),firma.tipoMime(),firma.maxBytes(),900);
+    }
+    public EnlaceLecturaVoucherResponse prepararLecturaEvidenciaObservacion(Long actor,Long venta,UUID observacion) {
+        return firmarComprobanteVenta(ventaService.rutaEvidenciaObservacion(actor,venta,observacion),true);
+    }
+
+    private EnlaceCargaVoucherCuotaResponse firmarCargaFinanciada(JsonNode preautorizacion,String tipoMime) {
+        return firmarCargaFinanciada(preautorizacion,tipoMime,false);
+    }
     private EnlaceCargaVoucherCuotaResponse firmarCargaFinanciada(
-            JsonNode preautorizacion,String tipoMime) {
+            JsonNode preautorizacion,String tipoMime,boolean observacion) {
         String bucket=preautorizacion.path("bucket").asString("");
         String clave=preautorizacion.path("claveArchivo").asString("");
         String mime=preautorizacion.path("tipoMime").asString("");
         String idCarga=preautorizacion.path("idCarga").asString("");
         if(!BUCKET_VENTAS.equals(bucket)
                 ||!mime.equals(tipoMime)
-                ||!clave.matches("^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(pdf|jpg|png|webp)$")) {
+                ||!clave.matches((observacion?"^ventas/observaciones/v-[0-9]+/":"^ventas/p-[0-9]+/l-[0-9]+/")+"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(pdf|jpg|png|webp)$")) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Referencia de carga inválida.");
         }
@@ -352,12 +364,15 @@ public class CrmSeparacionStorageService {
     }
 
     private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info) {
+        return firmarComprobanteVenta(info,false);
+    }
+    private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info,boolean observacion) {
         String bucket = info.path("bucket").asString("");
         String clave = info.path("clave_archivo").asString("");
         String nombre = info.path("nombre_archivo").asString("");
         String mime = info.path("tipo_mime").asString("");
         if (!BUCKET_VENTAS.equals(bucket)
-                || !clave.matches("^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F\\-]{36}\\.(pdf|jpg|png|webp)$")
+                || !clave.matches((observacion?"^ventas/observaciones/v-[0-9]+/":"^ventas/p-[0-9]+/l-[0-9]+/")+"[0-9a-fA-F\\-]{36}\\.(pdf|jpg|png|webp)$")
                 || !MIMES_PERMITIDOS.contains(mime)) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Referencia de comprobante de venta invalida.");
