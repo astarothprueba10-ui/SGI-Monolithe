@@ -8,7 +8,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO pg_catal
  JOIN public.fin_movimientos m ON m.id_pago=p.id_pago
  JOIN public.cfg_estados_movimiento_financiero em USING(id_estado_movimiento_financiero)
  JOIN public.fin_cuentas_financieras c USING(id_cuenta_financiera)
- WHERE p.id_pago=p_pago AND ep.codigo='CONFIRMADO' AND em.codigo='CONFIRMADO'
+ JOIN public.fin_categorias cat ON cat.id_categoria=m.id_categoria
+ JOIN public.cfg_tipos_movimiento_financiero tm ON tm.id_tipo_movimiento_financiero=cat.id_tipo_movimiento_financiero
+ WHERE tm.codigo='INGRESO' AND p.id_pago=p_pago AND ep.codigo='CONFIRMADO' AND em.codigo='CONFIRMADO'
  AND m.monto=p.monto AND c.id_moneda=p.id_moneda AND c.codigo NOT ILIKE 'DEMO-%'
  AND EXISTS(SELECT 1 FROM public.pag_vouchers v JOIN public.cfg_estados_voucher e USING(id_estado_voucher)
  WHERE v.id_pago=p.id_pago AND v.activo AND e.codigo='APROBADO'))

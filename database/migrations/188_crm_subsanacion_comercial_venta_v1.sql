@@ -545,4 +545,11 @@ BEGIN
  ) INTO v_resultado;
  RETURN v_resultado;
 END $function$;
+-- Las rutas antiguas no deben permitir observar/aprobar sin el flujo auditado.
+-- Las funciones privadas SECURITY DEFINER de 187/183 conservan acceso como propietarias.
+REVOKE ALL ON FUNCTION public.sp_fin_revisar_comprobante_venta_v1(bigint,bigint,bigint,boolean,varchar),
+ public.sp_fin_revisar_desglose_venta_v1(bigint,bigint,boolean,varchar),
+ public.sp_fin_conciliar_cobro_venta_v1(bigint,bigint,bigint,date,varchar,varchar),
+ public.sp_fin_conciliar_desglose_venta_v1(bigint,bigint,bigint,date,varchar)
+ FROM PUBLIC,anon,authenticated,service_role,sigi_app_user,sgi_backend_user;
 COMMIT;

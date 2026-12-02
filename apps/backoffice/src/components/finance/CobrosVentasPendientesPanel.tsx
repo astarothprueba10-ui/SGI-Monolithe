@@ -121,6 +121,7 @@ export function CobrosVentasPendientesPanel() {
   useEffect(()=>{
     if(filtros.invalido){setDatos(null);setCargando(false);setError(null);return;}
     let vigente=true;
+    setRevisados([]);setRevisadosDocumentos([]);
     setCargando(true);
     setError(null);
     void crmBackend.listarCobrosVentasPendientes({busqueda:consulta,pagina,tamano:PAGE_SIZE,idProyecto:filtros.proyecto||undefined,tipoAbono,metodo:filtros.metodo,desde:filtros.desde||undefined,hasta:filtros.hasta||undefined})
@@ -219,6 +220,7 @@ export function CobrosVentasPendientesPanel() {
   const enviarDetalle=async()=>{
     if(!detalleDocumento||procesando||!confirmado||!can('finance.edit'))return;
     const {venta,desglose,accion}=detalleDocumento;
+    if(accion!=='OBSERVAR'&&venta.comprobantesObservados?.includes(desglose.idComprobante)){toast.error('Comercial debe subsanar el comprobante antes de aprobar.');return;}
     if(accion==='APROBAR'&&!revisadosDocumentos.includes(desglose.idComprobante)){
       toast.error('Debes abrir y revisar este comprobante original antes de aprobar.');return;
     }
