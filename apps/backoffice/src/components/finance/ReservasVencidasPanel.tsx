@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react';
-import { RefreshCwIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Alert, EmptyState } from '../ui/Feedback';
-import { Button } from '../ui/Button';
 import { Table,TD,TH,TR } from '../ui/Table';
 import { crmBackend,type CrmReservasVencidasRevision } from '../../services/crmBackend';
 import { Pagination } from '../ui/Pagination';
 import { FiltrosSeparacion,useFiltrosSeparacion } from './FiltrosSeparacion';
-import { Select,SearchInput } from '../ui/Field';
 import { moneySeparacion } from './separacionesFinanceFormat';
 const PAGE_SIZE = 15;
 
 const fecha=(v:string)=>new Date(v).toLocaleDateString('es-PE',{timeZone:'America/Lima'});
 export function ReservasVencidasPanel(){
   const filtros=useFiltrosSeparacion();
-  const [estado,setEstado]=useState('TODOS');
+  const estado='TODOS';
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
   const [datos,setDatos]=useState<CrmReservasVencidasRevision|null>(null);
@@ -39,16 +36,13 @@ export function ReservasVencidasPanel(){
     <Card>
       <CardHeader title="Separaciones con plazo vencido"
         description="Separaciones fuera de plazo y sus pagos registrados; la anulación comercial no revierte dinero."
-        actions={<Button variant="secondary" icon={RefreshCwIcon}
-          disabled={loading} onClick={()=>setRevision(n=>n+1)}>Actualizar</Button>}/>
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <SearchInput className="w-full sm:max-w-md" label="Buscar reservas vencidas" placeholder="Buscar reserva, proyecto o lote" value={buscar} onValueChange={setBuscar}/>
-          <label className="text-xs text-brand-600">Estado<Select value={estado} onChange={ev=>{setEstado(ev.target.value);setPage(1);}}>
-            <option value="TODOS">Todos los estados</option><option value="VENCIDA">Anulada · Plazo vencido</option><option value="PENDIENTE">Pendiente</option><option value="VIGENTE">Vigente</option>
-          </Select></label>
-        </div>
-        <FiltrosSeparacion f={filtros} onChange={()=>setPage(1)} fechaLabel="Vencimiento"/>
+      />
+      <div className="p-4">
+        <FiltrosSeparacion f={filtros} fechaLabel="Vencimiento"
+          search={buscar} onSearchChange={setBuscar}
+          searchLabel="Buscar reservas vencidas" placeholder="Buscar reserva, proyecto o lote"
+          onChange={()=>setPage(1)}
+          onReset={()=>{setBuscar('');setConsulta('');setPage(1);setRevision(n=>n+1);}}/>
       </div>
       {error&&<div className="p-4"><Alert tone="danger" title="Error al consultar separaciones">{error}</Alert></div>}
       {loading&&<p className="p-5 text-sm text-brand-500">Consultando separaciones vencidas…</p>}

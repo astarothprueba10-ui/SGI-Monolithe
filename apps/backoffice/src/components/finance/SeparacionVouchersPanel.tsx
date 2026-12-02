@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { CheckCircleIcon, XCircleIcon, EyeIcon } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { SearchInput, Select, Input } from '../ui/Field';
+import { Select, Input } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
 import { StatusBadge } from '../ui/Badge';
 import { EmptyState } from '../ui/Feedback';
@@ -153,34 +153,18 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
     <div className="space-y-4">
       {/* Filtros */}
       <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <SearchInput
-            className="w-full sm:max-w-md sm:flex-1"
-            label="Buscar comprobantes de separación"
-            placeholder="Buscar por cliente, lote, operación o código..."
-            value={search}
-            onValueChange={setSearch}
-          />
-          <div className="flex-1" />
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="shrink-0 whitespace-nowrap text-xs text-brand-600 font-medium">Estado:</span>
-            <Select
-              value={statusFilter} disabled={fijarEstado}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as EstadoVoucher);
-                setPage(1);
-              }}
-              className="text-xs"
-            >
-              <option value="TODOS">Todos los estados</option>
-              <option value="PENDIENTE">Por revisar</option>
-              <option value="APROBADO">Aprobados</option>
-              <option value="RECHAZADO">Rechazados</option>
-            </Select>
-          </div>
-          <Button variant="secondary" type="button" disabled={loading} onClick={() => setRevision(n => n + 1)}>Actualizar</Button>
-        </div>
-        <div className="mt-3"><FiltrosSeparacion f={filtros} onChange={()=>setPage(1)} fechaLabel="Carga"/></div>
+        <FiltrosSeparacion f={filtros} fechaLabel="Carga"
+          search={search} onSearchChange={setSearch}
+          searchLabel="Buscar comprobantes de separación" placeholder="Buscar por cliente, lote, operación o código..."
+          onChange={()=>setPage(1)}
+          onReset={()=>{setSearch('');setSearchApplied('');setStatusFilter(estadoInicial);setPage(1);setRevision(n=>n+1);}}
+          estado={!fijarEstado?<Select className="w-full sm:w-[190px] sm:shrink-0" aria-label="Estado del comprobante"
+            value={statusFilter} onChange={e=>{setStatusFilter(e.target.value as EstadoVoucher);setPage(1);}}>
+            <option value="TODOS">Todos los estados</option>
+            <option value="PENDIENTE">Por revisar</option>
+            <option value="APROBADO">Aprobados</option>
+            <option value="RECHAZADO">Rechazados</option>
+          </Select>:undefined}/>
       </Card>
 
       {/* Tabla de Vouchers */}

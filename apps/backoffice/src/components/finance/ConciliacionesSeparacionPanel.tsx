@@ -9,7 +9,6 @@ import { ConciliarPagoSeparacionModal } from './ConciliarPagoSeparacionModal';
 import { Gate } from '../auth/PermissionRoute';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { SearchInput, Select } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
 import { Pagination } from '../ui/Pagination';
 import { StatusBadge } from '../ui/Badge';
@@ -31,7 +30,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
 
     const [pagoSeleccionado, setPagoSeleccionado] =
         useState<CrmConciliacionSeparacion | null>(null);
-    const [estado, setEstado] = useState<Estado>(estadoInicial);
+    const estado=estadoInicial;
     const [busqueda, setBusqueda] = useState('');
     const [busquedaAplicada, setBusquedaAplicada] = useState('');
     const [pagina, setPagina] = useState(1);
@@ -99,39 +98,11 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
     return (
         <div className="space-y-4">
             <Card className="p-4">
-                <div className="flex flex-wrap items-center gap-3">
-                    <SearchInput
-                        className="w-full sm:max-w-md sm:flex-1"
-                        label="Buscar conciliaciones de separación"
-                        value={busqueda}
-                        onValueChange={setBusqueda}
-                        placeholder="Buscar pago, comprador, lote o venta"
-                    />
-                    <div className="flex-1" />
-
-                    <Select disabled={fijarEstado} aria-label="Estado de conciliación"
-                        value={estado}
-                        onChange={(e) => {
-                            setEstado(e.target.value as Estado);
-                            setPagina(1);
-                        }}
-                    >
-                        <option value="TODOS">Todos los estados</option>
-                        <option value="PENDIENTE">Pendientes</option>
-                        <option value="CONCILIADO">Conciliados</option>
-                        <option value="REQUIERE_REVISION">Requieren revisión</option>
-                    </Select>
-
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={cargando}
-                        onClick={() => setRevision((valor) => valor + 1)}
-                    >
-                        Actualizar
-                    </Button>
-                </div>
-                <div className="mt-3"><FiltrosSeparacion f={filtros} onChange={()=>setPagina(1)} fechaLabel="Operación"/></div>
+                <FiltrosSeparacion f={filtros} fechaLabel="Operación"
+                    search={busqueda} onSearchChange={setBusqueda}
+                    searchLabel="Buscar conciliaciones de separación" placeholder="Buscar pago, comprador, lote o venta"
+                    onChange={()=>setPagina(1)}
+                    onReset={()=>{setBusqueda('');setBusquedaAplicada('');setPagina(1);setRevision(n=>n+1);}}/>
             </Card>
 
             <Card>

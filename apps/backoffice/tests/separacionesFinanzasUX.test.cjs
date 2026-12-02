@@ -37,7 +37,7 @@ test('todos los comprobantes primero y seleccionado inicialmente',()=>{
 test('busqueda dinamica y sin avisos redundantes',()=>{
   for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ConciliacionIntegralPanel']){
     const source=read('components/finance/'+name+'.tsx');
-    assert.match(source,/<SearchInput/);
+    assert.match(source,name==='ConciliacionIntegralPanel'?/<SearchInput/:/<FiltrosSeparacion/);
     assert.match(source,/window\.setTimeout/);
     assert.match(source,/350\)/);
     assert.match(source,/window\.clearTimeout/);
@@ -64,4 +64,25 @@ test('filtros de separaciones y columnas segun la vista',()=>{
  assert.match(read('components/finance/ConciliacionesSeparacionPanel.tsx'),/mostrarAccion&&<TH>Acción/);
  assert.match(finance,/const moneda='PEN'/);
  assert.doesNotMatch(finance,/setMoneda/);
+});
+
+test('barra compacta compartida, estado solo en todos los comprobantes y reset por icono',()=>{
+ const barra=read('components/finance/FiltrosSeparacion.tsx');
+ assert.match(barra,/<SearchInput/);
+ assert.ok(barra.indexOf('<SearchInput')<barra.indexOf('aria-label="Método de pago"'));
+ assert.ok(barra.indexOf('aria-label="Método de pago"')<barra.indexOf('{estado}'));
+ assert.match(barra,/!estado&&fechas/);
+ assert.match(barra,/estado&&<div[^>]*>\{fechas\}/);
+ assert.match(barra,/RefreshCwIcon/);
+ assert.match(barra,/aria-label="Restablecer filtros y recargar"/);
+ assert.match(barra,/f.setMetodo\('TODOS'\);f.setDesde\(''\);f.setHasta\(''\);/);
+ assert.match(barra,/onReset\(\)/);
+ for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ReservasVencidasPanel']){
+  const s=read('components/finance/'+name+'.tsx');
+  assert.doesNotMatch(s,/>\s*Actualizar\s*<\/Button>/);
+  assert.match(s,/onReset=\{\(\)=>\{/);
+  assert.match(s,/setRevision\(n=>n\+1\)/);
+  if(name==='SeparacionVouchersPanel')assert.match(s,/estado=\{!fijarEstado\?/);
+  else assert.doesNotMatch(s,/estado=\{/);
+ }
 });
