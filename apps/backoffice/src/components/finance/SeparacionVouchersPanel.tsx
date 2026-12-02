@@ -276,7 +276,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             {cuentas&&compatibles.length===0&&<p className="text-amber-800">No hay cuenta receptora real compatible. Configúrala en Financiamiento y pagos.</p>}
             <label className="flex items-start gap-2"><input type="checkbox" checked={confirmo} onChange={e=>setConfirmo(e.target.checked)}/> Confirmo que revisé la evidencia y verifiqué el ingreso en esta cuenta.</label>
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900">
-              {approvingItem.id_grupo?'Se confirma este abono. Las reservas pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Se registra el ingreso y se confirma el pago. Si la separación venció, no se reactiva; en caso contrario pasa a VIGENTE.'}
+              {approvingItem.id_grupo?'Se confirma este abono. Las separaciones pasan a VIGENTE cuando todos los abonos se aprueban y no han vencido.':'Se registra el ingreso y se confirma el pago. Si la separación venció, no se reactiva; en caso contrario pasa a VIGENTE.'}
             </div>
           </div>
         )}
@@ -287,7 +287,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         open={rejectingItem !== null}
         onClose={() => setRejectingItem(null)}
         title="Rechazar Comprobante de Separacion"
-        description={rejectingItem?.id_grupo?'Se rechaza este abono. Los lotes quedarán retenidos para revisión de la operación completa.':'Se anulará el pago y cancelará la reserva, según las reglas vigentes.'}
+        description={rejectingItem?.id_grupo?'Se rechaza este abono. Los lotes quedarán retenidos para revisión de la operación completa.':'Se anulará el pago y cancelará la separación, según las reglas vigentes.'}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRejectingItem(null)}>
@@ -328,7 +328,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
               />
             </div>
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-900">
-              {rejectingItem.id_grupo?'El voucher pasará a RECHAZADO y este pago a ANULADO. No se liberarán automáticamente los lotes ni se anularán los demás abonos.':'El voucher pasa a RECHAZADO, el pago a ANULADO y la reserva a CANCELADA.'}
+              {rejectingItem.id_grupo?'El voucher pasará a RECHAZADO y este pago a ANULADO. No se liberarán automáticamente los lotes ni se anularán los demás abonos.':'El voucher pasa a RECHAZADO, el pago a ANULADO y la separación a CANCELADA.'}
             </div>
           </div>
         )}
