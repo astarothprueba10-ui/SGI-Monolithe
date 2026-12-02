@@ -44,7 +44,7 @@ export function Finance() {
   const [desde,setDesde]=useState('');
   const [hasta,setHasta]=useState('');
   const [proyecto,setProyecto]=useState('');
-  const [moneda,setMoneda]=useState('PEN');
+  const moneda='PEN'; // Alcance comercial actual; el API conserva soporte multimoneda.
   const [detalle,setDetalle]=useState<CrmHistorialCobro|null>(null);
   const [leyendo,setLeyendo]=useState(false);
   const [grafico,setGrafico]=useState(true);
@@ -125,9 +125,7 @@ export function Finance() {
             <label className="text-xs text-brand-500">Desde<input className={control} type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
             <label className="text-xs text-brand-500">Hasta<input className={control} type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1);}}/></label>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs text-brand-500">Moneda<select className="rounded-md border border-brand-200 bg-white px-2 py-1 text-sm" value={moneda} onChange={e=>{setMoneda(e.target.value);setPagina(1);}}>
-              {catalogo.monedas.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={limpiar}>Limpiar filtros</Button>
           </div>
           {invalido&&<p role="alert" className="text-xs text-rose-700">La fecha inicial no puede ser posterior a la final.</p>}

@@ -8,7 +8,7 @@ const vistas = [
   { id: 'comprobantes', label: 'Todos los comprobantes', description: 'Consulta de comprobantes pendientes, aprobados y rechazados.' },
   { id: 'por_revisar', label: 'Por revisar', description: 'Comprobantes pendientes de aprobación o rechazo.' },
   { id: 'por_conciliar', label: 'Por conciliar', description: 'Pagos confirmados que todavía requieren registrar el ingreso en su cuenta receptora.' },
-  { id: 'conciliadas', label: 'Conciliadas', description: 'Pagos con un movimiento financiero registrado. Las cuentas de demostración se identifican por separado.' },
+  { id: 'conciliadas', label: 'Conciliadas', description: 'Pagos con un movimiento financiero registrado.' },
   { id: 'vencidas', label: 'Vencidas', description: 'Reservas fuera de plazo y situación de los importes recibidos.' },
 ] as const;
 type Vista = typeof vistas[number]['id'];

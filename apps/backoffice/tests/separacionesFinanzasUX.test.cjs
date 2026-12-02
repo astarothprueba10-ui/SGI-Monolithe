@@ -51,3 +51,17 @@ test('busqueda dinamica y sin avisos redundantes',()=>{
   assert.doesNotMatch(ventas,/Revisión documental y conciliación son pasos distintos/);
   for(const action of ['>Aprobar</Button>','Observar','Evidencia de la observación (opcional)'])assert.ok(ventas.includes(action));
 });
+
+test('filtros de separaciones y columnas segun la vista',()=>{
+ for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ReservasVencidasPanel']){
+   const s=read('components/finance/'+name+'.tsx');
+   assert.match(s,/<FiltrosSeparacion/);
+   assert.match(s,/metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta/);
+   assert.match(s,/Proyecto \/ lote/);
+ }
+ assert.doesNotMatch(read('components/finance/ReservasVencidasPanel.tsx'),/Requiere revisión financiera/);
+ assert.doesNotMatch(read('components/finance/ConciliacionesSeparacionPanel.tsx'),/Conciliado \(demo\)/);
+ assert.match(read('components/finance/ConciliacionesSeparacionPanel.tsx'),/mostrarAccion&&<TH>Acción/);
+ assert.match(finance,/const moneda='PEN'/);
+ assert.doesNotMatch(finance,/setMoneda/);
+});

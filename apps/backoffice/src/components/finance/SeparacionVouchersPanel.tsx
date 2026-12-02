@@ -10,12 +10,14 @@ import { EmptyState } from '../ui/Feedback';
 import { Modal } from '../ui/Modal';
 import { Gate } from '../auth/PermissionRoute';
 import { Pagination } from '../ui/Pagination';
+import { FiltrosSeparacion,useFiltrosSeparacion } from './FiltrosSeparacion';
 import { moneySeparacion, fechaSeparacion } from './separacionesFinanceFormat';
 import { crmBackend, type CrmSeparacionVoucherItem, type CrmCuentasVenta } from '../../services/crmBackend';
 
 type EstadoVoucher = 'TODOS' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
 const PAGE_SIZE = 15;
 export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEstado = false }: { estadoInicial?: EstadoVoucher; fijarEstado?: boolean } = {}) {
+  const filtros=useFiltrosSeparacion();
   const [items, setItems] = useState<CrmSeparacionVoucherItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<EstadoVoucher>(estadoInicial);
@@ -58,6 +60,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   }, [search]);
 
   useEffect(() => {
+    if(filtros.invalido){setItems([]);setTotalCount(0);setLoading(false);setError('');return;}
     let vigente = true;
     setLoading(true);
     setError('');
@@ -65,7 +68,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       estado: statusFilter,
       busqueda: searchApplied || undefined,
       pagina: page,
-      tamano: PAGE_SIZE
+      tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta
     }).then(res => {
       if (!vigente) return;
       const total = res?.total ?? 0;
@@ -82,7 +85,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       setError(msg);
     }).finally(() => { if (vigente) setLoading(false); });
     return () => { vigente = false; };
-  }, [statusFilter, page, searchApplied, revision]);
+  }, [statusFilter, page, searchApplied, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.invalido]);
 
   const handleViewReceipt = async (item: CrmSeparacionVoucherItem) => {
     try {
@@ -159,10 +162,10 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             onValueChange={setSearch}
           />
           <div className="flex-1" />
-          {!fijarEstado && <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <span className="shrink-0 whitespace-nowrap text-xs text-brand-600 font-medium">Estado:</span>
             <Select
-              value={statusFilter}
+              value={statusFilter} disabled={fijarEstado}
               onChange={(e) => {
                 setStatusFilter(e.target.value as EstadoVoucher);
                 setPage(1);
@@ -174,9 +177,10 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
               <option value="APROBADO">Aprobados</option>
               <option value="RECHAZADO">Rechazados</option>
             </Select>
-          </div>}
+          </div>
           <Button variant="secondary" type="button" disabled={loading} onClick={() => setRevision(n => n + 1)}>Actualizar</Button>
         </div>
+        <div className="mt-3"><FiltrosSeparacion f={filtros} onChange={()=>setPage(1)} fechaLabel="Carga"/></div>
       </Card>
 
       {/* Tabla de Vouchers */}
@@ -191,13 +195,13 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             description="No existen comprobantes con los filtros seleccionados."
           />
         ) : (
-          <Table columnWidths={[120,280,190,220,180,130,145,280]}
-            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Reserva</TH><TH>Lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="right">Acciones</TH></>}>
+          <Table columnWidths={[120,280,190,310,180,130,145,280]}
+            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Reserva</TH><TH>Proyecto / lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="right">Acciones</TH></>}>
             {items.map(row => (<TR key={row.id_voucher}>
                 <TD className="whitespace-nowrap">{fechaSeparacion(row.fecha_carga)}</TD>
                 <TD><p className="break-all font-semibold text-brand-900">{row.codigo_voucher}</p><p className="text-xs text-brand-500">{row.nombre_cliente}</p></TD>
                 <TD><p className="font-medium">{row.codigo_reserva}</p>{row.id_grupo&&<p className="text-xs text-brand-500">Operación acumulada</p>}</TD>
-                <TD>{row.lotes_grupo || row.codigo_lote || `Lote #${row.id_lote}`}</TD>
+                <TD><p>{row.proyecto??'—'}</p><p className="text-xs text-brand-500">{row.lotes_grupo || row.codigo_lote || `Lote #${row.id_lote}`}</p></TD>
                 <TD><p>{row.nombre_metodo_pago || row.metodo_pago}</p><p className="text-xs text-brand-500">{row.metodo_pago==='EFECTIVO'?'No aplica':row.numero_operacion||'—'}</p></TD>
                 <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(row.monto)}</TD>
                 <TD><StatusBadge status={row.estado_voucher==='PENDIENTE'?'Por revisar':row.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={row.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/></TD>
