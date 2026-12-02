@@ -18,7 +18,6 @@ import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
-import { IncidenciasFinanzasPanel } from '../components/finance/IncidenciasFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
 const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado'};
@@ -153,7 +152,6 @@ export function Finance() {
         {!invalido&&!cargando&&!error&&datos&&<Pagination page={datos.pagina} pageSize={TAMANO_PAGINA} total={datos.total} onPageChange={setPagina}/>}
 
       </Card>
-      <Gate permission="finance.view"><IncidenciasFinanzasPanel /></Gate>
     </>}
     <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del cobro" description="Consulta de la operación. No modifica ni aplica pagos." width="max-w-2xl">
       {detalle&&<div className="space-y-4">

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Card, CardHeader } from '../ui/Card';
 import { SeparacionVouchersPanel } from './SeparacionVouchersPanel';
 import { ConciliacionesSeparacionPanel } from './ConciliacionesSeparacionPanel';
-import { ConciliacionIntegralPanel } from './ConciliacionIntegralPanel';
 import { ReservasVencidasPanel } from './ReservasVencidasPanel';
 
 const vistas = [
@@ -11,7 +10,6 @@ const vistas = [
   { id: 'por_conciliar', label: 'Por conciliar', description: 'Pagos confirmados que todavía requieren registrar el ingreso en su cuenta receptora.' },
   { id: 'conciliadas', label: 'Conciliadas', description: 'Pagos con un movimiento financiero registrado. Las cuentas de demostración se identifican por separado.' },
   { id: 'vencidas', label: 'Vencidas', description: 'Reservas fuera de plazo y situación de los importes recibidos.' },
-  { id: 'incidencias', label: 'Incidencias', description: 'Pagos que el proceso de conciliación identifica como pendientes de revisión.' },
 ] as const;
 type Vista = typeof vistas[number]['id'];
 
@@ -39,7 +37,6 @@ export function SeparacionesFinanzasPanel() {
     {vista === 'comprobantes' && <SeparacionVouchersPanel key={vista} estadoInicial="TODOS" />}
     {vista === 'por_conciliar' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}
     {vista === 'conciliadas' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="CONCILIADO" fijarEstado />}
-    {vista === 'incidencias' && <><ConciliacionesSeparacionPanel key={vista} estadoInicial="REQUIERE_REVISION" fijarEstado /><ConciliacionIntegralPanel ambito="SEPARACION"/></>}
     {vista === 'vencidas' && <ReservasVencidasPanel />}
   </div>;
 }

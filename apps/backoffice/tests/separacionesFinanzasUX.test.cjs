@@ -8,11 +8,10 @@ const panel=read('components/finance/SeparacionesFinanzasPanel.tsx');
 test('separaciones se agrupa sin retirar operaciones financieras pendientes',()=>{
   assert.match(finance,/id:'separaciones',label:'Separaciones'/);
   assert.doesNotMatch(finance,/id:'(reservas_vencidas|vouchers_separaciones|conciliaciones_separaciones)'/);
-  assert.match(finance,/<IncidenciasFinanzasPanel/);
+  assert.doesNotMatch(finance,/<IncidenciasFinanzasPanel/);
   assert.doesNotMatch(finance,/id:'conciliacion_integral'/);
   assert.match(panel,/estadoInicial="PENDIENTE" fijarEstado/);
   assert.match(panel,/estadoInicial="CONCILIADO" fijarEstado/);
-  assert.match(panel,/estadoInicial="REQUIERE_REVISION" fijarEstado/);
   assert.match(panel,/<ReservasVencidasPanel/);
 });
 test('paneles mantienen permisos y operaciones existentes',()=>{
@@ -50,5 +49,5 @@ test('busqueda dinamica y sin avisos redundantes',()=>{
   assert.match(conc,/CUENTA DEMO/);
   const ventas=read('components/finance/CobrosVentasPendientesPanel.tsx');
   assert.doesNotMatch(ventas,/Revisión documental y conciliación son pasos distintos/);
-  for(const action of ['Aprobar soporte','Observar','Adjuntar evidencia faltante'])assert.ok(ventas.includes(action));
+  for(const action of ['>Aprobar</Button>','Observar','Evidencia de la observación (opcional)'])assert.ok(ventas.includes(action));
 });
