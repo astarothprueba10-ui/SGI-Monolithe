@@ -345,6 +345,24 @@ public class CrmVentaController {
                             obtenerActor(jwt),request));
         }
 
+        /** Un único cobro para todas las cuotas seleccionadas, con archivos privados. */
+        @PostMapping("/finanzas/vouchers/cuotas/preparar-cobro")
+        @PreAuthorize("hasAuthority('finance.create') and hasAuthority('finance.view')")
+        public ResponseEntity<java.util.Map<String,Object>> prepararCobroCuotas(
+                @AuthenticationPrincipal Jwt jwt, @RequestBody JsonNode request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(separacionStorageService.prepararCobroCuotas(obtenerActor(jwt),request));
+        }
+
+        @GetMapping("/finanzas/vouchers/cuotas/{idVoucher}/archivos/{idArchivo}/url-firmada")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<EnlaceLecturaVoucherResponse> leerArchivoCobroCuotas(
+                @AuthenticationPrincipal Jwt jwt, @PathVariable Long idVoucher,
+                @PathVariable java.util.UUID idArchivo) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(separacionStorageService.prepararLecturaArchivoCuotas(obtenerActor(jwt),idVoucher,idArchivo));
+        }
+
         /** Finaliza carga real y registra pago REGISTRADO/voucher PENDIENTE.
          * La cuota no se abona antes de la confirmación por Finanzas.
          */
