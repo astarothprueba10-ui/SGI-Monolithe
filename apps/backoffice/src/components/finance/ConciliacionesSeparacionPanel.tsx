@@ -52,12 +52,12 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                     estado,
                     busqueda: busquedaAplicada,
                     pagina,
-                    tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined
+                    tamano: PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined,idCuenta:filtros.cuenta||undefined
                 });
 
                 if (!vigente) return;
 
-                filtros.setProyectos(resultado.proyectos??[]);
+                filtros.setProyectos(resultado.proyectos??[]);filtros.setCuentas(resultado.cuentasFiltro??[]);
                 setItems(resultado.items ?? []);
                 setCuentas(resultado.cuentas ?? []);
                 setCategorias(resultado.categorias ?? []);
@@ -86,7 +86,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
         return () => {
             vigente = false;
         };
-    }, [estado, busquedaAplicada, pagina, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
+    }, [estado, busquedaAplicada, pagina, revision,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.cuenta,filtros.invalido]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -99,7 +99,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
     return (
         <div className="space-y-4">
             <Card className="p-4">
-                <FiltrosSeparacion f={filtros} fechaLabel="Operación"
+                <FiltrosSeparacion f={filtros} mostrarCuenta fechaLabel="Operación"
                     search={busqueda} onSearchChange={setBusqueda}
                     searchLabel="Buscar conciliaciones de separación" placeholder="Buscar pago, comprador, lote o venta"
                     onChange={()=>setPagina(1)}
@@ -131,7 +131,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                           <TD><p>{item.codigo_reserva}</p>{item.codigo_venta&&<p className="text-xs text-brand-500">{item.codigo_venta}</p>}</TD>
                           <TD><p>{item.proyecto??'—'}</p><p className="text-xs text-brand-500">{item.lotes_grupo || item.codigo_lote}</p></TD>
                           <TD>{item.nombre_metodo_pago??item.metodo_pago}</TD>
-                          <TD><p>{item.codigo_cuenta || 'Sin cuenta asignada'}</p>{item.cuenta_demo&&<p className="text-xs font-semibold text-amber-700">CUENTA DEMO</p>}{item.codigo_movimiento&&<p className="text-xs text-brand-500">{item.codigo_movimiento}</p>}</TD>
+                          <TD><p>{item.cuenta_receptora || item.codigo_cuenta || 'Sin cuenta asignada'}</p>{item.cuenta_demo&&<p className="text-xs font-semibold text-amber-700">CUENTA DEMO</p>}{item.codigo_movimiento&&<p className="text-xs text-brand-500">{item.codigo_movimiento}</p>}</TD>
                           <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(item.monto,item.moneda)}</TD>
                           <TD><StatusBadge status={item.estado_conciliacion==='CONCILIADO'?'Conciliado':item.estado_conciliacion==='PENDIENTE'?'Por conciliar':'Requiere revisión'} className={item.estado_conciliacion==='CONCILIADO'&&!item.cuenta_demo?'bg-emerald-50 text-emerald-700 border-emerald-200':'bg-amber-50 text-amber-800 border-amber-200'}/></TD>
                           {mostrarAccion&&<TD>{item.estado_conciliacion==='PENDIENTE'&&<Gate permission="finance.edit"><Button type="button" size="sm" variant="primary" onClick={()=>setPagoSeleccionado(item)}>Conciliar</Button></Gate>}</TD>}
