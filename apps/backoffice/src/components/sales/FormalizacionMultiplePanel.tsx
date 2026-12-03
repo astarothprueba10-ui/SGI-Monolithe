@@ -1,3 +1,4 @@
+import {CuentaReceptoraSelect,useCuentasComerciales,cuentasCompatibles} from './CuentaReceptoraSelect';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError } from '../../lib/apiClient';
@@ -18,7 +19,7 @@ const habilitado=(l:LoteVenta)=>!l.reserva||l.reserva.estado==='VIGENTE';
 type Draft = {
  lote:LoteVenta; precio:number; politica:CondicionesFrancesas;
  incluir:boolean; modalidad:'CONTADO'|'FINANCIADA'; inicial:string; cuotas:string;
- metodo:MetodoPagoVenta; referencia:string; archivo:File|null;
+ metodo:MetodoPagoVenta; referencia:string; archivo:File|null; idCuentaFinanciera:number|null;
 };
 type Props = {
  idProspecto:number; reservas:CrmReservaVigenteVenta[]; directos:readonly LoteResponse[];
@@ -40,6 +41,7 @@ const mensaje=(e:unknown)=>e instanceof Error?e.message:'No se pudo completar la
 
 export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyectos,compradorExistente,puedeReasignar,asesorNombre,observaciones,onBusy,onCompleted,onConsultar,onQuitarDirecto,bloqueado,preferenciasIniciales,onPreparacion}:Props){
  const [drafts,setDrafts]=useState<Draft[]>([]);
+ const cuentasComerciales=useCuentasComerciales();
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const [revision,setRevision]=useState(0);
@@ -64,7 +66,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
    return {lote,precio,politica,incluir:guardada?.incluir??true,modalidad:guardada?.modalidad??(lote.reserva?'FINANCIADA':'CONTADO'),
     inicial:politica.modoInicial==='FIJA'?String(inicial):guardada?.inicial??String(inicial),
     cuotas:guardada?.cuotas??String(Math.max(politica.cuotasMin,Math.min(12,politica.cuotasMax))),
-    metodo:guardada?.metodo??'TRANSFERENCIA',referencia:'',archivo:null} as Draft;
+    metodo:guardada?.metodo??'TRANSFERENCIA',referencia:'',archivo:null,idCuentaFinanciera:null} as Draft;
    })).then(d=>{if(activo)setDrafts(prev=>d.map(n=>{
     const anterior=prev.find(a=>a.lote.idLote===n.lote.idLote);
     if(!anterior||anterior.precio!==n.precio||anterior.politica.idPolitica!==n.politica.idPolitica||credito(anterior)!==credito(n)||anterior.lote.reserva?.estado!==n.lote.reserva?.estado)return n;
@@ -95,6 +97,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     if(!habilitado(d.lote))throw new Error(d.lote.codigoLote+': Finanzas debe aprobar la separación.');
     if(debe===null)throw new Error(d.lote.codigoLote+': revise la inicial y número de cuotas.');
     if(debe>0){
+     if(!cuentasCompatibles(cuentasComerciales.cuentas,d.metodo).some(c=>c.idCuenta===d.idCuentaFinanciera))throw new Error(d.lote.codigoLote+': Seleccione una cuenta receptora compatible.');
      const e=validarPagoVenta(d.metodo,d.referencia,d.archivo?[d.archivo]:[]);if(e)throw new Error(d.lote.codigoLote+': '+e);
      const ref=d.referencia.trim().toUpperCase();if(ref&&refs.has(ref))throw new Error('No se puede reutilizar el número de operación de otro lote.');
      if(ref)refs.add(ref);
@@ -121,6 +124,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
    const ventas=await Promise.all(confirmar.lotes.map(async d=>{
     const importe=pago(d)!;
     let archivo=d.archivo;
+    if(importe>0&&!cuentasCompatibles(cuentasComerciales.cuentas,d.metodo).some(c=>c.idCuenta===d.idCuentaFinanciera))throw new Error(d.lote.codigoLote+': Cuenta receptora no disponible.');
     if(importe>0&&d.metodo==='EFECTIVO'&&!archivo){
      const {crearConstanciaEfectivo}=await import('../../utils/constanciaEfectivo');
      archivo=await crearConstanciaEfectivo({
@@ -135,7 +139,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     return {...datos(d),creditoEsperado:credito(d),pagoEsperado:importe,
      datosComprador:{...confirmar.comprador,idProyectoInteres:d.lote.idProyecto},
      datosPago:{idPoliticaEsperada:d.politica.idPolitica,metodoPago:importe>0?d.metodo:'EFECTIVO' as const,
-      numeroOperacion:importe>0?d.referencia.trim()||null:null,comprobantes}};
+      idCuentaFinanciera:importe>0?d.idCuentaFinanciera:null,numeroOperacion:importe>0?d.referencia.trim()||null:null,comprobantes}};
    }));
    enviado=true;
    const r=await crmBackend.registrarVentasMultiples(ventas);
@@ -174,8 +178,9 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     </div>}
     <div className="flex justify-between border-t border-brand-100 pt-2 text-sm"><strong>{d.modalidad==='FINANCIADA'?'Inicial adicional a pagar':'Saldo al contado'}</strong><strong>{debe===null?'—':formatSoles(debe)}</strong></div>
     {debe!==null&&debe>0&&<div className="space-y-2 rounded-lg border border-brand-100 p-3">
-     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Método de pago<Select value={d.metodo} onChange={e=>actualizar(id,{metodo:e.target.value as MetodoPagoVenta,referencia:'',archivo:null})}><option value="TRANSFERENCIA">Transferencia</option><option value="DEPOSITO">Depósito</option><option value="YAPE_PLIN">Yape / Plin</option><option value="EFECTIVO">Efectivo</option><option value="OTRO">Otro</option></Select></label><label className="text-xs font-medium">N.º de operación<Input maxLength={80} disabled={d.metodo==='EFECTIVO'} value={d.referencia} onChange={e=>actualizar(id,{referencia:e.target.value})}/></label></div>
-     <label className="block text-xs font-semibold">Comprobante exclusivo de {d.lote.codigoLote} {d.metodo==='EFECTIVO'?'(opcional)':'*'}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" className="mt-2 block w-full text-xs" onChange={e=>{actualizar(id,{archivo:e.target.files?.[0]??null});e.target.value='';}}/></label>
+     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Método de pago<Select value={d.metodo} onChange={e=>actualizar(id,{metodo:e.target.value as MetodoPagoVenta,referencia:'',archivo:null,idCuentaFinanciera:null})}><option value="TRANSFERENCIA">Transferencia</option><option value="DEPOSITO">Depósito</option><option value="YAPE_PLIN">Yape / Plin</option><option value="EFECTIVO">Efectivo</option><option value="OTRO">Otro</option></Select></label><label className="text-xs font-medium">N.º de operación<Input maxLength={80} disabled={d.metodo==='EFECTIVO'} value={d.referencia} onChange={e=>actualizar(id,{referencia:e.target.value})}/></label></div>
+     <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={d.metodo} valor={d.idCuentaFinanciera} onChange={v=>actualizar(id,{idCuentaFinanciera:v})} disabled={busy} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
+      <label className="block text-xs font-semibold">Comprobante exclusivo de {d.lote.codigoLote} {d.metodo==='EFECTIVO'?'(opcional)':'*'}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" className="mt-2 block w-full text-xs" onChange={e=>{actualizar(id,{archivo:e.target.files?.[0]??null});e.target.value='';}}/></label>
      {d.archivo&&<div className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{d.archivo.name}</span><Button size="sm" variant="secondary" onClick={()=>actualizar(id,{archivo:null})}>Quitar</Button></div>}
      <p className="text-xs text-brand-500">Un archivo por pago, PDF o imagen hasta 5 MB.</p>
      {d.metodo==='EFECTIVO'&&!d.archivo&&<p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">No es necesario adjuntar un comprobante. Se generará una declaración interna pendiente de verificación de caja por Finanzas.</p>}
