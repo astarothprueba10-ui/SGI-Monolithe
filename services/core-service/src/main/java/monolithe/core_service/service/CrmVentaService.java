@@ -798,6 +798,20 @@ public class CrmVentaService {
             """,actor,idVoucher,req.aprobar(),req.motivo(),req.observaciones());
     }
 
+    @Transactional(readOnly = true)
+    public JsonNode cuotasVencidasFinanzas(Long actor,Integer pagina,Integer tamano) {
+        validarActor(actor);
+        int page=pagina==null?1:pagina;
+        int size=tamano==null?15:tamano;
+        if(page<1||page>10000||size<1||size>100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Paginación inválida.");
+        return ejecutar("""
+            SELECT sgi_finanzas_privado.sp_fin_cuotas_vencidas_v1(
+              CAST(? AS bigint),CAST(? AS integer),CAST(? AS integer)
+            )::text
+            """,actor,page,size);
+    }
+
     /** Bandeja de comprobantes de cuotas: datos reales y archivos verificados. */
     @Transactional(readOnly = true)
     public JsonNode listarVouchersCuotas(Long actor, String estado,
