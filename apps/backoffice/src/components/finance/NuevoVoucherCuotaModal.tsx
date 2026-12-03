@@ -63,7 +63,7 @@ export function NuevoVoucherCuotaModal({open,onClose,onRegistrado}:{open:boolean
    let t=intento;
    if(!t){
     if(!venta||!cuenta||!metodo)throw new Error('Seleccione venta, cuotas y cuenta.');
-    const docs=efectivo?[await crearConstanciaEfectivoCuotas({venta:venta.codigo_venta,cliente:venta.comprador??'',lote:venta.lote??'—',cuotas:elegidas.map(c=>c.numero_cuota),centavos,moneda,cuenta:cuenta.nombre,fechaOperacion})]:archivos;
+    const docs=efectivo?[await crearConstanciaEfectivoCuotas({venta:venta.codigo_venta,cliente:venta.comprador??'',proyecto:venta.proyecto??'Proyecto no disponible',lote:venta.lote??'—',cuotas:elegidas.map(c=>({numero:c.numero_cuota,centavos:Math.round(Number(c.saldo_pendiente)*100)})),centavos,moneda,cuenta:cuenta.nombre,fechaOperacion})]:archivos;
     t={req:{idSolicitud:crypto.randomUUID(),idVenta:venta.id_venta,cuotas:elegidas.map(c=>c.id_cuota),montoEsperado:centavos/100,idMetodoPago:metodo.idMetodoPago,idCuentaFinanciera:cuenta.idCuenta,fechaOperacion,numeroOperacion:efectivo?null:referencia.trim(),archivos:docs.map(a=>({nombreArchivo:a.name,tipoMime:a.type,tamanioBytes:a.size}))},archivos:docs,subidos:0,registrando:false};setIntento(t);
    }
    if(!t.carga){const carga=await crmBackend.prepararCobroCuotas(t.req);if(carga.archivos.length!==t.archivos.length||carga.idCarga!==t.req.idSolicitud)throw new Error('La autorización de archivos no coincide.');t={...t,carga};setIntento(t);}
