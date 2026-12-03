@@ -1560,7 +1560,7 @@ public class CrmVentaController {
 
                         @jakarta.validation.constraints.NotBlank
                         @jakarta.validation.constraints.Pattern(
-                                        regexp = "INICIAR_REVISION|DERIVAR_FINANZAS|DERIVAR_LEGAL|APROBAR|RECHAZAR")
+                                        regexp = "INICIAR_REVISION|DERIVAR_FINANZAS|DERIVAR_LEGAL|APROBAR|RECHAZAR|EJECUTAR")
                         String accion,
 
                         @jakarta.validation.constraints.NotBlank
