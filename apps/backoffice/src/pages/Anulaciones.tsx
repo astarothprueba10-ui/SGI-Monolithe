@@ -68,6 +68,7 @@ const fecha = (valor?: string | null) => {
   });
 };
 const estadoClass = (estado: EstadoSolicitud) => {
+  if(estado==='EN_REVISION'||estado==='APROBADA')return 'bg-blue-50 text-blue-700';
   if (estado === 'EJECUTADA') return 'bg-emerald-50 text-emerald-700';
   if (estado === 'RECHAZADA' || estado === 'CANCELADA') return 'bg-rose-50 text-rose-700';
   return 'bg-amber-50 text-amber-800';
@@ -141,7 +142,7 @@ export function Anulaciones() {
 
   const pestañas = [
     ...(comercial || gerencia ? [{ id: 'solicitudes', label: 'Anulaciones comerciales' }] : []),
-    ...(verFinanzas ? [{ id: 'finanzas', label: 'Revisión de Finanzas' }] : []),
+    ...(verFinanzas ? [{ id: 'finanzas', label: 'Evaluación financiera' }] : []),
     ...(verLegal ? [{ id: 'legal', label: 'Asesoría Legal' }] : []),
     ...(gerencia || legal || finanzas ? [{ id: 'regularizacion', label: 'Regularizaciones y cierre' }] : [])
   ];
@@ -205,8 +206,9 @@ export function Anulaciones() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nuevo, tipoNueva]);
 
+  const esEjecucionSimple=(e:Expediente)=>!!e.resumenFinanciero&&!e.requiereRevisionLegal&&e.resumenFinanciero.pagosHistoricos===0&&e.resumenFinanciero.vouchersHistoricos===0&&e.resumenFinanciero.comprobantesVenta===0&&Number(e.resumenFinanciero.importeDeclarado)===0&&e.resumenFinanciero.planesAbiertos<=1&&e.resumenFinanciero.cuotasHistoricas===0;
   const accionesDisponibles = (e: Expediente) => accionesGerencia.filter(a => {
-    if (e.estado === 'APROBADA') return a.codigo === 'EJECUTAR' && !!e.resumenFinanciero && !e.requiereRevisionLegal && e.resumenFinanciero.pagosHistoricos === 0 && e.resumenFinanciero.vouchersHistoricos === 0 && e.resumenFinanciero.comprobantesVenta === 0 && Number(e.resumenFinanciero.importeDeclarado) === 0 && e.resumenFinanciero.planesAbiertos <= 1 && e.resumenFinanciero.cuotasHistoricas === 0;
+    if (e.estado === 'APROBADA') return a.codigo === 'EJECUTAR' && esEjecucionSimple(e);
     if (a.codigo === 'EJECUTAR') return false;
     if (a.codigo === 'INICIAR_REVISION') return e.estado === 'SOLICITADA';
     if (a.codigo === 'DERIVAR_FINANZAS') return e.estado !== 'PENDIENTE_FINANZAS';
@@ -236,7 +238,7 @@ export function Anulaciones() {
       if(!activo)return;
       const item=r.items.find(x=>x.idSolicitud===id);
       if(!item){toast.error('El expediente no está disponible para tu usuario.');return;}
-      const destino:Pestaña=item.estado==='PENDIENTE_FINANZAS'&&verFinanzas?'finanzas':item.estado==='PENDIENTE_LEGAL'&&verLegal?'legal':(item.estado==='APROBADA'||item.estado==='EJECUTADA')&&(gerencia||legal||finanzas)?'regularizacion':'solicitudes';
+      const destino:Pestaña=item.estado==='PENDIENTE_FINANZAS'&&verFinanzas?'finanzas':item.estado==='PENDIENTE_LEGAL'&&verLegal?'legal':item.estado==='APROBADA'&&gerencia&&esEjecucionSimple(resumenSolicitud(item))?'solicitudes':(item.estado==='APROBADA'||item.estado==='EJECUTADA')&&(gerencia||legal||finanzas)?'regularizacion':'solicitudes';
       if(!pestañas.some(p=>p.id===destino)){toast.info('El expediente cambió de etapa y ya no requiere una acción de tu rol.');return;}
       setTab(destino);setPagina(1);setBusqueda('');setBusquedaAplicada('');setEstado('');setProyecto('');setTipo('');setOrigen('');setFiltroMotivo('');setDesde('');setHasta('');
       abrirExpediente(resumenSolicitud(item));
@@ -319,7 +321,7 @@ export function Anulaciones() {
       if (!r.success) throw new Error(r.mensaje || 'La operación no fue confirmada.');
       toast.success(r.mensaje || 'Decisión registrada.');
       window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));
-      if(r.estadoSolicitud==='APROBADA')setTab('regularizacion');
+      if(r.estadoSolicitud==='APROBADA'&&!esEjecucionSimple(s))setTab('regularizacion');
       setSeleccion(null);
       setPagina(1);
       setRevision((x) => x + 1);
@@ -565,7 +567,7 @@ export function Anulaciones() {
                   {/* Estado */}
                   <TD>
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${estadoClass(s.estado)}`}
+                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${tab==='regularizacion'&&!s.regularizacion?.cerrada?'bg-amber-50 text-amber-800':estadoClass(s.estado)}`}
                     >
                       {tab === 'regularizacion'
                         ? s.regularizacion?.cerrada
@@ -709,7 +711,7 @@ export function Anulaciones() {
             seleccion={idEvidencia}
             onSeleccionar={tab === 'legal' ? setIdEvidencia : undefined} />}
 
-        {tab === 'regularizacion' && <RegularizacionPanel key={seleccion.idSolicitud + '-' + seleccion.version} caso={seleccion} puedeAdjuntar={gerencia && can('annulments.approve')} gerencia={gerencia && can('annulments.approve')} finanzas={finanzas && Number(user.id)!==seleccion.idUsuarioSolicitante} legal={legal && Number(user.id)!==seleccion.idUsuarioSolicitante} onBusy={setGuardando} onDone={() => { setSeleccion(null); setRevision(x => x + 1); window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas')); }} />}
+        {tab==='regularizacion'&&seleccion.estado==='APROBADA'&&gerencia&&esEjecucionSimple(seleccion)?<Card className="p-4"><p className="text-sm text-brand-700">Esta operación no requiere liquidación. Ejecuta el cierre desde Anulaciones comerciales.</p><Button className="mt-3" onClick={()=>{setTab('solicitudes');setAccion('EJECUTAR');}}>Ir a ejecutar anulación</Button></Card>:tab === 'regularizacion' && <RegularizacionPanel key={seleccion.idSolicitud + '-' + seleccion.version} caso={seleccion} puedeAdjuntar={gerencia && can('annulments.approve')} gerencia={gerencia && can('annulments.approve')} finanzas={finanzas && Number(user.id)!==seleccion.idUsuarioSolicitante} legal={legal && Number(user.id)!==seleccion.idUsuarioSolicitante} onBusy={setGuardando} onDone={() => { setSeleccion(null); setRevision(x => x + 1); window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas')); }} />}
         {historial.length > 0 && <Card className="p-4">
           <h3 className="mb-2 text-sm font-semibold">Historial de la operación</h3>
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs text-brand-600">
