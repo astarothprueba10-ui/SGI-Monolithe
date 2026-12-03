@@ -2518,6 +2518,16 @@ public class CrmVentaService {
                 resultado.trim(), sustento.trim());
     }
 
+    @Transactional
+    public JsonNode proponerLiquidacionAnulacion(Long actor,Long idSolicitud,Integer version,java.math.BigDecimal devolucion,java.math.BigDecimal retencion,String sustento) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||devolucion==null||retencion==null||sustento==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de liquidación inválidos.");
+        return ejecutar("""
+          SELECT public.sp_crm_proponer_liquidacion_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text
+          """,actor,idSolicitud,version,devolucion,retencion,sustento.trim());
+    }
+
     private void validarPaginacionAnulaciones(Integer pagina, Integer tamano) {
         if (pagina == null || pagina < 1 || pagina > 100000
                 || tamano == null || tamano < 1 || tamano > 100) {
