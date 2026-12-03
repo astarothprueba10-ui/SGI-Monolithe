@@ -183,6 +183,8 @@ export const anulacionesBackend = {
   regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,body),
   proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
 
+  enviarEvaluacionFinanciera: (idSolicitud:number,body:{versionEsperada:number;resultado:ResultadoRevision;devolucion:number|null;retencion:number|null;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/evaluacion-financiera`,body),
+
   revisarFinanzas: (idSolicitud: number, body: {versionEsperada: number; resultado: ResultadoRevision; sustento: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/revision-financiera`, body),
 
