@@ -358,6 +358,17 @@ public class CrmVentaController {
                             obtenerActor(jwt),request.idCarga()));
         }
 
+        /** Mora de cuotas de la cartera financiera. No modifica saldos. */
+        @GetMapping("/finanzas/cuotas/vencidas")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<JsonNode> cuotasVencidasFinanzas(
+                @AuthenticationPrincipal Jwt jwt,
+                @RequestParam(defaultValue="1") Integer pagina,
+                @RequestParam(defaultValue="15") Integer tamano) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(service.cuotasVencidasFinanzas(obtenerActor(jwt),pagina,tamano));
+        }
+
         /** Solo Finanzas: no mezclar comprobantes de cuotas con separaciones. */
         @GetMapping("/finanzas/vouchers/cuotas")
         @PreAuthorize("hasAuthority('finance.view')")
