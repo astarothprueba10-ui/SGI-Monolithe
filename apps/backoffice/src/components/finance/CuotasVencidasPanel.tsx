@@ -11,7 +11,7 @@ const PAGE_SIZE=15;
 const fecha=(d:string)=>d.split('-').reverse().join('/');
 export function CuotasVencidasPanel(){
  const {can}=useAuth();
- const permitido=can('finance.view')&&can('sales.view');
+ const permitido=can('finance.view');
  const [datos,setDatos]=useState<CrmAlertasCuotas|null>(null);
  const [pagina,setPagina]=useState(1);
  const [revision,setRevision]=useState(0);
@@ -20,7 +20,7 @@ export function CuotasVencidasPanel(){
  useEffect(()=>{
   if(!permitido){setCargando(false);return;}
   let vivo=true;setCargando(true);setError('');
-  void crmBackend.listarAlertasCuotas({tipo:'CUOTA_VENCIDA',pagina,tamano:PAGE_SIZE}).then(r=>{
+  void crmBackend.listarCuotasVencidasFinanzas({pagina,tamano:PAGE_SIZE}).then(r=>{
    if(vivo){setDatos(r);if(pagina>Math.max(1,r.paginas))setPagina(Math.max(1,r.paginas));}
   }).catch(e=>{if(vivo){setDatos(null);setError(e instanceof Error?e.message:'No se pudieron consultar cuotas vencidas.');}}).finally(()=>{if(vivo)setCargando(false);});
   return()=>{vivo=false;};
@@ -28,7 +28,7 @@ export function CuotasVencidasPanel(){
  useEffect(()=>{if(!permitido)return;const actualizar=()=>setRevision(n=>n+1);window.addEventListener('focus',actualizar);return()=>window.removeEventListener('focus',actualizar);},[permitido]);
  return <Card>
   <CardHeader title="Cuotas vencidas" description="Cuotas exigibles con saldo confirmado pendiente y fecha de vencimiento anterior a hoy." actions={<IconButton icon={RefreshCwIcon} label="Actualizar cuotas vencidas" disabled={cargando||!permitido} onClick={()=>setRevision(n=>n+1)}/>}/>
-  {!permitido?<p className="p-4 text-sm text-brand-600">Esta consulta requiere acceso a Finanzas y a ventas.</p>:<>
+  {!permitido?<p className="p-4 text-sm text-brand-600">Esta consulta requiere acceso a Finanzas.</p>:<>
    {datos&&!cargando&&!error&&<div className="flex flex-wrap gap-6 border-b border-brand-100 px-5 py-3 text-sm text-brand-600"><span>Cuotas vencidas: <strong className="text-brand-900">{datos.vencidas}</strong></span><span>Saldo vencido: <strong className="text-brand-900">{moneySeparacion(datos.montoVencido)}</strong></span></div>}
    {cargando?<p className="p-5 text-sm text-brand-500">Consultando cuotas…</p>:error?<p role="alert" className="p-5 text-sm text-rose-700">{error}</p>:!datos?.items.length?<p className="p-5 text-sm text-brand-500">No hay cuotas vencidas con saldo pendiente.</p>:<>
     <Table showOverflowHint={false} columnWidths={[120,230,200,230,85,105,125,125,130]} head={<><TH>Vencimiento</TH><TH>Cliente</TH><TH>Venta</TH><TH>Proyecto / lote</TH><TH>Cuota</TH><TH align="right">Días de mora</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Saldo vencido</TH></>}>
