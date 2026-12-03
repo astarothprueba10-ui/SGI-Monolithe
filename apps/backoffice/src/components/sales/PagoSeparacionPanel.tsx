@@ -1,3 +1,5 @@
+import {CuentaReceptoraSelect} from './CuentaReceptoraSelect';
+import type {CrmCuentasVenta} from '../../services/crmBackend';
 import type { Dispatch,SetStateAction } from 'react';
 import { FileTextIcon,PlusIcon,Trash2Icon } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -7,8 +9,8 @@ import { crearPagoSeparacion,errorComprobanteSeparacion,MAX_PAGOS_SEPARACION,req
   type PagoSeparacionBorrador,type MetodoPagoSeparacion,type ValidacionPagosSeparacion } from '../../utils/pagosSeparacion';
 
 type Props={pagos:PagoSeparacionBorrador[];total:number;validacion:ValidacionPagosSeparacion;disabled:boolean;
-  onChange:Dispatch<SetStateAction<PagoSeparacionBorrador[]>>;nuevoId:()=>number};
-export function PagoSeparacionPanel({pagos,total,validacion,disabled,onChange,nuevoId}:Props){
+  onChange:Dispatch<SetStateAction<PagoSeparacionBorrador[]>>;nuevoId:()=>number;cuentas:CrmCuentasVenta['cuentas'];cargandoCuentas:boolean;errorCuentas:string};
+export function PagoSeparacionPanel({pagos,total,validacion,disabled,onChange,nuevoId,cuentas,cargandoCuentas,errorCuentas}:Props){
   const resueltos=resolverPagosSeparacion(pagos,total);
   const actualizar=(id:number,cambio:Partial<PagoSeparacionBorrador>)=>onChange(prev=>prev.map(p=>p.id===id?{...p,...cambio}:p));
   // Al adjuntar evidencia o introducir una referencia, se congela el importe declarado.
@@ -54,7 +56,7 @@ export function PagoSeparacionPanel({pagos,total,validacion,disabled,onChange,nu
         </label>
         <label className="block min-w-0 text-xs font-medium text-brand-700" htmlFor={`abono-metodo-${p.id}`}>Método de pago *
           <Select id={`abono-metodo-${p.id}`} className="mt-1 w-full" value={p.metodo} disabled={disabled}
-            onChange={e=>editar(p.id,{metodo:e.target.value as MetodoPagoSeparacion,referencia:''})}>
+            onChange={e=>editar(p.id,{metodo:e.target.value as MetodoPagoSeparacion,referencia:'',idCuentaFinanciera:null})}>
             <option value="TRANSFERENCIA">Transferencia bancaria</option><option value="DEPOSITO">Depósito en cuenta</option>
             <option value="YAPE_PLIN">Billetera (Yape / Plin)</option><option value="EFECTIVO">Efectivo en caja</option><option value="OTRO">Otro medio</option>
           </Select>
@@ -64,6 +66,7 @@ export function PagoSeparacionPanel({pagos,total,validacion,disabled,onChange,nu
         <Input id={`abono-ref-${p.id}`} className="mt-1 w-full" maxLength={80} value={p.referencia} disabled={disabled}
           onChange={e=>editar(p.id,{referencia:e.target.value})} placeholder="Referencia de la transacción"/>
       </label>}
+      <CuentaReceptoraSelect cuentas={cuentas} metodo={p.metodo} valor={p.idCuentaFinanciera} onChange={v=>actualizar(p.id,{idCuentaFinanciera:v})} disabled={disabled} cargando={cargandoCuentas} error={errorCuentas}/>
       <div className="space-y-2 rounded-lg border border-dashed border-brand-200 p-3">
         <label className="block text-xs font-semibold text-brand-800" htmlFor={`abono-archivo-${p.id}`}>Comprobante de pago {p.metodo==='EFECTIVO'?'(opcional)':'*'}</label>
         <input id={`abono-archivo-${p.id}`} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={disabled}
