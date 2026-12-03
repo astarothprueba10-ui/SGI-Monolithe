@@ -86,7 +86,7 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
         {can('finance.create')&&<button type="button"
           onClick={()=>setNuevoAbierto(true)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3 py-2 text-xs font-semibold text-white">
-          <Plus className="h-4 w-4"/>Nuevo comprobante de cuota
+          <Plus className="h-4 w-4"/>Registrar cobro de cuotas
         </button>}
       </div>
     </div>
