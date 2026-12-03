@@ -62,7 +62,7 @@ export function NuevoVoucherInicialModal({
    let cargaId=idCarga;
    if(!cargaId){
     if(!plan)throw new Error('Seleccione venta.');
-    const evidencia=efectivo?await crearConstanciaEfectivoCuotas({venta:plan.codigo_venta,cliente:plan.comprador??'—',lote:plan.lote??'—',cuotas:[],centavos:Math.round(valor*100),moneda:plan.moneda??'PEN',cuenta:'Caja por verificar en Finanzas',fechaOperacion,concepto:'INICIAL'}):archivo;
+    const evidencia=efectivo?await crearConstanciaEfectivoCuotas({venta:plan.codigo_venta,cliente:plan.comprador??'—',proyecto:plan.proyecto??'Proyecto no disponible',lote:plan.lote??'—',cuotas:[],centavos:Math.round(valor*100),moneda:plan.moneda??'PEN',cuenta:'Caja por verificar en Finanzas',fechaOperacion,concepto:'INICIAL'}):archivo;
     if(!evidencia)throw new Error('Adjunte comprobante.');
     const carga=await crmBackend.prepararCargaVoucherInicial({
      idVenta:plan.id_venta,idPlanPago:plan.id_plan_pago,monto:valor,
