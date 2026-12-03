@@ -25,7 +25,7 @@ export function CuotasVencidasPanel(){
   }).catch(e=>{if(vivo){setDatos(null);setError(e instanceof Error?e.message:'No se pudieron consultar cuotas vencidas.');}}).finally(()=>{if(vivo)setCargando(false);});
   return()=>{vivo=false;};
  },[permitido,pagina,revision]);
- useEffect(()=>{if(!permitido)return;const actualizar=()=>setRevision(n=>n+1);window.addEventListener('focus',actualizar);return()=>window.removeEventListener('focus',actualizar);},[permitido]);
+ useEffect(()=>{if(!permitido)return;const actualizar=()=>setRevision(n=>n+1);window.addEventListener('focus',actualizar);const timer=window.setInterval(()=>{if(document.visibilityState==='visible')actualizar();},30000);return()=>{window.removeEventListener('focus',actualizar);window.clearInterval(timer);};},[permitido]);
  return <Card>
   <CardHeader title="Cuotas vencidas" description="Cuotas exigibles con saldo confirmado pendiente y fecha de vencimiento anterior a hoy." actions={<IconButton icon={RefreshCwIcon} label="Actualizar cuotas vencidas" disabled={cargando||!permitido} onClick={()=>setRevision(n=>n+1)}/>}/>
   {!permitido?<p className="p-4 text-sm text-brand-600">Esta consulta requiere acceso a Finanzas.</p>:<>
