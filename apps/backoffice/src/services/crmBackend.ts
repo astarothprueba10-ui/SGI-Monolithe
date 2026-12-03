@@ -721,6 +721,7 @@ export interface CrmComprobanteSubsanado {
   estadoRevision:'PENDIENTE';reutilizado:boolean;dineroConfirmado?:false;
 }
 export interface CrmReservaVencidaRevision {
+  cuentaReceptora?:string|null;
   cliente?:string|null; estadoLoteNombre?:string;
   metodosPago?:string;
   idReserva:number;
@@ -737,6 +738,7 @@ export interface CrmReservaVencidaRevision {
   fechaReserva:string;
 }
 export interface CrmReservasVencidasRevision {
+  cuentasFiltro?:{id:number;nombre:string}[];
   proyectos?:{id:number;nombre:string}[];
   total?:number;paginas?:number;pagina?:number;tamano?:number;
   items:CrmReservaVencidaRevision[];
@@ -1038,6 +1040,7 @@ export interface CrmRevisionesResolutorias {
 export type CrmTipoAlertaCuota = 'TODAS'|'CUOTA_PROXIMA'|'CUOTA_VENCIDA';
 
 export interface CrmAlertaCuota {
+  cuentaReceptora?:string|null; metodosPago?:string|null;
   idCuota:number;
   idPlanPago:number;
   idVenta:number;
@@ -1057,6 +1060,7 @@ export interface CrmAlertaCuota {
 }
 
 export interface CrmAlertasCuotas {
+  cuentasFiltro?:{id:number;nombre:string}[]; proyectos?:{id:number;nombre:string}[];
   fechaCorte:string;
   tipo:CrmTipoAlertaCuota;
   pagina:number;
@@ -2156,7 +2160,7 @@ export const crmBackend = {
   decidirCambioReserva: (idSolicitud:number,data:{aprobar:boolean;motivo:string}) =>
     coreApi.post<{idSolicitud:number;estado:string}>(`/crm/cambios-reserva/${idSolicitud}/decision`,data),
 
-  reservasVencidasRevision: (params:{estado?:string;busqueda?:string;pagina?:number;tamano?:number;metodo?:string;desde?:string;hasta?:string;idProyecto?:string}={}) => coreApi.get<CrmReservasVencidasRevision>(
+  reservasVencidasRevision: (params:{estado?:string;busqueda?:string;pagina?:number;tamano?:number;metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string}={}) => coreApi.get<CrmReservasVencidasRevision>(
     `/crm/finanzas/separaciones/vencidas-revision${qs(params)}`
   ),
 
@@ -2177,11 +2181,11 @@ export const crmBackend = {
   ),
 
   /** Cartera autorizada: alertas reales, calculadas sin usar mocks ni RLS del navegador. */
-  listarCuotasVencidasFinanzas: (params:{pagina?:number;tamano?:number}={}) => {
+  listarCuotasVencidasFinanzas: (params:{pagina?:number;tamano?:number;busqueda?:string;idProyecto?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string}={}) => {
     const pagina=params.pagina??1,tamano=params.tamano??15;
     if(!Number.isSafeInteger(pagina)||pagina<1||pagina>10000||!Number.isSafeInteger(tamano)||tamano<1||tamano>100)
       throw new Error('Paginación inválida.');
-    return coreApi.get<CrmAlertasCuotas>(`/crm/finanzas/cuotas/vencidas${qs({pagina,tamano})}`);
+    return coreApi.get<CrmAlertasCuotas>(`/crm/finanzas/cuotas/vencidas${qs({...params,pagina,tamano})}`);
   },
 
   listarAlertasCuotas: (params: {
