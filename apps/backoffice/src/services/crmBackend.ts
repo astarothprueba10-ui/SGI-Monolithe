@@ -2156,6 +2156,13 @@ export const crmBackend = {
   ),
 
   /** Cartera autorizada: alertas reales, calculadas sin usar mocks ni RLS del navegador. */
+  listarCuotasVencidasFinanzas: (params:{pagina?:number;tamano?:number}={}) => {
+    const pagina=params.pagina??1,tamano=params.tamano??15;
+    if(!Number.isSafeInteger(pagina)||pagina<1||pagina>10000||!Number.isSafeInteger(tamano)||tamano<1||tamano>100)
+      throw new Error('Paginación inválida.');
+    return coreApi.get<CrmAlertasCuotas>(`/crm/finanzas/cuotas/vencidas${qs({pagina,tamano})}`);
+  },
+
   listarAlertasCuotas: (params: {
     tipo?:CrmTipoAlertaCuota;pagina?:number;tamano?:number;
   }={}) => {
