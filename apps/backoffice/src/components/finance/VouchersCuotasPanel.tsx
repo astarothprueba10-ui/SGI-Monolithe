@@ -57,7 +57,7 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
     return ()=>{activo=false;};
   },[estado,textoAplicado,pagina,revision,destino,filtros.proyecto,filtros.metodo,filtros.desde,filtros.hasta,filtros.cuenta,filtros.invalido]);
 
-  useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setTextoAplicado(busqueda.trim());},350);return()=>window.clearTimeout(t);},[busqueda]);
+  useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setTextoAplicado(busqueda.trim().slice(0,120));},350);return()=>window.clearTimeout(t);},[busqueda]);
   const abrir=async(item:CrmVoucherCuotaItem,idArchivo?:string)=>{
     if(leyendo!==null)return;
     setLeyendo(item.id_voucher);
@@ -104,7 +104,7 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
     {error&&<p role="alert"
       className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
       {error}</p>}
-    {!cargando&&!error&&items.length===0&&
+    {!filtros.invalido&&!cargando&&!error&&items.length===0&&
       <p className="mt-4 rounded-lg border border-brand-100 p-4 text-xs text-brand-600">
         No existen comprobantes que coincidan con los filtros.
       </p>}
