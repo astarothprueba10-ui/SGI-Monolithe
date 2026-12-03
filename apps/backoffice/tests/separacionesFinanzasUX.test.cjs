@@ -71,11 +71,11 @@ test('barra compacta compartida, estado solo en todos los comprobantes y reset p
  assert.match(barra,/<SearchInput/);
  assert.ok(barra.indexOf('<SearchInput')<barra.indexOf('aria-label="Método de pago"'));
  assert.ok(barra.indexOf('aria-label="Método de pago"')<barra.indexOf('{estado}'));
- assert.match(barra,/!estado&&!tipoAbono&&fechas/);
- assert.match(barra,/\(estado\|\|tipoAbono\)&&<div[^>]*>\{fechas\}/);
+ assert.match(barra,/<div className="flex flex-wrap items-center gap-3">\{fechas\}<\/div>/);
+ assert.doesNotMatch(barra,/!estado&&!tipoAbono&&fechas/);
  assert.match(barra,/RefreshCwIcon/);
  assert.match(barra,/aria-label="Restablecer filtros y recargar"/);
- assert.match(barra,/f.setMetodo\('TODOS'\);f.setDesde\(''\);f.setHasta\(''\);/);
+ assert.match(barra,/f.setMetodo\('TODOS'\);f.setCuenta\(''\);f.setDesde\(''\);f.setHasta\(''\);/);
  assert.match(barra,/onReset\(\)/);
  for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ReservasVencidasPanel']){
   const s=read('components/finance/'+name+'.tsx');
@@ -95,7 +95,7 @@ test('proyecto entre buscador y metodo, con filtro remoto y reset',()=>{
  for(const name of ['SeparacionVouchersPanel','ConciliacionesSeparacionPanel','ReservasVencidasPanel']){
   const s=read('components/finance/'+name+'.tsx');
   assert.match(s,/idProyecto:filtros\.proyecto\|\|undefined/);
-  assert.match(s,/filtros\.hasta,filtros\.proyecto,filtros\.invalido/);
+  assert.match(s,/filtros\.hasta,filtros\.proyecto,filtros\.cuenta,filtros\.invalido/);
   assert.match(s,/filtros\.setProyectos/);
  }
  const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/185_fin_proyecto_filtros_separaciones_v2.sql'),'utf8');
