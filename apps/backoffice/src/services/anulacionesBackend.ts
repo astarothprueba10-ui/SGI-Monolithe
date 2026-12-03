@@ -73,6 +73,7 @@ export interface EventoAnulacion {
   evento: string;
   origen: string;
   idUsuarioActor: number | null;
+  nombreUsuarioActor?: string | null;
   motivo: string | null;
   estadosAntes: Record<string, unknown> | null;
   estadosDespues: Record<string, unknown> | null;
