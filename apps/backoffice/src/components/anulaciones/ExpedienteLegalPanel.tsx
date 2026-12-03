@@ -60,7 +60,7 @@ export function ExpedienteLegalPanel({
     try {
       await anulacionesBackend.subirEvidencia(idSolicitud, tipo, archivo);
       setArchivo(null);
-      toast.success('PDF incorporado al expediente. Pendiente de evaluación jurídica.');
+      toast.success('PDF incorporado al expediente. Pendiente de verificación según su tipo.');
       setRevision((r) => r + 1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo registrar el PDF.');
@@ -97,11 +97,11 @@ export function ExpedienteLegalPanel({
         <Button size="sm" icon={RefreshCw} disabled={cargando} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
       </div>
       <p className="mb-4 text-xs text-brand-600">
-        Los PDF son privados. Una carga no equivale a una aprobación jurídica ni comercial.
+        Adjunta los PDF reales que respaldan el expediente: informe de Legal, acuerdo o comunicación de resolución, sustento de cierre y, si se autorizó un reembolso, comprobante del egreso. Los archivos son privados y subirlos no equivale a aprobarlos.
       </p>
       {cargando ? <p role="status" className="text-sm text-brand-500">Cargando evidencias…</p> :
         error ? <p role="alert" className="text-sm text-rose-700">{error}</p> :
-          items.length === 0 ? <p className="text-sm text-brand-600">Todavía no hay evidencias legales registradas.</p> :
+          items.length === 0 ? <p className="text-sm text-brand-600">Todavía no hay documentos registrados.</p> :
             <ul className="space-y-2">
               {items.map((item) => {
                 const sirveParaConforme = item.archivoDisponible &&
@@ -132,8 +132,9 @@ export function ExpedienteLegalPanel({
                 </li>;
               })}
             </ul>}
+      {!puedeCargar&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Los revisores pueden consultarlos y seleccionar la evidencia correspondiente.</p>}
       {puedeCargar && <div className="mt-4 space-y-3 border-t border-brand-100 pt-4">
-        <p className="text-sm font-semibold text-brand-800">Añadir PDF (solo Gerencia)</p>
+        <p className="text-sm font-semibold text-brand-800">Adjuntar documento (Gerencia)</p>
         <Select aria-label="Tipo de documento legal" value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo}>
           {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{TITULOS[k]}</option>)}
@@ -143,6 +144,7 @@ export function ExpedienteLegalPanel({
             setArchivo(e.target.files?.[0] ?? null);
             e.currentTarget.value = '';
           }} />
+        <p className="text-xs text-brand-500">Selecciona el tipo de documento y un PDF de hasta 10 MB desde tu equipo. No se generan estos documentos automáticamente.</p>
         {archivo && <p className="break-all text-xs text-brand-500">Seleccionado: {archivo.name}</p>}
         <Button icon={UploadCloud} variant="primary" disabled={!archivo || subiendo}
           onClick={() => void subir()}>{subiendo ? 'Registrando…' : 'Subir y registrar evidencia'}</Button>
