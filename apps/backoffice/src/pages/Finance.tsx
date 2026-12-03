@@ -65,7 +65,7 @@ export function Finance() {
     return ()=>{vigente=false;};
   },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido]);
   const resumen=!cargando&&!invalido?datos?.resumen:null;
-  const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setPagina(1);};
+  const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
     if(!item.idVoucher||leyendo)return;
     setLeyendo(true);
@@ -92,9 +92,9 @@ export function Finance() {
     {tab==='movimientos'&&<>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
+          {nombre:'Operaciones registradas',valor:resumen?datos?.total:undefined,color:'text-brand-900',cantidad:true},
           {nombre:'Pagos confirmados',valor:resumen?.confirmado,color:'text-emerald-700'},
           {nombre:'Pagos en revisión',valor:resumen?.registrado,color:'text-amber-800'},
-          {nombre:'Operaciones registradas',valor:resumen?datos?.total:undefined,color:'text-brand-900',cantidad:true},
           {nombre:'Pagos anulados',valor:resumen?.anulado,color:'text-rose-700'}
         ].map(a=><Card key={a.nombre} className="p-3">
           <p className="text-xs text-brand-500">{a.nombre}</p>
@@ -115,18 +115,17 @@ export function Finance() {
               onClick={()=>{setConcepto(key);setPagina(1);}}
               className={'rounded-md border px-3 py-1.5 text-xs font-medium '+(concepto===key?'border-brand-800 bg-brand-800 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{label}</button>)}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <div className="xl:col-span-2"><p className="text-xs text-brand-500">Buscar</p>
               <SearchInput label="Buscar movimiento" value={buscar} onValueChange={setBuscar} placeholder="Cliente, lote, código o referencia…"/></div>
             <label className="text-xs text-brand-500">Estado<select className={control} value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>
               {Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
             <label className="text-xs text-brand-500">Proyecto<select className={control} value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}>
               <option value="">Todos los proyectos</option>{catalogo.proyectos.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
-            <label className="text-xs text-brand-500">Desde<input className={control} type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
-            <label className="text-xs text-brand-500">Hasta<input className={control} type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1);}}/></label>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={limpiar}>Limpiar filtros</Button>
+            </div>
+          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs text-brand-500">Desde<input className={control} type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
+            <label className="flex items-center gap-2 text-xs text-brand-500">Hasta<input className={control} type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1);}}/></label>
+            <button type="button" aria-label="Restablecer filtros y recargar" title="Restablecer filtros y recargar" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50" onClick={limpiar}><RefreshCwIcon className="h-4 w-4" aria-hidden="true"/></button>
           </div>
           {invalido&&<p role="alert" className="text-xs text-rose-700">La fecha inicial no puede ser posterior a la final.</p>}
         </div>
@@ -134,14 +133,14 @@ export function Finance() {
         {!invalido&&cargando&&<p className="p-5 text-sm text-brand-500">Consultando cobros…</p>}
         {!invalido&&!cargando&&!error&&datos?.total===0&&<EmptyState title="Sin cobros" description="No hay pagos registrados para los filtros seleccionados."/>}
         {!invalido&&!cargando&&!error&&Boolean(datos?.total)&&
-          <Table columnWidths={[125,310,205,350,180,140,160,100]}
-            head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
+          <Table showOverflowHint={false} columnWidths={[105,215,165,230,135,155,115,125,80]}
+            head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}{item.origen==='DECLARADO_VENTA'&&<span className="block text-xs text-brand-500">Registro</span>}</TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
               <TD><span className="block">{nombresConcepto[item.concepto]??item.concepto}</span>{(item.tipo==='SEPARACION'?item.reserva:item.venta)&&<span className="block text-xs text-brand-500">{item.tipo==='SEPARACION'?item.reserva:item.venta}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
-              <TD>{item.metodoPago??'—'}</TD>
+              <TD>{item.metodoPago??'—'}</TD><TD>{item.cuentaReceptora??'Sin cuenta registrada'}</TD>
               <TD align="right" className="font-medium tabular-nums whitespace-nowrap">{money(item.monto,item.moneda)}</TD>
               <TD><StatusBadge status={estados[item.estado]??item.estado} className={tono(item.estado)}/></TD>
               <TD><Button icon={EyeIcon} variant="ghost" size="sm" onClick={()=>setDetalle(item)}>Ver</Button></TD>
