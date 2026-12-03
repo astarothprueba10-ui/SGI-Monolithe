@@ -24,12 +24,12 @@ export function RevisarVoucherCuotaModal({
   const [cuenta,setCuenta]=useState('');
   const [errorCuenta,setErrorCuenta]=useState('');
   useEffect(()=>{
-    setCuenta('');setCuentas(null);setErrorCuenta('');
+    setCuenta(item?.id_cuenta_declarada?String(item.id_cuenta_declarada):'');setCuentas(null);setErrorCuenta('');
     if(!item||decision!=='APROBAR')return;
     let activo=true;
     void crmBackend.cuentasReceptorasVenta().then(r=>{if(activo)setCuentas(r);}).catch(e=>{if(activo)setErrorCuenta(e instanceof Error?e.message:'No se pudieron consultar cuentas.');});
     return()=>{activo=false;};
-  },[item?.id_voucher,decision]);
+  },[item?.id_voucher,item?.id_cuenta_declarada,decision]);
   useEffect(()=>{
     setMotivo('');setObservaciones('');setConfirmo(false);setError(null);
   },[item?.id_voucher,decision]);
@@ -88,7 +88,7 @@ export function RevisarVoucherCuotaModal({
         <p className="mt-2 font-semibold text-brand-900">
           Monto declarado: {moneySeparacion(item.monto_pago,item.moneda)}
         </p>
-        <p className="mt-1 text-brand-600">Archivo: {item.nombre_archivo}</p>
+        <p className="mt-1 text-brand-600">{item.cuotas?.length?'Cuotas: '+item.cuotas.map(c=>c.numero).join(', '):'Cuota: '+(item.numero_cuota??'—')}</p><p className="mt-1 text-brand-600">Documentos: {item.archivos?.length??1}</p>
       </div>
 
       {!elegible&&<p role="alert" className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
@@ -102,18 +102,18 @@ export function RevisarVoucherCuotaModal({
         Puede rechazarlo justificando el motivo correspondiente.
       </p>}
       {aprobar&&<label className="block text-xs text-brand-700">Cuenta receptora verificada
-        <select required value={cuenta} onChange={e=>setCuenta(e.target.value)} className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2">
+        <select required disabled={Boolean(item.id_cuenta_declarada)} value={cuenta} onChange={e=>setCuenta(e.target.value)} className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2">
           <option value="">Seleccionar cuenta</option>
           {compatibles.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre} · {c.moneda}</option>)}
         </select>
         {errorCuenta&&<span role="alert" className="block text-rose-700">{errorCuenta}</span>}
+        {item.id_cuenta_declarada&&cuentas&&!cuentaValida&&<span className="block text-rose-700">La cuenta declarada ya no está disponible. No se puede conciliar en otra cuenta.</span>}
         {cuentas&&compatibles.length===0&&<span className="block text-amber-800">No existe una cuenta real compatible. Configúrala en Financiamiento y pagos.</span>}
       </label>}
       {aprobar&&<div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
         <p>
-          Abra el archivo mediante <strong>Ver archivo</strong> en la bandeja y
-          contraste manualmente titular, importe, referencia y operación bancaria.
-          La presencia de un PDF o imagen no acredita por sí sola el ingreso.
+          Revise todos los documentos desde el detalle y contraste el importe, titular y el ingreso real en la cuenta declarada.
+          La declaración de efectivo o evidencia adjunta no acredita por sí sola el ingreso.
         </p>
         <label className="mt-3 flex items-start gap-2 font-medium">
           <input type="checkbox" checked={confirmo}
