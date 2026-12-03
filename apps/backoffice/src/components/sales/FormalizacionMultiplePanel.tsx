@@ -123,7 +123,13 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     let archivo=d.archivo;
     if(importe>0&&d.metodo==='EFECTIVO'&&!archivo){
      const {crearConstanciaEfectivo}=await import('../../utils/constanciaEfectivo');
-     archivo=await crearConstanciaEfectivo(idProspecto,d.lote.idLote,Math.round(importe*100),[d.lote.idLote]);
+     archivo=await crearConstanciaEfectivo({
+       concepto:d.modalidad==='FINANCIADA'?'INICIAL':'CONTADO',
+       cliente:[confirmar.comprador.nombres,confirmar.comprador.apellidoPaterno,confirmar.comprador.apellidoMaterno].filter(Boolean).join(' '),
+       documento:[confirmar.comprador.tipoDocumento,confirmar.comprador.numeroDocumento].filter(Boolean).join(' '),
+       proyecto:proyectos.find(p=>p.idProyecto===d.lote.idProyecto)?.nombre??'Proyecto no disponible',
+       lotes:[d.lote.codigoLote],centavos:Math.round(importe*100),moneda:'PEN'
+      });
     }
     const comprobantes=importe>0&&archivo?[await crmBackend.subirComprobanteVenta(datos(d),archivo)]:[];
     return {...datos(d),creditoEsperado:credito(d),pagoEsperado:importe,
