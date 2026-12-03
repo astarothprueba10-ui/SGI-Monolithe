@@ -91,7 +91,7 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
       </div>
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-3">
-      <SearchInput className="min-w-[220px] flex-1" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Comprobante, venta, pago o cliente..." aria-label="Buscar comprobantes"/>
+      <SearchInput className="min-w-[220px] flex-1" value={busqueda} onValueChange={setBusqueda} placeholder="Comprobante, venta, pago o cliente..." label="Buscar comprobantes"/>
       <Select className="w-full sm:w-[180px]" aria-label="Estado del comprobante" value={estado} onChange={e=>{setEstado(e.target.value as Estado);setPagina(1);}}>
         {estados.map(s=><option key={s} value={s}>{s==='TODOS'?'Todos los estados':s==='PENDIENTE'?'Por revisar':s==='APROBADO'?'Aprobados':'Rechazados'}</option>)}
       </Select>
