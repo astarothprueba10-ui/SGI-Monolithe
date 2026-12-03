@@ -7,9 +7,11 @@ export function useFiltrosSeparacion(){
  const [proyecto,setProyecto]=useState('');
  const [proyectos,setProyectos]=useState<{id:number;nombre:string}[]>([]);
  const [metodo,setMetodo]=useState('TODOS');
+ const [cuenta,setCuenta]=useState('');
+ const [cuentas,setCuentas]=useState<{id:number;nombre:string}[]>([]);
  const [desde,setDesde]=useState('');
  const [hasta,setHasta]=useState('');
- return {proyecto,setProyecto,proyectos,setProyectos,metodo,setMetodo,desde,setDesde,hasta,setHasta,invalido:Boolean(desde&&hasta&&desde>hasta)};
+ return {proyecto,setProyecto,proyectos,setProyectos,metodo,setMetodo,cuenta,setCuenta,cuentas,setCuentas,desde,setDesde,hasta,setHasta,invalido:Boolean(desde&&hasta&&desde>hasta)};
 }
 
 type Props={
@@ -23,11 +25,12 @@ type Props={
  placeholder:string;
  estado?:ReactNode;
  tipoAbono?:ReactNode;
+ mostrarCuenta?:boolean;
 };
 
-export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearchChange,searchLabel,placeholder,estado,tipoAbono}:Props){
+export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearchChange,searchLabel,placeholder,estado,tipoAbono,mostrarCuenta=false}:Props){
  const reset=()=>{
-  f.setProyecto('');f.setMetodo('TODOS');f.setDesde('');f.setHasta('');
+  f.setProyecto('');f.setMetodo('TODOS');f.setCuenta('');f.setDesde('');f.setHasta('');
   onReset();
  };
  const fechas=<>
@@ -45,15 +48,16 @@ export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearch
  </>;
  return <div className="space-y-3">
   <div className="flex flex-wrap items-center gap-3">
-   <SearchInput className="w-full sm:min-w-[210px] sm:flex-1" label={searchLabel} placeholder={placeholder} value={search} onValueChange={onSearchChange}/>
-   <Select className="w-full sm:w-[220px] sm:shrink-0" aria-label="Proyecto" value={f.proyecto} onChange={e=>{f.setProyecto(e.target.value);onChange();}}>
+   <SearchInput className="w-full sm:min-w-[180px] sm:flex-1" label={searchLabel} placeholder={placeholder} value={search} onValueChange={onSearchChange}/>
+   <Select className="w-full sm:w-[190px] sm:shrink-0" aria-label="Proyecto" value={f.proyecto} onChange={e=>{f.setProyecto(e.target.value);onChange();}}>
     <option value="">Todos los proyectos</option>
     {f.proyectos.map(p=><option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
    </Select>
    {tipoAbono}
-   <Select className="w-full sm:w-[210px] sm:shrink-0" aria-label="Método de pago" value={f.metodo} onChange={e=>{f.setMetodo(e.target.value);onChange();}}>
+   <Select className="w-full sm:w-[185px] sm:shrink-0" aria-label="Método de pago" value={f.metodo} onChange={e=>{f.setMetodo(e.target.value);onChange();}}>
     {metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}
    </Select>
+   {mostrarCuenta&&<Select className="w-full sm:w-[190px] sm:shrink-0" aria-label="Cuenta receptora" value={f.cuenta} onChange={e=>{f.setCuenta(e.target.value);onChange();}}><option value="">Todas las cuentas</option>{f.cuentas.map(c=><option key={c.id} value={String(c.id)}>{c.nombre}</option>)}</Select>}
    {estado}
   </div>
   <div className="flex flex-wrap items-center gap-3">{fechas}</div>
