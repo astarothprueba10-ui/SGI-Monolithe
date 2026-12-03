@@ -1047,7 +1047,7 @@ BEGIN
      WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v.clave_archivo
        AND o.archived_at IS NULL AND o.is_delete_marker=false
        AND v.clave_archivo ~
-         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)
+         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)$'
        AND lower(coalesce(o.metadata->>'mimetype',''))=v.tipo_mime
        AND coalesce((o.metadata->>'size')::bigint,0)=v.tamanio_bytes
        AND coalesce(v.tamanio_bytes,0) BETWEEN 1 AND 5242880
@@ -1096,7 +1096,7 @@ BEGIN
      WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v.clave_archivo
        AND o.archived_at IS NULL AND o.is_delete_marker=false
        AND v.clave_archivo ~
-         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)
+         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)$'
        AND lower(coalesce(o.metadata->>'mimetype',''))=v.tipo_mime
        AND coalesce((o.metadata->>'size')::bigint,0)=v.tamanio_bytes
        AND coalesce(v.tamanio_bytes,0) BETWEEN 1 AND 5242880
