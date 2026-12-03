@@ -634,6 +634,26 @@ public class CrmVentaService {
             req.nombreArchivo(),req.tipoMime(),req.tamanioBytes());
     }
 
+    @Transactional
+    public JsonNode prepararCobroCuotas(Long actor, JsonNode req) {
+        validarActor(actor);
+        if(req==null||!req.isObject()||req.toString().length()>25000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Solicitud de cobro inválida.");
+        return ejecutar("""
+          SELECT sgi_finanzas_privado.sp_fin_preparar_cobro_cuotas_v2(CAST(? AS bigint),CAST(? AS jsonb))::text
+          """,actor,req.toString());
+    }
+
+    @Transactional(readOnly=true)
+    public JsonNode rutaArchivoCobroCuotas(Long actor,Long voucher,java.util.UUID archivo) {
+        validarActor(actor);
+        if(voucher==null||voucher<=0||archivo==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Documento inválido.");
+        return ejecutar("""
+          SELECT sgi_finanzas_privado.sp_fin_ruta_archivo_cuotas_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid))::text
+          """,actor,voucher,archivo);
+    }
+
     /** Finalización idempotente: solo REGISTRADO/PENDIENTE, sin imputar cuota. */
     @Transactional
     public JsonNode registrarVoucherCuotaPendiente(Long actor,java.util.UUID idCarga) {
