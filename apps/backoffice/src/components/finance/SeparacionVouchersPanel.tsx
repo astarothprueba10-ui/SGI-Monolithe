@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircleIcon, XCircleIcon, EyeIcon } from 'lucide-react';
 import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 import { Select, Input } from '../ui/Field';
 import { Table, TD, TH, TR } from '../ui/Table';
 import { StatusBadge } from '../ui/Badge';
@@ -27,6 +27,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+
+  const [detalle, setDetalle] = useState<CrmSeparacionVoucherItem | null>(null);
 
   // Modal Rechazo
   const [rejectingItem, setRejectingItem] = useState<CrmSeparacionVoucherItem | null>(null);
@@ -180,8 +182,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             description="No existen comprobantes con los filtros seleccionados."
           />
         ) : (
-          <Table showOverflowHint={false} columnWidths={[120,245,145,275,170,120,125,items.some(row=>row.estado_voucher==='PENDIENTE')?270:100]}
-            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Separación</TH><TH>Proyecto / lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Acciones</TH></>}>
+          <Table showOverflowHint={false} columnWidths={[120,245,145,275,170,120,125,88]}
+            head={<><TH>Fecha de carga</TH><TH>Comprobante / cliente</TH><TH>Separación</TH><TH>Proyecto / lote</TH><TH>Método / operación</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="center">Acción</TH></>}>
             {items.map(row => (<TR key={row.id_voucher}>
                 <TD className="whitespace-nowrap">{fechaSeparacion(row.fecha_carga)}</TD>
                 <TD><p className="break-all font-semibold text-brand-900">{row.codigo_voucher}</p><p className="text-xs text-brand-500">{row.nombre_cliente}</p></TD>
@@ -190,46 +192,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
                 <TD><p>{row.nombre_metodo_pago || row.metodo_pago}</p><p className="text-xs text-brand-500">{row.metodo_pago==='EFECTIVO'?'No aplica':row.numero_operacion||'—'}</p></TD>
                 <TD align="right" className="font-semibold whitespace-nowrap">{moneySeparacion(row.monto)}</TD>
                 <TD><StatusBadge status={row.estado_voucher==='PENDIENTE'?'Por revisar':row.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={row.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/></TD>
-                <TD>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={EyeIcon}
-                      onClick={() => handleViewReceipt(row)}
-                      title="Ver comprobante privado"
-                    >
-                      Ver
-                    </Button>
-
-                    {row.estado_voucher === 'PENDIENTE' && (
-                      <Gate permission="finance.edit">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={CheckCircleIcon}
-                          onClick={() => setApprovingItem(row)}
-                          title="Aprobar comprobante"
-                        >
-                          Confirmar
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          icon={XCircleIcon}
-                          onClick={() => {
-                            setRejectingItem(row);
-                            setRejectMotive('');
-                            setRejectNotes('');
-                          }}
-                          title="Rechazar comprobante"
-                        >
-                          Rechazar
-                        </Button>
-                      </Gate>
-                    )}
-                  </div>
-                </TD>
+                <TD align="center"><IconButton icon={EyeIcon} label="Ver detalle del comprobante de separación" className="border-brand-200 bg-white text-brand-700" onClick={()=>setDetalle(row)}/></TD>
               </TR>
             ))}
           </Table>
@@ -238,6 +201,30 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         {!loading && !error && <Pagination page={page} pageSize={PAGE_SIZE} total={totalCount} onPageChange={setPage}/>}
 
       </Card>
+
+      <Modal open={detalle!==null} onClose={()=>setDetalle(null)} width="max-w-xl"
+        title="Detalle del cobro de separación" description={detalle?.codigo_voucher}
+        footer={<div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="secondary" onClick={()=>setDetalle(null)}>Cerrar</Button>
+          {detalle?.estado_voucher==='PENDIENTE'&&<Gate permission="finance.edit">
+            <Button variant="danger" icon={XCircleIcon} onClick={()=>{setRejectingItem(detalle);setRejectMotive('');setRejectNotes('');setDetalle(null);}}>Rechazar</Button>
+            <Button variant="primary" icon={CheckCircleIcon} onClick={()=>{setApprovingItem(detalle);setDetalle(null);}}>Confirmar cobro</Button>
+          </Gate>}
+        </div>}>
+        {detalle&&<div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto)}</p>
+            <StatusBadge status={detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={detalle.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/>
+          </div>
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="text-xs text-brand-500">Cliente</dt><dd className="font-medium text-brand-900">{detalle.nombre_cliente}</dd></div>
+            <div><dt className="text-xs text-brand-500">Separación</dt><dd>{detalle.codigo_reserva}</dd></div>
+            <div><dt className="text-xs text-brand-500">Proyecto / lote</dt><dd>{detalle.proyecto??'—'} · {detalle.lotes_grupo || detalle.codigo_lote || '—'}</dd></div>
+            <div><dt className="text-xs text-brand-500">Método / operación</dt><dd>{detalle.nombre_metodo_pago || detalle.metodo_pago} · {detalle.metodo_pago==='EFECTIVO'?'No aplica':detalle.numero_operacion||'—'}</dd></div>
+          </dl>
+          <Button variant="secondary" icon={EyeIcon} onClick={()=>void handleViewReceipt(detalle)}>Ver comprobante original</Button>
+        </div>}
+      </Modal>
 
       {/* Modal Confirmar Aprobacion */}
       <Modal
