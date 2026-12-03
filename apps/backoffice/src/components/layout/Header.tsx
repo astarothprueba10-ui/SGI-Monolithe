@@ -173,7 +173,7 @@ export function Header({
                   className="flex w-full gap-2.5 border-b border-brand-50 px-3 py-2.5 text-left transition-colors duration-150 ease-smooth last:border-0 hover:bg-brand-50"
                 >
                   <span className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full',
-                    n.tone==='danger'?'bg-rose-500':'bg-amber-500')} />
+                    n.tone==='danger'?'bg-rose-500':n.tone==='info'?'bg-blue-500':'bg-amber-500')} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 text-[13px] font-medium text-brand-800">
                       {n.title}
@@ -181,6 +181,7 @@ export function Header({
                         Nueva
                       </span>}
                     </span>
+                    {n.importance&&<span className={cn('mt-1 inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold',n.tone==='danger'?'bg-rose-50 text-rose-700':n.tone==='info'?'bg-blue-50 text-blue-700':'bg-amber-50 text-amber-700')}>{n.importance}</span>}
                     <span className="block text-[12px] text-brand-500">{n.description}</span>
                     <span className="mt-0.5 block text-[11px] text-brand-400">{n.time}</span>
                   </span>
@@ -188,7 +189,7 @@ export function Header({
               ))}
               {notifications.length>30 && <button type="button"
                 className="w-full px-3 py-3 text-center text-xs font-semibold text-brand-700 hover:bg-brand-50"
-                onClick={()=>{navigate(notifications.some(n=>n.module==='sales')?'/ventas':'/financiamiento?tab=alertas');close();}}>
+                onClick={()=>{navigate(notifications.some(n=>n.module==='annulments')?'/anulaciones':notifications.some(n=>n.module==='sales')?'/ventas':'/financiamiento?tab=alertas');close();}}>
                 Ver todas las alertas ({notifications.length})
               </button>}
             </div>
