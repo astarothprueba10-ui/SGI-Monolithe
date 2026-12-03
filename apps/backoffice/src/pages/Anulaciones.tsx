@@ -10,14 +10,15 @@ import { Modal } from '../components/ui/Modal';
 import { Tabs } from '../components/ui/Tabs';
 import { Table, TD, TH, TR } from '../components/ui/Table';
 import { crmBackend, type CrmOperacionItem } from '../services/crmBackend';
+import {RegularizacionPanel} from '../components/anulaciones/RegularizacionPanel';
 import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalPanel';
 import {
-  anulacionesBackend, type AccionGerencia, type CasoLegal,
+  anulacionesBackend, type AccionGerencia, type RegularizacionAnulacion,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
   type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion, type PropuestaLiquidacionAnulacion
 } from '../services/anulacionesBackend';
 
-type Pestaña = 'solicitudes' | 'finanzas' | 'legal';
+type Pestaña = 'solicitudes' | 'finanzas' | 'legal' | 'regularizacion';
 type Expediente = {
   idSolicitud: number;
   idOperacion: number;
@@ -27,6 +28,8 @@ type Expediente = {
   comprador?:string|null; proyecto?:string|null; origen?:'SISTEMA'|'USUARIO';
   mora?:MoraAnulacion|null; resumenFinanciero?:ResumenFinancieroAnulacion; liquidacion?:PropuestaLiquidacionAnulacion|null;
   requiereRevisionFinanciera?:boolean;
+  categoriaMotivo?:CategoriaMotivo;
+  regularizacion?:RegularizacionAnulacion|null;
   estado: EstadoSolicitud;
   motivo: string;
   version: number;
@@ -71,13 +74,8 @@ const resumenSolicitud = (s: SolicitudAnulacion): Expediente => ({
   idSolicitud:s.idSolicitud, idOperacion:s.idOperacion,
   tipoOperacion:s.tipoOperacion, codigoOperacion:s.codigoOperacion,
   codigoLote:s.codigoLote, estado:s.estado, motivo:s.motivo,
-  comprador:s.comprador,proyecto:s.proyecto,origen:s.origen,mora:s.mora,resumenFinanciero:s.resumenFinanciero,liquidacion:s.liquidacion,requiereRevisionFinanciera:s.requiereRevisionFinanciera,
+  comprador:s.comprador,proyecto:s.proyecto,origen:s.origen,mora:s.mora,resumenFinanciero:s.resumenFinanciero,liquidacion:s.liquidacion,regularizacion:s.regularizacion,categoriaMotivo:s.categoriaMotivo,requiereRevisionFinanciera:s.requiereRevisionFinanciera,
   version:s.version, requiereRevisionLegal:s.requiereRevisionLegal
-});
-const resumenLegal = (s: CasoLegal): Expediente => ({
-  idSolicitud:s.idSolicitud, idOperacion:s.idVenta,
-  tipoOperacion:'VENTA', codigoOperacion:s.codigoOperacion,
-  estado:s.estado, motivo:s.motivo,version:s.version,requiereRevisionLegal:true
 });
 
 export function Anulaciones() {
@@ -94,7 +92,6 @@ export function Anulaciones() {
 
   const [tab, setTab] = useState<Pestaña>(comercial ? 'solicitudes' : legal ? 'legal' : 'finanzas');
   const [items, setItems] = useState<SolicitudAnulacion[]>([]);
-  const [casos, setCasos] = useState<CasoLegal[]>([]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [estado, setEstado] = useState('');
@@ -132,38 +129,25 @@ export function Anulaciones() {
   const pestañas = [
     ...(comercial ? [{ id:'solicitudes',label:'Solicitudes comerciales' }] : []),
     ...(finanzas ? [{ id:'finanzas',label:'Revisión de Finanzas' }] : []),
-    ...(legal ? [{ id:'legal',label:'Asesoría Legal' }] : [])
+    ...(legal ? [{ id:'legal',label:'Asesoría Legal' }] : []),
+    ...(gerencia||legal||finanzas?[{id:'regularizacion',label:'Regularizaciones y cierre'}]:[])
   ];
 
   useEffect(() => {
     if (!(comercial || legal || finanzas)) return;
-    if(tab!=='legal'&&rangoInvalido){setItems([]);setCargando(false);setError('La fecha inicial no puede ser posterior a la final.');return;}
+    if(rangoInvalido){setItems([]);setCargando(false);setError('La fecha inicial no puede ser posterior a la final.');return;}
     let activo = true;
     setCargando(true);
     setError(null);
     const cargar = async () => {
       try {
-        if (tab === 'legal') {
-          const respuesta = await anulacionesBackend.listarCasosLegales(pagina, 20);
-          if (!activo) return;
-          setCasos(respuesta.items ?? []);
-          setItems([]);
-          setPaginas(Math.max(1,respuesta.paginas ?? 1));
-          setTotal(respuesta.total ?? 0);
-        } else {
-          const respuesta = await anulacionesBackend.listar({
-            tipo,
-            estado: tab === 'finanzas' ? 'PENDIENTE_FINANZAS' : estado,
-            busqueda:busquedaAplicada,proyecto,origen,categoria:filtroMotivo,desde,hasta,
-            pagina,tamano:20
-          });
-          if (!activo) return;
-          setItems(respuesta.items ?? []);
-          setIndicadores(respuesta.indicadores??null);setProyectos(respuesta.proyectos??[]);
-          setCasos([]);
-          setPaginas(Math.max(1,respuesta.paginas ?? 1));
-          setTotal(respuesta.total ?? 0);
-        }
+        const respuesta=await anulacionesBackend.listar({
+          tipo,estado:tab==='legal'?'PENDIENTE_LEGAL':tab==='finanzas'?'PENDIENTE_FINANZAS':tab==='regularizacion'?'REGULARIZACION':estado,
+          busqueda:busquedaAplicada,proyecto,origen,categoria:filtroMotivo,desde,hasta,pagina,tamano:20
+        });
+        if(!activo)return;
+        setItems(respuesta.items??[]);setIndicadores(respuesta.indicadores??null);setProyectos(respuesta.proyectos??[]);
+        setPaginas(Math.max(1,respuesta.paginas??1));setTotal(respuesta.total??0);
       } catch (err) {
         if (activo) setError(err instanceof Error ? err.message : 'No se pudo cargar la bandeja.');
       } finally {
@@ -175,14 +159,14 @@ export function Anulaciones() {
   }, [comercial,legal,finanzas,tab,estado,busquedaAplicada,tipo,pagina,revision,proyecto,origen,filtroMotivo,desde,hasta,rangoInvalido]);
 
   useEffect(() => {
-    if (!seleccion || !comercial) { setHistorial([]); return; }
+    if (!seleccion || !(comercial||legal||finanzas)) { setHistorial([]); return; }
     let activo = true;
     anulacionesBackend.historial({tipo:seleccion.tipoOperacion,
       idOperacion:seleccion.idOperacion,pagina:1,tamano:30})
       .then((r) => { if (activo) setHistorial(r.items ?? []); })
       .catch(() => { if (activo) setHistorial([]); });
     return () => { activo = false; };
-  }, [seleccion,comercial]);
+  }, [seleccion,comercial,legal,finanzas]);
 
   const cargarOperaciones = async () => {
     setCargandoOperaciones(true);
@@ -207,7 +191,7 @@ export function Anulaciones() {
   }, [nuevo,tipoNueva]);
 
   const accionesDisponibles=(e:Expediente)=>accionesGerencia.filter(a=>{
-    if(e.estado==='APROBADA')return a.codigo==='EJECUTAR'&&!!e.resumenFinanciero&&!e.requiereRevisionLegal&&e.resumenFinanciero.pagosHistoricos===0&&e.resumenFinanciero.vouchersHistoricos===0&&e.resumenFinanciero.comprobantesVenta===0&&Number(e.resumenFinanciero.importeDeclarado)===0&&e.resumenFinanciero.planesHistoricos===0&&e.resumenFinanciero.cuotasHistoricas===0;
+    if(e.estado==='APROBADA')return a.codigo==='EJECUTAR'&&!!e.resumenFinanciero&&!e.requiereRevisionLegal&&e.resumenFinanciero.pagosHistoricos===0&&e.resumenFinanciero.vouchersHistoricos===0&&e.resumenFinanciero.comprobantesVenta===0&&Number(e.resumenFinanciero.importeDeclarado)===0&&e.resumenFinanciero.planesAbiertos<=1&&e.resumenFinanciero.cuotasHistoricas===0;
     if(a.codigo==='EJECUTAR')return false;
     if(a.codigo==='INICIAR_REVISION')return e.estado==='SOLICITADA';
     if(a.codigo==='DERIVAR_FINANZAS')return e.estado!=='PENDIENTE_FINANZAS';
@@ -224,7 +208,7 @@ export function Anulaciones() {
     setResultado('OBSERVADA');
     setSustento('');
     setIdEvidencia(null);
-    setDevolucion(e.liquidacion?String(e.liquidacion.devolucion):'');setRetencion(e.liquidacion?String(e.liquidacion.retencion):'');setSustentoLiquidacion(e.liquidacion?.sustento??'');
+    setDevolucion(e.liquidacion?String(e.liquidacion.devolucion):e.resumenFinanciero?.importeConfirmado===0?'0':'');setRetencion(e.liquidacion?String(e.liquidacion.retencion):e.resumenFinanciero?.importeConfirmado===0?'0':'');setSustentoLiquidacion(e.liquidacion?.sustento??'');
   };
 
   const solicitar = async (e: FormEvent<HTMLFormElement>) => {
@@ -317,7 +301,7 @@ export function Anulaciones() {
         {puedeSolicitar && <Button variant="primary" icon={Plus} onClick={() => setNuevo(true)}>Nueva solicitud</Button>}
       </div>} />
 
-    {tab!=='legal'&&indicadores&&<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{nombre:'Expedientes abiertos',valor:indicadores.abiertas,color:'text-brand-900'},{nombre:'Revisión financiera',valor:indicadores.finanzas,color:'text-amber-700'},{nombre:'Revisión legal',valor:indicadores.legal,color:'text-brand-700'},{nombre:'Anulaciones ejecutadas',valor:indicadores.ejecutadas,color:'text-emerald-700'}]).map(k=><Card key={k.nombre} className="p-4"><p className="text-xs font-medium text-brand-500">{k.nombre}</p><p className={`mt-2 text-2xl font-semibold tabular-nums ${k.color}`}>{k.valor}</p></Card>)}</div>}
+    {indicadores&&<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{nombre:'Expedientes abiertos',valor:indicadores.abiertas,color:'text-brand-900'},{nombre:'Revisión financiera',valor:indicadores.finanzas,color:'text-amber-700'},{nombre:'Revisión legal',valor:indicadores.legal,color:'text-brand-700'},{nombre:'Anulaciones ejecutadas',valor:indicadores.ejecutadas,color:'text-emerald-700'}]).map(k=><Card key={k.nombre} className="p-4"><p className="text-xs font-medium text-brand-500">{k.nombre}</p><p className={`mt-2 text-2xl font-semibold tabular-nums ${k.color}`}>{k.valor}</p></Card>)}</div>}
     <div className="grid gap-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4 text-sm text-brand-700 md:grid-cols-2">
       <div><p className="font-semibold text-brand-900">Separaciones · vencimiento automático</p><p className="mt-1 text-xs leading-relaxed">La reserva caduca según el plazo vigente. La caducidad no implica pérdida automática del abono; se conservan pagos y comprobantes.</p></div>
       <div><p className="font-semibold text-brand-900">Ventas · tres cuotas consecutivas</p><p className="mt-1 text-xs leading-relaxed">La mora inicia un expediente, no resuelve el contrato. Otros incumplimientos pueden evaluarse manualmente (art. 1561 del Código Civil).</p></div>
@@ -328,7 +312,7 @@ export function Anulaciones() {
 
     <Card className="overflow-hidden">
       <div className="space-y-3 border-b border-brand-100 p-4">
-        {tab!=='legal'&&<>
+        {<>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[200px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-400" aria-hidden="true"/><Input aria-label="Buscar solicitudes" className="w-full pl-9" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Cliente, lote, proyecto o código…" maxLength={120}/></div>
             <Select className="w-full sm:w-[175px]" aria-label="Proyecto" value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}><option value="">Todos los proyectos</option>{proyectos.map(x=><option key={x} value={x}>{x}</option>)}</Select>
@@ -347,25 +331,18 @@ export function Anulaciones() {
       </div>
       {cargando ? <p role="status" className="p-6 text-sm text-brand-600">Consultando bandeja…</p> :
         error ? <p role="alert" className="p-6 text-sm text-rose-700">{error}</p> :
-          (tab === 'legal' ? casos.length === 0 : items.length === 0) ?
+          items.length === 0 ?
             <p className="p-6 text-sm text-brand-600">No se encontraron solicitudes para esta bandeja.</p> :
             <Table showOverflowHint={false} columnWidths={[145,250,300,205,155,80]} head={<>
               <TH>Expediente</TH><TH>Operación / cliente</TH><TH>Motivo</TH>
               <TH>Estado</TH><TH>Fecha</TH><TH align="center">Acción</TH>
             </>}>
-              {tab === 'legal' ? casos.map((s) => <TR key={s.idSolicitud}>
-                <TD className="text-xs font-semibold whitespace-nowrap">{codigoExpediente(s.idSolicitud)}</TD>
-                <TD><div className="font-medium">{s.codigoOperacion}</div><div className="text-xs text-brand-500">Venta</div></TD>
-                <TD className="max-w-[280px] text-xs">{s.motivo}</TD>
-                <TD><span className={`rounded px-2 py-1 text-xs ${estadoClass(s.estado)}`}>PENDIENTE LEGAL</span></TD>
-                <TD className="text-xs">{fecha(s.fechaSolicitud)}</TD>
-                <TD align="center"><button type="button" title="Revisar expediente" aria-label="Revisar expediente" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-brand-200 bg-white hover:bg-brand-50" onClick={()=>abrirExpediente(resumenLegal(s))}><Eye className="h-4 w-4"/></button></TD>
-              </TR>) : items.map((s) => <TR key={s.idSolicitud}>
+              {items.map((s) => <TR key={s.idSolicitud}>
                 <TD className="text-xs font-semibold whitespace-nowrap">{codigoExpediente(s.idSolicitud)}</TD>
                 <TD><div className="font-medium">{s.codigoOperacion}</div>
                   <div className="mt-1 text-xs text-brand-600">{s.comprador??"Sin titular identificado"}</div><div className="mt-1 text-xs text-brand-500">{s.proyecto??"—"} · {s.codigoLote}</div></TD>
                 <TD className="break-words text-xs leading-relaxed"><p className="font-medium text-brand-800">{s.categoriaMotivo==='MORA_TRES_CUOTAS'?'Mora de tres cuotas':s.categoriaMotivo==='PLAZO_VENCIDO'?'Plazo vencido':CATEGORIAS.find(c=>c.codigo===s.categoriaMotivo)?.nombre??s.categoriaMotivo}</p><p className="mt-1 line-clamp-2 text-brand-500" title={s.motivo}>{s.motivo}</p>{s.origen==='SISTEMA'&&<p className="mt-1 text-[11px] font-medium text-brand-500">Automática</p>}</TD>
-                <TD><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${estadoClass(s.estado)}`}>{etiquetaEstado(s.estado)}</span></TD>
+                <TD><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${estadoClass(s.estado)}`}>{tab==='regularizacion'?(s.regularizacion?.cerrada?'Regularizada':s.regularizacion?.liquidada?'Por cerrar':s.regularizacion?.autorizada?'Por liquidar':s.regularizacion?.legal?'Por autorizar':s.liquidacion?.vigente?'Por acreditar':'Por conciliar / proponer'):etiquetaEstado(s.estado)}</span></TD>
                 <TD className="text-xs">{fecha(s.fechaSolicitud)}</TD>
                 <TD align="center"><button type="button" title="Ver expediente" aria-label={`Ver expediente ${codigoExpediente(s.idSolicitud)}`} className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-brand-200 bg-white hover:bg-brand-50" onClick={()=>abrirExpediente(resumenSolicitud(s))}><Eye className="h-4 w-4"/></button></TD>
               </TR>)}
@@ -438,7 +415,7 @@ export function Anulaciones() {
         {seleccion.mora&&<Card className="border-amber-200 bg-amber-50/40 p-4"><h3 className="text-sm font-semibold text-amber-900">Incumplimiento detectado automáticamente</h3><p className="mt-2 text-sm">Cuotas consecutivas: {seleccion.mora.cuotas.join(', ')} · Saldo detectado: {dinero(seleccion.mora.saldo,seleccion.resumenFinanciero?.moneda)}</p><p className="mt-1 text-xs text-brand-600">Fecha de corte: {seleccion.mora.fechaCorte}. El saldo actual puede variar con nuevos cobros.</p></Card>}
         {seleccion.resumenFinanciero&&<Card className="p-4"><h3 className="mb-3 text-sm font-semibold text-brand-900">Situación financiera actual</h3><div className="grid gap-3 sm:grid-cols-3">{[{nombre:'Confirmado',valor:dinero(seleccion.resumenFinanciero.importeConfirmado,seleccion.resumenFinanciero.moneda)},{nombre:'Conciliado',valor:dinero(seleccion.resumenFinanciero.importeConciliado,seleccion.resumenFinanciero.moneda)},{nombre:'Por revisar',valor:dinero(seleccion.resumenFinanciero.importeEnRevision,seleccion.resumenFinanciero.moneda)},{nombre:'Pagos registrados',valor:seleccion.resumenFinanciero.pagosHistoricos},{nombre:'Comprobantes de pago',valor:seleccion.resumenFinanciero.vouchersHistoricos+seleccion.resumenFinanciero.comprobantesVenta},{nombre:'Declaraciones por conciliar',valor:seleccion.resumenFinanciero.declaracionesPendientes},{nombre:'Importe declarado de venta',valor:dinero(seleccion.resumenFinanciero.importeDeclarado,seleccion.resumenFinanciero.moneda)},{nombre:'Planes abiertos',valor:seleccion.resumenFinanciero.planesAbiertos},{nombre:'Cuotas no anuladas',valor:seleccion.resumenFinanciero.cuotasNoAnuladas}].map(k=><div key={k.nombre} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-500">{k.nombre}</p><p className="mt-1 text-lg font-semibold tabular-nums text-brand-900">{k.valor}</p></div>)}</div><p className="mt-3 text-xs text-brand-600">Los importes declarados no acreditan recepción de dinero. No se ejecuta una devolución ni retención a partir de este resumen.</p></Card>}
         {seleccion.liquidacion&&<Card className="p-4"><h3 className="text-sm font-semibold text-brand-900">Propuesta de liquidación</h3><p className="mt-2 text-sm">Devolver: <strong>{dinero(seleccion.liquidacion.devolucion,seleccion.liquidacion.moneda)}</strong> · Retener: <strong>{dinero(seleccion.liquidacion.retencion,seleccion.liquidacion.moneda)}</strong></p><p className="mt-1 text-xs text-brand-600">{seleccion.liquidacion.vigente?'Pendiente de autorización y regularización':'Desactualizada por cambios financieros'}</p><p className="mt-2 whitespace-pre-wrap text-xs text-brand-700">{seleccion.liquidacion.sustento}</p></Card>}
-        {tab==='finanzas'&&finanzas&&seleccion.estado==='PENDIENTE_FINANZAS'&&seleccion.resumenFinanciero&&seleccion.resumenFinanciero.importeConfirmado>0&&<form onSubmit={e=>void proponerLiquidacion(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
+        {finanzas&&((tab==='finanzas'&&seleccion.estado==='PENDIENTE_FINANZAS')||(tab==='regularizacion'&&seleccion.estado==='EJECUTADA'&&seleccion.categoriaMotivo==='PLAZO_VENCIDO'&&!seleccion.regularizacion?.autorizada))&&seleccion.resumenFinanciero&&<form onSubmit={e=>void proponerLiquidacion(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
           <h3 className="text-sm font-semibold text-brand-900">Proponer liquidación financiera</h3>
           <p className="text-xs text-brand-600">El importe confirmado debe estar conciliado. La restitución, compensaciones y retenciones se evalúan según la ley y los pactos válidos. No se presume una penalidad del 100 % (art. 1563 del Código Civil).</p>
           <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Devolución propuesta<Input className="mt-1" type="number" min="0" step="0.01" required value={devolucion} disabled={guardando} onChange={e=>setDevolucion(e.target.value)}/></label><label className="text-xs font-medium">Retención propuesta<Input className="mt-1" type="number" min="0" step="0.01" required value={retencion} disabled={guardando} onChange={e=>setRetencion(e.target.value)}/></label></div>
@@ -447,8 +424,8 @@ export function Anulaciones() {
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Toda retención requiere sustento y validación jurídica cuando corresponda. Esta propuesta no autoriza retenciones, no acredita reembolsos ni genera movimientos de caja.</p>
           <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando||seleccion.resumenFinanciero.importeConciliado!==seleccion.resumenFinanciero.importeConfirmado||seleccion.resumenFinanciero.importeEnRevision>0||seleccion.resumenFinanciero.declaracionesPendientes>0||seleccion.resumenFinanciero.desglosesPendientes>0}>Guardar propuesta</Button></div>
         </form>}
-        {seleccion.estado==='APROBADA'&&accionesDisponibles(seleccion).length===0&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Antes de ejecutar y liberar el lote se debe acreditar la resolución contractual cuando corresponda, la disponibilidad jurídica y la regularización financiera. La aprobación interna no sustituye estos requisitos.</p>}
-        {seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&
+        {seleccion.estado==='APROBADA'&&tab!=='regularizacion'&&accionesDisponibles(seleccion).length===0&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Antes de ejecutar y liberar el lote se debe acreditar la resolución contractual cuando corresponda, la disponibilidad jurídica y la regularización financiera. La aprobación interna no sustituye estos requisitos.</p>}
+        {tab!=='regularizacion'&&seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&
           (legal || (gerencia && can('annulments.approve'))) &&
           <ExpedienteLegalPanel key={seleccion.idSolicitud}
             idSolicitud={seleccion.idSolicitud}
@@ -456,7 +433,8 @@ export function Anulaciones() {
             seleccion={idEvidencia}
             onSeleccionar={tab === 'legal' ? setIdEvidencia : undefined} />}
 
-        {comercial && historial.length > 0 && <Card className="p-4">
+        {tab==='regularizacion'&&<RegularizacionPanel key={seleccion.idSolicitud+'-'+seleccion.version} caso={seleccion} gerencia={gerencia&&can('annulments.approve')} finanzas={finanzas} legal={legal} onBusy={setGuardando} onDone={()=>{setSeleccion(null);setRevision(x=>x+1)}}/>}
+        {historial.length > 0 && <Card className="p-4">
           <h3 className="mb-2 text-sm font-semibold">Historial de la operación</h3>
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs text-brand-600">
             {historial.filter((h) => h.idSolicitud === seleccion.idSolicitud)
