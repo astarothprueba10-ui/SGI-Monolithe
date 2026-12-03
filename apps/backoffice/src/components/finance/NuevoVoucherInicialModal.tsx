@@ -93,11 +93,11 @@ export function NuevoVoucherInicialModal({
    </p>
    {!idCarga&&<>
     <div className="flex items-end gap-2">
-     <label className="flex-1 text-xs text-brand-700">Buscar código de venta
+     <label className="flex-1 text-xs text-brand-700">Buscar código de venta o lote
       <input type="search" value={busqueda} maxLength={120}
        onChange={e=>setBusqueda(e.target.value)}
        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();setFiltro(busqueda.trim());}}}
-       placeholder="Código de venta"
+       placeholder="Código de venta o lote"
        className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"/>
      </label>
      <button type="button" onClick={()=>setFiltro(busqueda.trim())}
@@ -105,7 +105,7 @@ export function NuevoVoucherInicialModal({
       <Search className="h-4 w-4"/>
      </button>
     </div>
-    <label className="block text-xs text-brand-700">Plan financiado con inicial adicional disponible
+    <label className="block text-xs text-brand-700">Venta con saldo de inicial pendiente
      <select required value={planId} disabled={loading}
       onChange={e=>setPlanId(e.target.value)}
       className="mt-1 block w-full rounded-lg border border-brand-200 bg-white px-3 py-2">
