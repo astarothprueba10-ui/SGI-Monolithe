@@ -55,9 +55,8 @@ export function FiltrosSeparacion({f,onChange,onReset,fechaLabel,search,onSearch
     {metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}
    </Select>
    {estado}
-   {!estado&&!tipoAbono&&fechas}
   </div>
-  {(estado||tipoAbono)&&<div className="flex flex-wrap items-center gap-3">{fechas}</div>}
+  <div className="flex flex-wrap items-center gap-3">{fechas}</div>
   {f.invalido&&<p role="alert" className="text-xs text-rose-700">La fecha inicial no puede ser posterior a la final.</p>}
  </div>;
 }
