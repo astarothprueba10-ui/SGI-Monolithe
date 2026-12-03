@@ -9,7 +9,7 @@ import {crearConstanciaEfectivoCuotas} from '../../utils/constanciaEfectivo';
 import {crmBackend,type CrmOpcionesRegistroCuota,type CrmCuentasVenta,type CrmCargaCobroCuotas,type CrmPrepararCobroCuotasInput} from '../../services/crmBackend';
 
 const MIMES=['application/pdf','image/jpeg','image/png','image/webp'];
-const hoyLima=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const hoyLima=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=(t:string)=>p.find(v=>v.type===t)?.value??'';return get('year')+'-'+get('month')+'-'+get('day');};
 const fecha=(d:string)=>d.split('-').reverse().join('/');
 const archivoValido=(a:File)=>a.size>0&&a.size<=5242880&&a.name.length<=180&&MIMES.includes(a.type);
 type Intento={req:CrmPrepararCobroCuotasInput;archivos:File[];carga?:CrmCargaCobroCuotas;subidos:number;registrando:boolean};
@@ -98,7 +98,7 @@ export function NuevoVoucherCuotaModal({open,onClose,onRegistrado}:{open:boolean
       <div className="max-h-56 overflow-y-auto rounded-lg border border-brand-100">
        {cuotas.map(c=><label key={c.id_cuota} className={'flex items-center gap-3 border-b border-brand-100 p-3 last:border-b-0 '+(c.en_revision?'bg-brand-50 text-brand-400':'hover:bg-brand-50')}>
         <input type="checkbox" checked={seleccion.includes(c.id_cuota)} disabled={c.en_revision||guardando} onChange={e=>setSeleccion(old=>e.target.checked?[...old,c.id_cuota]:old.filter(id=>id!==c.id_cuota))}/>
-        <span className="flex-1 text-xs"><strong className="block">Cuota {c.numero_cuota}</strong><span>Vence {fecha(c.fecha_vencimiento)}{c.en_revision?' · Comprobante en revisión':''}</span></span><strong className="whitespace-nowrap text-sm">{moneySeparacion(c.saldo_pendiente,moneda)}</strong>
+        <span className="flex-1 text-xs"><strong className="block">Cuota {c.numero_cuota}</strong><span>Vence {fecha(c.fecha_vencimiento)}{c.en_revision?' · Cobro por resolver':''}</span></span><strong className="whitespace-nowrap text-sm">{moneySeparacion(c.saldo_pendiente,moneda)}</strong>
        </label>)}
       </div>
      </div>
