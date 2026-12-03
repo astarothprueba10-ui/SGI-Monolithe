@@ -1,9 +1,8 @@
 import {useEffect,useState} from 'react';
-import {RefreshCwIcon} from 'lucide-react';
+import {FiltrosSeparacion,useFiltrosSeparacion} from './FiltrosSeparacion';
 import {crmBackend,type CrmAlertasCuotas} from '../../services/crmBackend';
 import {useAuth} from '../../contexts/AuthContext';
 import {Card,CardHeader} from '../ui/Card';
-import {IconButton} from '../ui/Button';
 import {Table,TH,TR,TD} from '../ui/Table';
 import {Pagination} from '../ui/Pagination';
 import {moneySeparacion} from './separacionesFinanceFormat';
@@ -11,6 +10,9 @@ const PAGE_SIZE=15;
 const fecha=(d:string)=>d.split('-').reverse().join('/');
 export function CuotasVencidasPanel(){
  const {can}=useAuth();
+ const filtros=useFiltrosSeparacion();
+ const [buscar,setBuscar]=useState('');const [consulta,setConsulta]=useState('');
+ useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setConsulta(buscar.trim().slice(0,120));},350);return()=>window.clearTimeout(t);},[buscar]);
  const permitido=can('finance.view');
  const [datos,setDatos]=useState<CrmAlertasCuotas|null>(null);
  const [pagina,setPagina]=useState(1);
@@ -18,21 +20,22 @@ export function CuotasVencidasPanel(){
  const [cargando,setCargando]=useState(true);
  const [error,setError]=useState('');
  useEffect(()=>{
-  if(!permitido){setCargando(false);return;}
+  if(!permitido||filtros.invalido){setDatos(null);setError('');setCargando(false);return;}
   let vivo=true;setCargando(true);setError('');
-  void crmBackend.listarCuotasVencidasFinanzas({pagina,tamano:PAGE_SIZE}).then(r=>{
-   if(vivo){setDatos(r);if(pagina>Math.max(1,r.paginas))setPagina(Math.max(1,r.paginas));}
+  void crmBackend.listarCuotasVencidasFinanzas({pagina,tamano:PAGE_SIZE,busqueda:consulta,idProyecto:filtros.proyecto||undefined,metodo:filtros.metodo,desde:filtros.desde||undefined,hasta:filtros.hasta||undefined,idCuenta:filtros.cuenta||undefined}).then(r=>{
+   if(vivo){filtros.setProyectos(r.proyectos??[]);filtros.setCuentas(r.cuentasFiltro??[]);setDatos(r);if(pagina>Math.max(1,r.paginas))setPagina(Math.max(1,r.paginas));}
   }).catch(e=>{if(vivo){setDatos(null);setError(e instanceof Error?e.message:'No se pudieron consultar cuotas vencidas.');}}).finally(()=>{if(vivo)setCargando(false);});
   return()=>{vivo=false;};
- },[permitido,pagina,revision]);
+ },[permitido,pagina,revision,consulta,filtros.proyecto,filtros.metodo,filtros.desde,filtros.hasta,filtros.cuenta,filtros.invalido]);
  useEffect(()=>{if(!permitido)return;const actualizar=()=>setRevision(n=>n+1);window.addEventListener('focus',actualizar);const timer=window.setInterval(()=>{if(document.visibilityState==='visible')actualizar();},30000);return()=>{window.removeEventListener('focus',actualizar);window.clearInterval(timer);};},[permitido]);
  return <Card>
-  <CardHeader title="Cuotas vencidas" description="Cuotas exigibles con saldo confirmado pendiente y fecha de vencimiento anterior a hoy." actions={<IconButton icon={RefreshCwIcon} label="Actualizar cuotas vencidas" disabled={cargando||!permitido} onClick={()=>setRevision(n=>n+1)}/>}/>
+  <CardHeader title="Cuotas vencidas" description="Cuotas exigibles con saldo confirmado pendiente y fecha de vencimiento anterior a hoy."/>
   {!permitido?<p className="p-4 text-sm text-brand-600">Esta consulta requiere acceso a Finanzas.</p>:<>
+   <div className="p-4"><FiltrosSeparacion f={filtros} mostrarCuenta fechaLabel="Vencimiento" search={buscar} onSearchChange={setBuscar} searchLabel="Buscar cuotas vencidas" placeholder="Cliente, venta, proyecto o lote…" onChange={()=>setPagina(1)} onReset={()=>{setBuscar('');setConsulta('');setPagina(1);setRevision(n=>n+1);}}/></div>
    {datos&&!cargando&&!error&&<div className="flex flex-wrap gap-6 border-b border-brand-100 px-5 py-3 text-sm text-brand-600"><span>Cuotas vencidas: <strong className="text-brand-900">{datos.vencidas}</strong></span><span>Saldo vencido: <strong className="text-brand-900">{moneySeparacion(datos.montoVencido)}</strong></span></div>}
    {cargando?<p className="p-5 text-sm text-brand-500">Consultando cuotas…</p>:error?<p role="alert" className="p-5 text-sm text-rose-700">{error}</p>:!datos?.items.length?<p className="p-5 text-sm text-brand-500">No hay cuotas vencidas con saldo pendiente.</p>:<>
-    <Table showOverflowHint={false} columnWidths={[120,230,200,230,85,105,125,125,130]} head={<><TH>Vencimiento</TH><TH>Cliente</TH><TH>Venta</TH><TH>Proyecto / lote</TH><TH>Cuota</TH><TH align="right">Días de mora</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Saldo vencido</TH></>}>
-     {datos.items.map(c=><TR key={c.idCuota}><TD>{fecha(c.fechaVencimiento)}</TD><TD className="font-semibold text-brand-900">{c.comprador||'Sin titular identificado'}</TD><TD>{c.codigoVenta}</TD><TD>{c.proyecto??'—'}<p className="text-xs text-brand-500">{c.lote??'—'}</p></TD><TD>{c.numeroCuota}</TD><TD align="right"><span className="inline-flex rounded-full bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700">{c.diasMora} días</span></TD><TD align="right">{moneySeparacion(c.montoCuota)}</TD><TD align="right">{moneySeparacion(c.abonadoConfirmado)}</TD><TD align="right" className="font-semibold text-rose-700">{moneySeparacion(c.saldoCuota)}</TD></TR>)}
+    <Table showOverflowHint={false} columnWidths={[100,185,150,200,80,90,130,150,110,110,115]} head={<><TH>Vencimiento</TH><TH>Cliente</TH><TH>Venta</TH><TH>Proyecto / lote</TH><TH>Cuota</TH><TH align="right">Días de mora</TH><TH>Método asociado</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Saldo vencido</TH></>}>
+     {datos.items.map(c=><TR key={c.idCuota}><TD>{fecha(c.fechaVencimiento)}</TD><TD className="font-semibold text-brand-900">{c.comprador||'Sin titular identificado'}</TD><TD>{c.codigoVenta}</TD><TD>{c.proyecto??'—'}<p className="text-xs text-brand-500">{c.lote??'—'}</p></TD><TD>{c.numeroCuota}</TD><TD align="right"><span className="inline-flex rounded-full bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700">{c.diasMora} días</span></TD><TD>{c.metodosPago??'Sin cobro asociado'}</TD><TD>{c.cuentaReceptora??'Sin cuenta registrada'}</TD><TD align="right">{moneySeparacion(c.montoCuota)}</TD><TD align="right">{moneySeparacion(c.abonadoConfirmado)}</TD><TD align="right" className="font-semibold text-rose-700">{moneySeparacion(c.saldoCuota)}</TD></TR>)}
     </Table>
     <Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>
    </>}
