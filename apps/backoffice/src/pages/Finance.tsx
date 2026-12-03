@@ -53,7 +53,7 @@ export function Finance() {
   const [catalogo,setCatalogo]=useState<{proyectos:string[];monedas:string[];cuentas:{id:number;nombre:string}[]}>({proyectos:[],monedas:['PEN'],cuentas:[]});
   const invalido=Boolean(desde&&hasta&&desde>hasta);
   useEffect(()=>{
-    const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar);},350);
+    const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar.trim().slice(0,120));},350);
     return ()=>window.clearTimeout(timer);
   },[buscar]);
   useEffect(()=>{
@@ -110,7 +110,7 @@ export function Finance() {
       </Card>
       <Card>
         <CardHeader title="Historial de cobros" description="Separaciones, iniciales, cuotas y contado. Los importes declarados de ventas aún no conciliados figuran en revisión."
-          actions={<Button icon={RefreshCwIcon} size="sm" onClick={()=>setRevision(v=>v+1)} disabled={cargando||invalido}>Actualizar</Button>}/>
+          />
         <div className="space-y-3 border-b border-brand-100 px-4 py-3">
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(conceptos).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
