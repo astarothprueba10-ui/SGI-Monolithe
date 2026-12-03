@@ -389,6 +389,7 @@ export interface CrmSeparacionVoucherItem {
 }
 
 export interface CrmPlanInicialDisponible {
+  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string;
   id_venta:number;
   codigo_venta:string;
   id_plan_pago:number;
@@ -593,6 +594,7 @@ export interface CrmOperacionAgrupadaVinculada {
   reutilizado:boolean;
 }
 export interface CrmCobroVentaPendiente {
+  fechaOperacionDeclarada?:string|null;
   subsanacionPendiente?:boolean;
   comprobantesObservados?:number[];
   idVenta:number;
@@ -2319,18 +2321,18 @@ export const crmBackend = {
     if(busqueda.trim().length>120||!Number.isSafeInteger(limite)
       ||limite<1||limite>100)throw new Error('Filtro de iniciales inválido.');
     return coreApi.get<CrmOpcionesRegistroInicial>(
-      `/crm/finanzas/vouchers/inicial/opciones${qs({busqueda:busqueda.trim(),limite})}`);
+      `/crm/finanzas/ventas/iniciales/opciones${qs({busqueda:busqueda.trim(),limite})}`);
   },
 
   prepararCargaVoucherInicial:(datos:CrmPrepararCargaInicialInput)=>
     coreApi.post<CrmCargaVoucherCuota>(
-      '/crm/finanzas/vouchers/inicial/preparar-carga',{...datos}),
+      '/crm/finanzas/ventas/iniciales/preparar-carga',{...datos}),
 
   registrarVoucherInicialPendiente:(idCarga:string)=>{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idCarga))
       throw new Error('Referencia de carga de inicial inválida.');
-    return coreApi.post<CrmRegistroVoucherCuota>(
-      '/crm/finanzas/vouchers/inicial/registrar',{idCarga});
+    return coreApi.post<{idVenta:number;idComprobante:number;reutilizado:boolean}>(
+      '/crm/finanzas/ventas/iniciales/registrar',{idCarga});
   },
 
   /** Retorna únicamente cuotas exigibles de contratos firmados y medios activos. */
