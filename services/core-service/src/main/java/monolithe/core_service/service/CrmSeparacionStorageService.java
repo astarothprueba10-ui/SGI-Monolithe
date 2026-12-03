@@ -53,6 +53,23 @@ public class CrmSeparacionStorageService {
         this.serviceRoleKey = key != null ? key.trim() : "";
     }
 
+    public Map<String,Object> prepararCobroCuotas(Long actor,JsonNode request) {
+        JsonNode pre=ventaService.prepararCobroCuotas(actor,request);
+        JsonNode archivos=pre.path("archivos");
+        if(!archivos.isArray()||archivos.size()<1||archivos.size()>8)
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Carga múltiple inválida.");
+        java.util.List<EnlaceCargaVoucherCuotaResponse> firmas=new java.util.ArrayList<>();
+        for(int i=0;i<archivos.size();i++){
+            JsonNode archivo=archivos.get(i);
+            firmas.add(firmarCargaFinanciada(archivo,archivo.path("tipoMime").asString("")));
+        }
+        return Map.of("idCarga",pre.path("idCarga").asString(""),"archivos",firmas);
+    }
+
+    public EnlaceLecturaVoucherResponse prepararLecturaArchivoCuotas(Long actor,Long voucher,UUID archivo) {
+        return firmarComprobanteVenta(ventaService.rutaArchivoCobroCuotas(actor,voucher,archivo));
+    }
+
     /** 5.3.2: reserva una carga vinculada a venta/cuota y después firma
      * exclusivamente la ruta emitida por PostgreSQL, nunca una ruta del navegador.
      * La firma de Supabase puede durar más; el registro vence a los 30 minutos.
