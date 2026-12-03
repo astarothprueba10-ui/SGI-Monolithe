@@ -148,11 +148,30 @@ BEGIN
    v_snapshot:=v_snapshot||jsonb_build_object(
     'declaracionesPendientes',(SELECT count(*) FROM public.ven_ventas_medios_pago WHERE id_venta=p_id_operacion AND monto_pendiente_revision>0 AND estado_revision IN ('PENDIENTE','APROBADO') AND NOT EXISTS(SELECT 1 FROM public.pag_pagos pg JOIN public.cfg_estados_pago ep USING(id_estado_pago) WHERE pg.id_venta=p_id_operacion AND ep.codigo='CONFIRMADO' AND pg.id_plan_pago IS NULL)),
     'comprobantesVenta',(SELECT count(*) FROM public.ven_ventas_comprobantes WHERE id_venta=p_id_operacion),
-    'importeDeclarado',coalesce((SELECT sum(monto_pendiente_revision) FROM public.ven_ventas_medios_pago WHERE id_venta=p_id_operacion),0));
+    'importeDeclarado',coalesce((SELECT sum(monto_pendiente_revision) FROM public.ven_ventas_medios_pago WHERE id_venta=p_id_operacion),0),
+    'desglosesPendientes',(SELECT count(*) FROM public.fin_ventas_desglose_comprobantes_v1 WHERE id_venta=p_id_operacion AND estado<>'CONCILIADO'));
    v_huella:=md5(v_huella||coalesce((SELECT jsonb_agg(to_jsonb(m))::text FROM public.ven_ventas_medios_pago m WHERE m.id_venta=p_id_operacion),'[]')||coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id_comprobante)::text FROM public.ven_ventas_comprobantes c WHERE c.id_venta=p_id_operacion),'[]'));
+   v_huella:=md5(v_huella||coalesce((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id_desglose)::text FROM public.fin_ventas_desglose_comprobantes_v1 d WHERE d.id_venta=p_id_operacion),'[]'));
  ELSE
-   v_snapshot:=v_snapshot||jsonb_build_object('declaracionesPendientes',0,'comprobantesVenta',0,'importeDeclarado',0);
+   v_snapshot:=v_snapshot||jsonb_build_object('declaracionesPendientes',0,'comprobantesVenta',0,'importeDeclarado',0,'desglosesPendientes',0);
  END IF;
+ -- Separaciones agrupadas se valoran por su distribución, nunca por el pago completo.
+ WITH importes AS (
+  SELECT p.id_pago,p.monto,e.codigo estado
+  FROM public.pag_pagos p JOIN public.cfg_estados_pago e USING(id_estado_pago)
+  WHERE NOT EXISTS(SELECT 1 FROM public.pag_separaciones_grupo_abonos_v1 g WHERE g.id_pago=p.id_pago)
+    AND ((p_tipo='VENTA' AND p.id_venta=p_id_operacion) OR p.id_reserva=v_reserva)
+  UNION ALL
+  SELECT p.id_pago,d.monto,e.codigo
+  FROM public.pag_separaciones_grupo_distribucion_v1 d JOIN public.pag_pagos p USING(id_pago) JOIN public.cfg_estados_pago e USING(id_estado_pago)
+  WHERE d.id_reserva=v_reserva
+ ), datos AS (
+  SELECT i.*,EXISTS(SELECT 1 FROM public.fin_movimientos f JOIN public.cfg_estados_movimiento_financiero e USING(id_estado_movimiento_financiero) JOIN public.fin_categorias c USING(id_categoria) JOIN public.cfg_tipos_movimiento_financiero t USING(id_tipo_movimiento_financiero) WHERE f.id_pago=i.id_pago AND e.codigo='CONFIRMADO' AND t.codigo='INGRESO') AS conciliado
+  FROM importes i
+ )
+ SELECT v_snapshot||jsonb_build_object('importeConfirmado',coalesce(sum(monto) FILTER(WHERE estado='CONFIRMADO'),0),'importeConciliado',coalesce(sum(monto) FILTER(WHERE estado='CONFIRMADO' AND conciliado),0),'importeEnRevision',coalesce(sum(monto) FILTER(WHERE estado='REGISTRADO'),0)) INTO v_snapshot FROM datos;
+ v_snapshot:=v_snapshot||jsonb_build_object('moneda',coalesce((SELECT m.codigo FROM public.ven_ventas v JOIN public.cfg_monedas m USING(id_moneda) WHERE p_tipo='VENTA' AND v.id_venta=p_id_operacion),(SELECT m.codigo FROM public.ven_reservas r JOIN public.cfg_monedas m USING(id_moneda) WHERE p_tipo='SEPARACION' AND r.id_reserva=p_id_operacion)));
+ v_huella:=md5(v_huella||v_snapshot::text);
  RETURN v_snapshot || jsonb_build_object('huella',v_huella);
 END;
 $function$;
@@ -568,6 +587,7 @@ BEGIN
         v_estado_nuevo:='PENDIENTE_FINANZAS';
         v_evento:='DERIVADA_FINANZAS';
     ELSIF v_accion='DERIVAR_LEGAL' THEN
+        IF v_s.tipo_operacion<>'VENTA' THEN RAISE EXCEPTION 'TRANSICION_INVALIDA|La revision contractual corresponde a ventas.'; END IF;
         IF v_s.estado='PENDIENTE_LEGAL' THEN
             RAISE EXCEPTION 'TRANSICION_INVALIDA|La solicitud ya esta pendiente de Legal.';
         END IF;
@@ -622,6 +642,7 @@ BEGIN
             IF v_revision_huella IS DISTINCT FROM
                  (v_resumen_financiero->>'huella')
                OR (v_resumen_financiero->>'declaracionesPendientes')::bigint>0
+               OR (v_resumen_financiero->>'desglosesPendientes')::bigint>0
                OR (v_resumen_financiero->>'pagosNoAnulados')::bigint>0
                OR (v_resumen_financiero->>'vouchersNoRechazados')::bigint>0
                OR (v_resumen_financiero->>'planesAbiertos')::bigint>0
@@ -875,6 +896,7 @@ BEGIN
 
    -- Bloquear si existen pagos, comprobantes, planes o cuotas no conciliados.
    IF (v_resumen->>'declaracionesPendientes')::bigint>0
+     OR (v_resumen->>'desglosesPendientes')::bigint>0
      OR (v_resumen->>'pagosNoAnulados')::bigint>0
      OR (v_resumen->>'vouchersNoRechazados')::bigint>0
      OR (v_resumen->>'planesAbiertos')::bigint>0
@@ -1049,6 +1071,55 @@ BEGIN
 
   RETURN v_resultado;
 END;
+$function$;
+CREATE OR REPLACE FUNCTION public.fn_crm_puede_acceder_expediente_legal_v1(p_actor bigint, p_solicitud bigint)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+SELECT coalesce((
+ SELECT (
+   (
+     public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.approve'::varchar)
+     AND EXISTS(
+       SELECT 1 FROM public.seg_usuarios_roles ur
+       JOIN public.seg_roles r ON r.id_rol=ur.id_rol
+       WHERE ur.id_usuario=p_actor AND ur.activo AND ur.fecha_revocacion IS NULL
+         AND r.activo AND (coalesce(public.fn_usuario_tiene_permiso_seguridad(ur.id_usuario,'annulments.approve'::varchar),false) OR coalesce(public.fn_usuario_tiene_permiso_seguridad(ur.id_usuario,'annulments.reject'::varchar),false))
+     )
+     AND public.fn_crm_puede_consultar_operacion_anulacion_v1(
+       p_actor,s.tipo_operacion,s.id_venta
+     )
+   )
+   OR
+   (
+     public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.review_legal'::varchar)
+     AND EXISTS(
+       SELECT 1 FROM public.seg_usuarios_roles ur
+       JOIN public.seg_roles r ON r.id_rol=ur.id_rol
+       WHERE ur.id_usuario=p_actor AND ur.activo AND ur.fecha_revocacion IS NULL
+         AND r.activo AND coalesce(public.fn_usuario_tiene_permiso_seguridad(ur.id_usuario,'annulments.review_legal'::varchar),false)
+     )
+     AND NOT EXISTS(
+       SELECT 1 FROM public.seg_usuarios_roles ur
+       JOIN public.seg_roles r ON r.id_rol=ur.id_rol
+       WHERE ur.id_usuario=p_actor AND ur.activo AND ur.fecha_revocacion IS NULL
+         AND r.activo AND (coalesce(public.fn_usuario_tiene_permiso_seguridad(ur.id_usuario,'annulments.approve'::varchar),false) OR coalesce(public.fn_usuario_tiene_permiso_seguridad(ur.id_usuario,'annulments.reject'::varchar),false))
+     )
+     AND p_actor IS DISTINCT FROM s.id_usuario_solicitante
+     AND s.estado='PENDIENTE_LEGAL'
+   )
+ )
+ FROM public.crm_solicitudes_anulacion s
+ WHERE s.id_solicitud=p_solicitud
+   AND s.tipo_operacion='VENTA'
+   AND s.requiere_revision_legal
+),false)
+WHERE p_actor IS NOT NULL AND p_actor>0
+  AND coalesce(public.fn_usuario_tiene_permiso_seguridad(
+    p_actor,'annulments.view'::varchar),false)
+  AND p_solicitud IS NOT NULL AND p_solicitud>0;
 $function$;
 -- Programacion separada de la caducidad de reservas. No se ejecuta inmediatamente.
 SELECT cron.schedule('sgi-mora-tres-cuotas','*/15 * * * *','SELECT sgi_finanzas_privado.sp_crm_detectar_mora_tres_cuotas_v1();');
