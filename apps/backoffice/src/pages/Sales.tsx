@@ -1259,7 +1259,13 @@ export function Sales() {
         let archivo=p.archivo,hashSha256=p.hashSha256;
         if(p.metodo==='EFECTIVO'&&!archivo){
           const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
-          archivo=await crearConstanciaEfectivo(idProspecto,idPrincipal,centavos,lotes.map(l=>l.idLote));
+          archivo=await crearConstanciaEfectivo({
+             concepto:'SEPARACION',centavos,moneda:'PEN',
+             cliente:clienteOperacion?.nombre_completo??'Cliente no identificado',
+             codigoProspecto:clienteOperacion?.codigo,
+             proyecto:availableProjects.find(pr=>pr.idProyecto===Number(formProjectId))?.nombre??'Proyecto no disponible',
+             lotes:[lotesDisponiblesProyecto.find(l=>l.idLote===idPrincipal)?.codigo??'Lote no disponible',...lotesAdicionales.map(l=>l.codigo)]
+           });
           const digest=await crypto.subtle.digest('SHA-256',await archivo.arrayBuffer());
           hashSha256=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
         }
@@ -1338,7 +1344,14 @@ export function Sales() {
       const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
       if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
         const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
-        archivosPago.push(await crearConstanciaEfectivo(solicitud.datos.idProspecto,solicitud.datos.idLote,Math.round(importe*100),[solicitud.datos.idLote]));
+        archivosPago.push(await crearConstanciaEfectivo({
+           concepto:solicitud.datos.modalidad==='FINANCIADA'?'INICIAL':'CONTADO',
+           cliente:[solicitud.datos.datosComprador.nombres,solicitud.datos.datosComprador.apellidoPaterno,solicitud.datos.datosComprador.apellidoMaterno].filter(Boolean).join(' '),
+           documento:[solicitud.datos.datosComprador.tipoDocumento,solicitud.datos.datosComprador.numeroDocumento].filter(Boolean).join(' '),
+           codigoProspecto:solicitud.codigoProspecto,
+           proyecto:availableProjects.find(p=>p.idProyecto===solicitud.datos.datosComprador?.idProyectoInteres)?.nombre??'Proyecto no disponible',
+           lotes:[solicitud.codigoLote],centavos:Math.round(importe*100),moneda:'PEN'
+         }));
       }
       for (const archivo of archivosPago) {
         const cargado = await crmBackend.subirComprobanteVenta(solicitud.datos, archivo);
