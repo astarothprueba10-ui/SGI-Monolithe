@@ -1,9 +1,10 @@
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import {useEffect,useState} from 'react';
-import {CheckCircle2,Eye,FileWarning,Plus,RefreshCw,XCircle} from 'lucide-react';
+import {CheckCircle2,Eye,FileWarning,Plus,XCircle} from 'lucide-react';
 import {Button,IconButton} from '../ui/Button';
 import {Modal} from '../ui/Modal';
-import {SearchInput,Select} from '../ui/Field';
+import {Select} from '../ui/Field';
+import {FiltrosSeparacion,useFiltrosSeparacion} from './FiltrosSeparacion';
 import {StatusBadge} from '../ui/Badge';
 import {toast} from 'sonner';
 import {crmBackend,type CrmVoucherCuotaItem} from '../../services/crmBackend';
@@ -26,6 +27,7 @@ const fecha=(valor:string)=>{
 const PAGE_SIZE=15;
 export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
   const {can}=useAuth();
+  const filtros=useFiltrosSeparacion();
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
   const [detalle,setDetalle]=useState<CrmVoucherCuotaItem|null>(null);
   const [revisando,setRevisando]=useState<CrmVoucherCuotaItem|null>(null);
@@ -42,17 +44,18 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
   const [revision,setRevision]=useState(0);
 
   useEffect(()=>{
+    if(filtros.invalido){setItems([]);setTotal(0);setCargando(false);setError(null);return;}
     let activo=true;setCargando(true);setError(null);
     void crmBackend.listarVouchersCuotas({
-      estado,busqueda:textoAplicado,pagina,tamano:PAGE_SIZE,destino
+      estado,busqueda:textoAplicado,pagina,tamano:PAGE_SIZE,destino,idProyecto:filtros.proyecto||undefined,metodo:filtros.metodo,desde:filtros.desde||undefined,hasta:filtros.hasta||undefined,idCuenta:filtros.cuenta||undefined
     }).then(r=>{
-      if(activo){setItems(r.items);setTotal(r.total);if(pagina>r.paginas)setPagina(Math.max(1,r.paginas));}
+      if(activo){filtros.setProyectos(r.proyectos??[]);filtros.setCuentas(r.cuentasFiltro??[]);setItems(r.items);setTotal(r.total);if(pagina>r.paginas)setPagina(Math.max(1,r.paginas));}
     }).catch((err:unknown)=>{
       if(activo){setItems([]);setError(err instanceof Error?err.message:
         'No fue posible consultar los comprobantes de cuotas.');}
     }).finally(()=>{if(activo)setCargando(false);});
     return ()=>{activo=false;};
-  },[estado,textoAplicado,pagina,revision,destino]);
+  },[estado,textoAplicado,pagina,revision,destino,filtros.proyecto,filtros.metodo,filtros.desde,filtros.hasta,filtros.cuenta,filtros.invalido]);
 
   useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setTextoAplicado(busqueda.trim());},350);return()=>window.clearTimeout(t);},[busqueda]);
   const abrir=async(item:CrmVoucherCuotaItem,idArchivo?:string)=>{
@@ -91,12 +94,10 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
         </button>}
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap items-center gap-3">
-      <SearchInput className="min-w-[220px] flex-1" value={busqueda} onValueChange={setBusqueda} placeholder="Comprobante, venta, pago o cliente..." label="Buscar comprobantes"/>
-      <Select className="w-full sm:w-[180px]" aria-label="Estado del comprobante" value={estado} onChange={e=>{setEstado(e.target.value as Estado);setPagina(1);}}>
-        {estados.map(s=><option key={s} value={s}>{s==='TODOS'?'Todos los estados':s==='PENDIENTE'?'Por revisar':s==='APROBADO'?'Aprobados':'Rechazados'}</option>)}
-      </Select>
-      <IconButton icon={RefreshCw} label="Restablecer filtros y recargar" className="border-brand-200 bg-white" onClick={()=>{setEstado('TODOS');setBusqueda('');setTextoAplicado('');setPagina(1);setRevision(n=>n+1);}}/>
+    <div className="mt-4">
+      <FiltrosSeparacion f={filtros} mostrarCuenta fechaLabel="Carga" search={busqueda} onSearchChange={setBusqueda} searchLabel="Buscar comprobantes" placeholder="Comprobante, venta, pago o cliente..." onChange={()=>setPagina(1)}
+       onReset={()=>{setEstado('TODOS');setBusqueda('');setTextoAplicado('');setPagina(1);setRevision(n=>n+1);}}
+       estado={<Select className="w-full sm:w-[160px]" aria-label="Estado del comprobante" value={estado} onChange={e=>{setEstado(e.target.value as Estado);setPagina(1);}}>{estados.map(s=><option key={s} value={s}>{s==='TODOS'?'Todos los estados':s==='PENDIENTE'?'Por revisar':s==='APROBADO'?'Aprobados':'Rechazados'}</option>)}</Select>}/>
     </div>
 
     {cargando&&<p className="mt-4 text-xs text-brand-600">Consultando comprobantes…</p>}
@@ -109,13 +110,13 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
       </p>}
     {!cargando&&!error&&items.length>0&&
       <div className="mt-4 rounded-lg border border-brand-100">
-        <Table showOverflowHint={false} columnWidths={[110,220,185,245,145,120,145,88]} head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="center">Acción</TH></>}>
+        <Table showOverflowHint={false} columnWidths={[100,200,165,210,130,150,110,125,88]} head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="center">Acción</TH></>}>
           {items.map(v=><TR key={v.id_voucher}>
             <TD>{fecha(v.fecha_carga)}</TD>
             <TD><p className="break-all font-semibold">{v.codigo_pago}</p><p className="text-xs text-brand-500">{v.nombre_cliente||'Sin titular identificado'}</p></TD>
             <TD><p>{v.tipo_destino==='INICIAL'?'Inicial adicional':v.tipo_destino==='CUOTA'?(v.cuotas&&v.cuotas.length>1?'Cuotas '+v.cuotas.map(c=>c.numero).join(', '):`Cuota ${v.numero_cuota??''}`):'Histórico'}</p><p className="text-xs text-brand-500">{v.codigo_venta}</p></TD>
             <TD><p>{v.proyecto??'—'}</p><p className="text-xs text-brand-500">{v.lote??'—'}</p></TD>
-            <TD>{v.metodo_pago}</TD>
+            <TD>{v.metodo_pago}</TD><TD>{v.cuenta_receptora??'Sin cuenta registrada'}</TD>
             <TD align="right" className="whitespace-nowrap font-semibold">{moneySeparacion(v.monto_pago,v.moneda)}</TD>
             <TD><span className={v.estado_voucher==='RECHAZADO'?'text-rose-700':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'text-emerald-700':'text-amber-800'}>
               {v.estado_voucher==='RECHAZADO'?'Rechazado':v.estado_voucher==='PENDIENTE'?'Por revisar':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'Procesado':'Requiere revisión'}
@@ -134,7 +135,7 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
       </div>}>
       {detalle&&<div className="space-y-4">
         <div className="flex items-center justify-between gap-2"><p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto_pago,detalle.moneda)}</p><StatusBadge status={detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='RECHAZADO'?'Rechazado':'Aprobado'}/></div>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-brand-500">Cliente</dt><dd>{detalle.nombre_cliente||'—'}</dd></div><div><dt className="text-xs text-brand-500">Venta</dt><dd>{detalle.codigo_venta}</dd></div><div><dt className="text-xs text-brand-500">Proyecto / lote</dt><dd>{detalle.proyecto||'—'} · {detalle.lote||'—'}</dd></div><div><dt className="text-xs text-brand-500">Método / operación</dt><dd>{detalle.metodo_pago} · {detalle.codigo_metodo==='EFECTIVO'?'No aplica':detalle.numero_operacion||'—'}</dd></div></dl>
+        <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-brand-500">Cliente</dt><dd>{detalle.nombre_cliente||'—'}</dd></div><div><dt className="text-xs text-brand-500">Venta</dt><dd>{detalle.codigo_venta}</dd></div><div><dt className="text-xs text-brand-500">Proyecto / lote</dt><dd>{detalle.proyecto||'—'} · {detalle.lote||'—'}</dd></div><div><dt className="text-xs text-brand-500">Método / operación</dt><dd>{detalle.metodo_pago} · {detalle.codigo_metodo==='EFECTIVO'?'No aplica':detalle.numero_operacion||'—'}</dd></div><div><dt className="text-xs text-brand-500">Cuenta receptora</dt><dd>{detalle.cuenta_receptora??'Sin cuenta registrada'}</dd></div></dl>
         {detalle.cuotas?.length?<div className="rounded-lg border border-brand-100">{detalle.cuotas.map(c=><div key={c.idCuota} className="flex justify-between border-b border-brand-100 px-3 py-2 text-xs last:border-b-0"><span>Cuota {c.numero}</span><strong>{moneySeparacion(c.monto,detalle.moneda)}</strong></div>)}</div>:detalle.numero_cuota&&<p className="text-xs">Cuota {detalle.numero_cuota}</p>}
         <div className="space-y-2"><p className="text-sm font-semibold">{detalle.codigo_metodo==='EFECTIVO'?'Declaración interna de efectivo':'Comprobantes privados'}</p>
           {detalle.archivos?.length?detalle.archivos.map(a=><div key={a.idArchivo} className="flex items-center gap-2 rounded-md border border-brand-100 px-3 py-2"><span className="min-w-0 flex-1 break-all text-xs">{nombreVisibleComprobante(a.nombre,detalle.cuotas?.length===1?'Cuota '+detalle.cuotas[0].numero:detalle.cuotas&&detalle.cuotas.length>1?'Cuotas':detalle.numero_cuota?'Cuota '+detalle.numero_cuota:undefined)}</span><IconButton icon={Eye} label="Ver comprobante original" disabled={leyendo!==null} onClick={()=>void abrir(detalle,a.idArchivo)}/></div>):<Button variant="secondary" icon={Eye} disabled={leyendo!==null||!detalle.archivo_disponible} onClick={()=>void abrir(detalle)}>Ver comprobante original</Button>}
