@@ -18,7 +18,9 @@ export interface ResumenFinancieroAnulacion {
  pagosHistoricos:number; vouchersHistoricos:number; pagosNoAnulados:number; vouchersNoRechazados:number;
  planesAbiertos:number; cuotasNoAnuladas:number; planesHistoricos:number; cuotasHistoricas:number;
  declaracionesPendientes:number; comprobantesVenta:number; importeDeclarado:number; creditoDistribuido:number;
+ desglosesPendientes:number; importeConfirmado:number; importeConciliado:number; importeEnRevision:number; moneda:string|null;
 }
+export interface PropuestaLiquidacionAnulacion { recibido:number; devolucion:number; retencion:number; moneda:string; sustento:string; fecha:string; estado:'PROPUESTA'; vigente:boolean }
 export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
   indicadores?:IndicadoresAnulacion;
@@ -39,6 +41,7 @@ export interface SolicitudAnulacion {
   origen?:'SISTEMA'|'USUARIO';
   mora?:MoraAnulacion|null;
   resumenFinanciero?:ResumenFinancieroAnulacion;
+  liquidacion?:PropuestaLiquidacionAnulacion|null;
   categoriaMotivo: CategoriaMotivo;
   motivo: string;
   estado: EstadoSolicitud;
@@ -167,6 +170,8 @@ export const anulacionesBackend = {
 
   decidir: (idSolicitud: number, body: {versionEsperada: number; accion: AccionGerencia; justificacion: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/decision`, body),
+
+  proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
 
   revisarFinanzas: (idSolicitud: number, body: {versionEsperada: number; resultado: ResultadoRevision; sustento: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/revision-financiera`, body),
