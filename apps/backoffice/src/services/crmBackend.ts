@@ -422,6 +422,7 @@ export interface CrmCuotaDisponibleParaPago {
   fecha_vencimiento:string;
   monto_cuota:number;
   saldo_pendiente:number;
+  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string;
 }
 export interface CrmMetodoPagoDisponible {
   idMetodoPago:number;
@@ -1027,6 +1028,7 @@ export interface CrmAlertaCuota {
   codigoVenta:string;
   idCliente:number|null;
   comprador:string|null;
+  lote?:string|null; proyecto?:string|null;
   numeroCuota:number;
   fechaVencimiento:string;
   montoCuota:number;
