@@ -2444,6 +2444,15 @@ public class CrmVentaService {
     }
 
     @Transactional(readOnly = true)
+    public JsonNode listarSolicitudesAnulacion(Long actor,String tipo,String estado,String busqueda,Integer pagina,Integer tamano,String proyecto,String origen,String categoria,java.time.LocalDate desde,java.time.LocalDate hasta) {
+        validarActor(actor);validarPaginacionAnulaciones(pagina,tamano);
+        if((busqueda!=null&&busqueda.length()>120)||(desde!=null&&hasta!=null&&desde.isAfter(hasta)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Filtros de anulaciones inválidos.");
+        return ejecutar("SELECT public.sp_crm_listar_solicitudes_anulacion_v2(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date))::text",
+            actor,tipo,estado,busqueda,pagina,tamano,proyecto,origen,categoria,desde,hasta);
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode listarHistorialAnulaciones(
             Long actor, String tipo, Long idOperacion,
             Integer pagina, Integer tamano) {
