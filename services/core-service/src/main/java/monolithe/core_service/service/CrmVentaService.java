@@ -2528,6 +2528,16 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode enviarEvaluacionFinancieraAnulacion(Long actor,Long idSolicitud,Integer version,String resultado,java.math.BigDecimal devolucion,java.math.BigDecimal retencion,String sustento) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||resultado==null||sustento==null||("CONFORME".equals(resultado)&&(devolucion==null||retencion==null)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Evaluación financiera inválida.");
+        return ejecutar("""
+            SELECT public.sp_crm_enviar_evaluacion_financiera_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS varchar),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text
+            """,actor,idSolicitud,version,resultado,devolucion,retencion,sustento.trim());
+    }
+
+    @Transactional
     public JsonNode proponerLiquidacionAnulacion(Long actor,Long idSolicitud,Integer version,java.math.BigDecimal devolucion,java.math.BigDecimal retencion,String sustento) {
         validarActor(actor);
         if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||devolucion==null||retencion==null||sustento==null)
