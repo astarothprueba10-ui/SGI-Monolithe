@@ -1388,7 +1388,7 @@ public class CrmVentaController {
 
         public record RegistrarEvidenciaLegalRequest(
 
-                        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp = "INFORME_LEGAL|ACUERDO_RESOLUCION|CARTA_NOTARIAL|OTRO_SUSTENTO") String tipoDocumento,
+                        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp = "INFORME_LEGAL|ACUERDO_RESOLUCION|CARTA_NOTARIAL|OTRO_SUSTENTO|SUSTENTO_CIERRE|COMPROBANTE_DEVOLUCION") String tipoDocumento,
 
                         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 320) String claveArchivo,
 
@@ -1396,7 +1396,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/anulaciones/{idSolicitud}/evidencias-legales")
-        @PreAuthorize("hasAuthority('annulments.view') and hasAnyAuthority('annulments.approve','annulments.review_legal')")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAnyAuthority('annulments.approve','annulments.review_legal','annulments.review_finance')")
         public ResponseEntity<JsonNode> listarEvidenciasLegales(
                         @AuthenticationPrincipal Jwt jwt,
                         @PathVariable Long idSolicitud) {
@@ -1410,7 +1410,7 @@ public class CrmVentaController {
         }
 
         @PostMapping("/anulaciones/{idSolicitud}/evidencias-legales/{idEvidencia}/preparar-lectura")
-        @PreAuthorize("hasAuthority('annulments.view') and hasAnyAuthority('annulments.approve','annulments.review_legal')")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAnyAuthority('annulments.approve','annulments.review_legal','annulments.review_finance')")
         public ResponseEntity<CrmAnulacionStorageService.EnlaceLecturaEvidenciaLegal> prepararLecturaEvidenciaLegal(
                         @AuthenticationPrincipal Jwt jwt,
                         @PathVariable Long idSolicitud,
@@ -1524,6 +1524,29 @@ public class CrmVentaController {
                                                 request.versionEsperada(), request.accion(),
                                                 request.justificacion()));
         }
+
+        @GetMapping("/anulaciones/solicitudes/{idSolicitud}/cuentas-egreso")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
+        public ResponseEntity<JsonNode> cuentasEgresoAnulacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idSolicitud) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.cuentasEgresoAnulacion(obtenerActor(jwt),idSolicitud));
+        }
+
+        @PostMapping("/anulaciones/solicitudes/{idSolicitud}/regularizacion")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAnyAuthority('annulments.approve','annulments.review_legal','annulments.review_finance')")
+        public ResponseEntity<JsonNode> regularizarAnulacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idSolicitud,
+                @Valid @RequestBody RegularizacionAnulacionRequest request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.regularizarAnulacion(obtenerActor(jwt),idSolicitud,request.versionEsperada(),request.accion(),request.sustento(),request.idEvidencia(),request.idCuenta(),request.fecha(),request.referencia(),request.mecanismo(),Boolean.TRUE.equals(request.liberarLote())));
+        }
+        public record RegularizacionAnulacionRequest(
+          @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Integer versionEsperada,
+          @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="LEGAL|AUTORIZAR|LIQUIDAR|CERRAR|REABRIR") String accion,
+          @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=40,max=2000) String sustento,
+          @jakarta.validation.constraints.Positive Long idEvidencia,
+          @jakarta.validation.constraints.Positive Long idCuenta,
+          java.time.LocalDate fecha,
+          @jakarta.validation.constraints.Size(max=100) String referencia,
+          @jakarta.validation.constraints.Pattern(regexp="MUTUO_DISENSO|RESOLUCION_JUDICIAL|REQUERIMIENTO_NOTARIAL|CLAUSULA_RESOLUTORIA|CANCELACION_COMERCIAL|CADUCIDAD_SEPARACION") String mecanismo,
+          Boolean liberarLote) {}
 
         @PostMapping("/anulaciones/solicitudes/{idSolicitud}/liquidacion")
         @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
