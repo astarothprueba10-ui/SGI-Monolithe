@@ -78,9 +78,9 @@ export function useFinanceAlertsBell() {
         module:'sales',to:aviso.ruta==='/ventas?tab=cambios-reserva'?aviso.ruta:'/ventas',tone:'warning'
       });
       // Solo expedientes autorizados por el backend y con acciones de este rol.
-      const estados=[...(revisorFinanzas?['PENDIENTE_FINANZAS']:[]),...(revisorLegal?['PENDIENTE_LEGAL']:[]),...(gerente?['SOLICITADA','EN_REVISION']:[]),...((gerente||revisorFinanzas||revisorLegal)?['REGULARIZACION']:[])];
+      const estados=[...(revisorFinanzas?['PENDIENTE_FINANZAS']:[]),...(revisorLegal?['PENDIENTE_LEGAL']:[]),...(gerente?['SOLICITADA','EN_REVISION','PENDIENTE_LEGAL']:[]),...((gerente||revisorFinanzas||revisorLegal)?['REGULARIZACION']:[])];
       const casos:SolicitudAnulacion[]=[];
-      for(const estado of estados){
+      for(const estado of new Set(estados)){
         const primera=await anulacionesBackend.listar({estado,pagina:1,tamano:100});
         casos.push(...primera.items);
         for(let pagina=2;pagina<=primera.paginas;pagina++){
@@ -97,11 +97,14 @@ export function useFinanceAlertsBell() {
           paso='FINANZAS';title='Anulación en evaluación financiera';description='Verifica los cobros y envía la evaluación.';
         }else if(s.estado==='PENDIENTE_LEGAL'&&revisorLegal&&s.idUsuarioSolicitante!==Number(user.id)){
           paso='LEGAL';title='Anulación en revisión legal';description='Revisa el expediente y emite el dictamen.';
+        }else if(gerente&&s.estado==='PENDIENTE_LEGAL'){
+          paso='DOCUMENTOS_LEGAL';title='Expediente en revisión legal';description='Comprueba que Legal disponga de los documentos necesarios.';importance='Acción requerida';
         }else if(gerente&&['SOLICITADA','EN_REVISION'].includes(s.estado)){
           paso='GERENCIA';title=s.estado==='SOLICITADA'?'Nueva solicitud de anulación':'Anulación pendiente de aprobación';description=s.estado==='SOLICITADA'?'Revisa la clasificación y decide o deriva.':'Revisa los dictámenes y aprueba, observa o rechaza.';importance='Acción requerida';
         }else if((s.estado==='APROBADA'||(s.estado==='EJECUTADA'&&s.categoriaMotivo==='PLAZO_VENCIDO'))&&!z?.cerrada){
           if(!l?.vigente&&s.estado==='EJECUTADA'&&revisorFinanzas&&!z?.autorizada){paso='PROPONER';title='Liquidación de separación vencida';description='Concilia los ingresos y propone la liquidación.';}
           else if(!l?.vigente&&s.estado==='APROBADA'&&gerente){paso='CIERRE_SIMPLE';title='Anulación aprobada';description='Comprueba si procede la ejecución o si requiere regularización.';importance='Acción requerida';}
+          else if(l?.vigente&&!z?.legal&&gerente){paso='DOCUMENTOS_CIERRE';title='Documentación de cierre pendiente';description='Adjunta el sustento de cierre para revisión jurídica.';importance='Acción requerida';}
           else if(l?.vigente&&!z?.legal&&revisorLegal&&s.idUsuarioSolicitante!==Number(user.id)){paso='ACREDITAR';title='Sustento jurídico de cierre';description='Verifica la documentación y acredita la resolución.';}
           else if(z?.legal&&z.vigente&&!z.autorizada&&gerente){paso='AUTORIZAR';title=Number(l?.devolucion??0)>0?'Devolución por autorizar':'Liquidación por autorizar';description='Revisa el importe y registra tu decisión.';importance='Acción requerida';}
           else if(z?.autorizada&&z.vigente&&!z.liquidada&&revisorFinanzas&&s.idUsuarioSolicitante!==Number(user.id)){paso='LIQUIDAR';title='Liquidación autorizada';description='Acredita el egreso real si corresponde.';importance='Acción requerida';}
