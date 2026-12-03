@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, MoreVerticalIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
-import { Button } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState } from '../ui/Feedback';
 import { Modal } from '../ui/Modal';
@@ -17,38 +16,6 @@ import { moneySeparacion as currency } from './separacionesFinanceFormat';
 import { Pagination } from '../ui/Pagination';
 import { FiltrosSeparacion,useFiltrosSeparacion } from './FiltrosSeparacion';
 const PAGE_SIZE=15;
-
-type AccionMenu={label:string;run:()=>void;icon:typeof EyeIcon};
-function MenuCobro({acciones}:{acciones:AccionMenu[]}){
-  const [pos,setPos]=useState<{left:number;top:number}|null>(null);
-  const trigger=useRef<HTMLButtonElement>(null);
-  const menu=useRef<HTMLDivElement>(null);
-  const cerrar=()=>{setPos(null);trigger.current?.focus();};
-  useEffect(()=>{
-    if(!pos)return;
-    menu.current?.querySelector('button')?.focus();
-    const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setPos(null);trigger.current?.focus();}};
-    const close=()=>setPos(null);
-    window.addEventListener('keydown',key);window.addEventListener('resize',close);window.addEventListener('scroll',close,true);
-    return()=>{window.removeEventListener('keydown',key);window.removeEventListener('resize',close);window.removeEventListener('scroll',close,true);};
-  },[pos]);
-  if(!acciones.length)return null;
-  return <>
-    <button ref={trigger} type="button" aria-label="Más acciones del cobro" aria-haspopup="menu" aria-expanded={!!pos}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50"
-      onClick={e=>{if(pos){cerrar();return;}const r=e.currentTarget.getBoundingClientRect();const alto=acciones.length*38+12;
-       setPos({left:Math.max(8,Math.min(r.right-180,window.innerWidth-188)),top:r.bottom+alto+8<=window.innerHeight?r.bottom+4:Math.max(8,r.top-alto-4)});}}>
-      <MoreVerticalIcon className="h-4 w-4"/>
-    </button>
-    {pos&&createPortal(<>
-      <div className="fixed inset-0 z-[100]" onClick={cerrar} aria-hidden="true"/>
-      <div ref={menu} role="menu" className="fixed z-[101] w-[180px] rounded-lg border border-brand-100 bg-white p-1 shadow-lg" style={pos}
-        onKeyDown={e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();const botones=Array.from(menu.current?.querySelectorAll('button')??[]);const n=botones.indexOf(document.activeElement as HTMLButtonElement);botones[(n+(e.key==='ArrowDown'?1:-1)+botones.length)%botones.length]?.focus();}}>
-        {acciones.map(a=><button key={a.label} role="menuitem" type="button" className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-brand-800 hover:bg-brand-50 focus:bg-brand-50" onClick={()=>{cerrar();a.run();}}><a.icon className="h-4 w-4"/>{a.label}</button>)}
-      </div>
-    </>,document.body)}
-  </>;
-}
 
 type Accion = 'APROBAR' | 'OBSERVAR' | 'CONCILIAR';
 const fecha = (value: string) =>
@@ -308,7 +275,7 @@ export function CobrosVentasPendientesPanel() {
   return <div className="space-y-4">
     <Card>
       <CardHeader title="Cobros de ventas pendientes"
-        description="Aprueba el cobro al verificar su comprobante y el ingreso en la cuenta receptora."
+        description="Aprueba y concilia el cobro tras verificar el comprobante y el ingreso en la cuenta receptora."
       />
       <div className="p-4">
         <FiltrosSeparacion f={filtros} fechaLabel="Venta" search={busqueda} onSearchChange={setBusqueda}
@@ -336,9 +303,9 @@ export function CobrosVentasPendientesPanel() {
       {!cargando && !error && datos?.total===0 &&
         <EmptyState title="Sin cobros pendientes" description="No existen operaciones por revisar o conciliar para esta búsqueda."/>}
       {!cargando && !error && Boolean(datos?.total) &&
-        <Table showOverflowHint={false} columnWidths={[100,195,190,240,130,150,120,130,180]} head={<>
+        <Table showOverflowHint={false} columnWidths={[100,195,190,240,130,150,120,130,88]} head={<>
           <TH>Fecha</TH><TH>Venta / contrato</TH><TH>Comprador</TH><TH>Proyecto / lote</TH>
-          <TH>Tipo de abono</TH><TH>Método de pago</TH><TH align="right">Importe</TH><TH>Revisión</TH><TH>Acción</TH>
+          <TH>Tipo de abono</TH><TH>Método de pago</TH><TH align="right">Importe</TH><TH>Revisión</TH><TH align="center">Acción</TH>
         </>}>
           {datos?.items.map(item=><TR key={item.idVenta}>
             <TD className="whitespace-nowrap">{fecha(item.fechaVenta)}</TD>
@@ -349,10 +316,7 @@ export function CobrosVentasPendientesPanel() {
             <TD>{item.metodoPago}</TD>
             <TD align="right" className="whitespace-nowrap font-semibold tabular-nums">{currency(item.montoPendiente)}</TD>
             <TD><span className={'inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium '+(item.estadoRevision==='APROBADO'?'bg-sky-50 text-sky-800':item.subsanacionPendiente===true?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{item.estadoRevision==='APROBADO'?'Por conciliar':item.subsanacionPendiente===true?'Observado':'Por verificar'}</span></TD>
-            <TD><div className="flex items-center gap-1.5 whitespace-nowrap">
-              <Button size="sm" variant="secondary" icon={EyeIcon} onClick={()=>setDetalleVenta(item)}>Ver comprobante</Button>
-              <MenuCobro acciones={!can('finance.edit')?[]:item.comprobantes>1?[{label:'Revisar comprobantes',icon:EyeIcon,run:()=>abrirDesglose(item)}]:item.estadoRevision==='APROBADO'&&item.comprobantes===1?[{label:'Conciliar',icon:CheckCircle2Icon,run:()=>empezar(item,'CONCILIAR')}]:item.estadoRevision==='PENDIENTE'?[...(item.comprobantes===1&&!item.subsanacionPendiente?[{label:'Aprobar',icon:CheckCircle2Icon,run:()=>empezar(item,'APROBAR' as const)}]:[]),{label:'Observar',icon:AlertTriangleIcon,run:()=>empezar(item,'OBSERVAR')}]:[]}/>
-            </div></TD>
+            <TD align="center"><IconButton icon={EyeIcon} label="Ver detalle del cobro" className="border-brand-200 bg-white text-brand-700" onClick={()=>setDetalleVenta(item)}/></TD>
           </TR>)}
         </Table>}
       {datos&&!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>}
@@ -361,7 +325,15 @@ export function CobrosVentasPendientesPanel() {
 
     <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-xl"
       title="Detalle del cobro" description={detalleVenta?.codigoVenta}
-      footer={<Button variant="secondary" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>}>
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="secondary" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>
+        {detalleVenta&&can('finance.edit')&&detalleVenta.estadoRevision==='PENDIENTE'&&detalleVenta.comprobantes<=1&&<>
+          <Button variant="secondary" icon={AlertTriangleIcon} onClick={()=>empezar(detalleVenta,'OBSERVAR')}>Observar</Button>
+          {detalleVenta.comprobantes===1&&!detalleVenta.subsanacionPendiente&&<Button variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar y conciliar</Button>}
+        </>}
+        {detalleVenta&&can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
+          <Button variant="primary" icon={CheckCircle2Icon} disabled={!cuentas?.cuentas.length} onClick={()=>empezar(detalleVenta,'CONCILIAR')}>Conciliar cobro</Button>}
+      </div>}>
       {detalleVenta&&<div className="space-y-4">
         <p className="text-sm font-semibold text-brand-900">{currency(detalleVenta.montoPendiente)} · {detalleVenta.metodoPago}</p>
         <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobación histórica · pendiente de conciliación':detalleVenta.subsanacionPendiente===true?'Observado':'Por verificar'}</p>
@@ -369,13 +341,7 @@ export function CobrosVentasPendientesPanel() {
         {detalleVenta.subsanacionPendiente&&<Alert tone="warning" title="Pendiente de subsanación">Comercial debe corregir el comprobante observado desde el expediente de venta antes de aprobarlo.</Alert>}
         {detalleVenta.comprobantes===0?<p className="text-sm text-amber-800">Venta sin comprobante original. No se puede aprobar el cobro.</p>:
           detalleVenta.comprobantes===1?<Button variant="secondary" icon={EyeIcon} disabled={abriendo===detalleVenta.idVenta} onClick={()=>void abrirArchivo(detalleVenta)}>Ver comprobante original</Button>:
-          <Button variant="secondary" onClick={()=>{abrirDesglose(detalleVenta);setDetalleVenta(null);}}>Gestionar comprobantes individuales</Button>}
-        {can('finance.edit')&&detalleVenta.estadoRevision==='PENDIENTE'&&detalleVenta.comprobantes<=1&&<div className="flex flex-wrap gap-2">
-          {detalleVenta.comprobantes===1&&!detalleVenta.subsanacionPendiente&&<Button size="sm" variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar</Button>}
-          <Button size="sm" variant="secondary" icon={AlertTriangleIcon} onClick={()=>empezar(detalleVenta,'OBSERVAR')}>Observar</Button>
-        </div>}
-        {can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
-          <Button variant="primary" disabled={!cuentas?.cuentas.length} onClick={()=>empezar(detalleVenta,'CONCILIAR')}>Conciliar cobro</Button>}
+          <Button variant="secondary" onClick={()=>{abrirDesglose(detalleVenta);setDetalleVenta(null);}}>Revisar comprobantes individuales</Button>}
         <div className="space-y-2 border-t border-brand-100 pt-3">
           <h3 className="text-sm font-semibold text-brand-900">Historial de observaciones</h3>
           {cargandoObservaciones?<p className="text-xs text-brand-500">Consultando…</p>:errorObservaciones?<p role="alert" className="text-xs text-rose-700">{errorObservaciones}</p>:
@@ -463,7 +429,7 @@ export function CobrosVentasPendientesPanel() {
               {can('finance.edit')&&d.estado==='PENDIENTE'&&!archivosAbiertos?.comprobantesObservados?.includes(d.idComprobante)&&<>
                 <Button size="sm" variant="secondary" icon={CheckCircle2Icon}
                   onClick={()=>empezarDetalle(archivosAbiertos!,d,'APROBAR')}>
-                  Aprobar
+                  Aprobar y conciliar
                 </Button>
                 <Button size="sm" variant="ghost"
                   onClick={()=>empezarDetalle(archivosAbiertos!,d,'OBSERVAR')}>
@@ -547,7 +513,7 @@ export function CobrosVentasPendientesPanel() {
     <Modal open={detalleDocumento!==null} onClose={()=>{if(!procesando)setDetalleDocumento(null);}}
       width="max-w-xl"
       title={detalleDocumento?.accion==='CONCILIAR'?'Conciliar abono individual':
-        detalleDocumento?.accion==='APROBAR'?'Aprobar cobro individual':'Observar evidencia'}
+        detalleDocumento?.accion==='APROBAR'?'Aprobar y conciliar abono individual':'Observar evidencia'}
       description={detalleDocumento
         ?`${detalleDocumento.venta.codigoVenta} · ${currency(detalleDocumento.desglose.monto)}`
         :undefined}
@@ -620,7 +586,7 @@ export function CobrosVentasPendientesPanel() {
 
     <Modal open={seleccion!==null} onClose={()=>{if(!procesando)setSeleccion(null);}}
       width="max-w-xl"
-      title={accion==='CONCILIAR'?'Confirmar cobro pendiente':accion==='APROBAR'?'Aprobar cobro':'Registrar observación'}
+      title={accion==='CONCILIAR'?'Confirmar cobro pendiente':accion==='APROBAR'?'Aprobar y conciliar cobro':'Registrar observación'}
       description={seleccion ? `${seleccion.codigoVenta} · ${currency(seleccion.montoPendiente)}` : undefined}
       footer={<>
         <Button variant="secondary" disabled={procesando}
@@ -628,7 +594,7 @@ export function CobrosVentasPendientesPanel() {
         <Button variant="primary" disabled={procesando||!confirmado||(
           accion!=='OBSERVAR'&&(!idCuenta||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
-          {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar':'Guardar observación'}
+          {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar y conciliar':'Guardar observación'}
         </Button>
       </>}>
       <div className="space-y-4">
