@@ -224,6 +224,7 @@ public class CrmVentaController {
         public JsonNode registrarSeparacionAcumulada(@AuthenticationPrincipal Jwt jwt,
                 @Valid @RequestBody monolithe.core_service.dto.RegistrarSeparacionAcumuladaRequest req) {
             Long actor=obtenerActor(jwt);
+            if(req.abonos().stream().anyMatch(a->a.idCuentaFinanciera()==null||a.idCuentaFinanciera()<=0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione la cuenta receptora de cada abono.");
             JsonNode previo=service.buscarSeparacionAcumulada(actor,req);
             if(previo.path("encontrado").asBoolean(false)) return previo.path("resultado");
             separacionStorageService.verificarComprobantesAcumulados(actor,req);
@@ -275,49 +276,10 @@ public class CrmVentaController {
                         @RequestParam(required=false) String metodo,
                         @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
-                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
+                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
+                        @RequestParam(required=false) Long idCuenta) {
 
-                if(metodo!=null||desde!=null||hasta!=null||idProyecto!=null) return service.listarConciliacionesSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto);
-                return service.listarConciliacionesSeparacion(
-                                obtenerActor(jwt),
-                                estado,
-                                busqueda,
-                                pagina,
-                                tamano);
-        }
-
-        /** Declaración de inicial en la bandeja común de ventas. */
-        @GetMapping("/finanzas/ventas/iniciales/opciones")
-        @PreAuthorize("hasAuthority('finance.create')")
-        public ResponseEntity<JsonNode> opcionesRegistroVoucherInicial(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required=false) String busqueda,
-            @RequestParam(defaultValue="60") Integer limite) {
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(service.opcionesRegistroVoucherInicial(
-                    obtenerActor(jwt),busqueda,limite));
-        }
-
-        /** Prepara objeto Storage para la inicial, aún sin pago confirmado. */
-        @PostMapping("/finanzas/ventas/iniciales/preparar-carga")
-        @PreAuthorize("hasAuthority('finance.create')")
-        public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararVoucherInicial(
-            @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody PrepararCargaVoucherInicialRequest request) {
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(separacionStorageService.prepararCargaInicial(
-                    obtenerActor(jwt),request));
-        }
-
-        /** Declaración documental en ventas; no registra dinero hasta conciliación. */
-        @PostMapping("/finanzas/ventas/iniciales/registrar")
-        @PreAuthorize("hasAuthority('finance.create')")
-        public ResponseEntity<JsonNode> registrarVoucherInicial(
-            @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody RegistrarVoucherCuotaPendienteRequest request) {
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(service.registrarVoucherInicialPendiente(
-                    obtenerActor(jwt),request.idCarga()));
+                return service.listarConciliacionesSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto,idCuenta);
         }
 
         /** Búsqueda controlada de cuotas y métodos de pago, sólo Finanzas. */
@@ -396,10 +358,15 @@ public class CrmVentaController {
                 @RequestParam(required=false) String busqueda,
                 @RequestParam(defaultValue="1") Integer pagina,
                 @RequestParam(defaultValue="20") Integer tamano,
-                @RequestParam(required=false) String destino) {
+                @RequestParam(required=false) String destino,
+                @RequestParam(required=false) Long idProyecto,
+                @RequestParam(defaultValue="TODOS") String metodo,
+                @RequestParam(required=false) Long idCuenta,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarVouchersCuotas(
-                            obtenerActor(jwt),estado,busqueda,pagina,tamano,destino));
+                            obtenerActor(jwt),estado,busqueda,pagina,tamano,destino,idProyecto,metodo,desde,hasta,idCuenta));
         }
 
         /** Conciliación integral: los indicadores no alteran la contabilidad. */
@@ -500,15 +467,10 @@ public class CrmVentaController {
                         @RequestParam(required=false) String metodo,
                         @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
-                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
+                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
+                        @RequestParam(required=false) Long idCuenta) {
 
-                if(metodo!=null||desde!=null||hasta!=null||idProyecto!=null) return service.listarVouchersSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto);
-                return service.listarVouchersSeparacion(
-                                obtenerActor(jwt),
-                                estado,
-                                busqueda,
-                                pagina,
-                                tamano);
+                return service.listarVouchersSeparacion(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto,idCuenta);
         }
 
         public record PrepararSubsanacionSeparacionRequest(@jakarta.validation.constraints.NotBlank String tipoMime) {}
@@ -862,6 +824,12 @@ public class CrmVentaController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Se requiere MFA financiero para registrar cuentas.");
         }
 
+        @GetMapping("/ventas/cuentas-receptoras")
+        @PreAuthorize("hasAuthority('sales.create')")
+        public ResponseEntity<JsonNode> cuentasReceptorasComercial(@AuthenticationPrincipal Jwt jwt) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.cuentasReceptorasComercial(obtenerActor(jwt)));
+        }
+
         @GetMapping("/finanzas/ventas/cuentas-receptoras")
         @PreAuthorize("hasAuthority('finance.view')")
         public ResponseEntity<JsonNode> cuentasReceptorasVentaFinanzas(
@@ -920,10 +888,11 @@ public class CrmVentaController {
                 @RequestParam(required=false) String tipoAbono,
                 @RequestParam(required=false) String metodo,
                 @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
-                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
+                        @RequestParam(required=false) Long idCuenta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarCobrosVentaPendientes(
-                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta));
+                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta,idCuenta));
         }
 
         @GetMapping("/finanzas/movimientos")
@@ -950,9 +919,11 @@ public class CrmVentaController {
                 @RequestParam(defaultValue = "") String proyecto,
                 @RequestParam(defaultValue = "PEN") String moneda,
                 @RequestParam(defaultValue = "1") Integer pagina,
-                @RequestParam(defaultValue = "20") Integer tamano) {
+                @RequestParam(defaultValue = "20") Integer tamano,
+                @RequestParam(defaultValue="TODOS") String metodo,
+                @RequestParam(required=false) Long idCuenta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(service.historialCobros(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano));
+                    .body(service.historialCobros(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano,metodo,idCuenta));
         }
 
     /** Alerta dinámica de cuotas: sin información fuera de la cartera del JWT. */
