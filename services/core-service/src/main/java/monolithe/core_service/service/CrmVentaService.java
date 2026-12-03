@@ -2537,6 +2537,22 @@ public class CrmVentaService {
           """,actor,idSolicitud,version,devolucion,retencion,sustento.trim());
     }
 
+    @Transactional(readOnly=true)
+    public JsonNode cuentasEgresoAnulacion(Long actor,Long idSolicitud) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Expediente inválido.");
+        return ejecutar("SELECT public.sp_crm_cuentas_egreso_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,idSolicitud);
+    }
+
+    @Transactional
+    public JsonNode regularizarAnulacion(Long actor,Long idSolicitud,Integer version,String accion,String sustento,Long evidencia,Long cuenta,java.time.LocalDate fecha,String referencia,String mecanismo,boolean liberar) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||accion==null||sustento==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Regularización inválida.");
+        return ejecutar("""
+          SELECT public.sp_crm_regularizar_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS varchar),CAST(? AS text),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS boolean))::text
+          """,actor,idSolicitud,version,accion,sustento.trim(),evidencia,cuenta,fecha,referencia,mecanismo,liberar);
+    }
+
     private void validarPaginacionAnulaciones(Integer pagina, Integer tamano) {
         if (pagina == null || pagina < 1 || pagina > 100000
                 || tamano == null || tamano < 1 || tamano > 100) {
