@@ -179,6 +179,7 @@ public class CrmVentaService {
         if(request==null || !request.isArray() || request.size()<1 || request.size()>20
             || request.toString().length()>400000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise las condiciones de los lotes.");
+        for(JsonNode v:request) if(v.path("datosPago").path("comprobantes").size()>0&&v.path("datosPago").path("idCuentaFinanciera").asLong(0)<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione la cuenta receptora de cada venta.");
         return ejecutar("""
             SELECT public.sp_crm_registrar_ventas_multiples_v2(
               CAST(? AS bigint),CAST(? AS jsonb))::text
@@ -219,6 +220,7 @@ public class CrmVentaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Indique metodo de pago y comprobantes de la venta.");
         }
+        if(req.datosPago().path("comprobantes").size()>0&&req.datosPago().path("idCuentaFinanciera").asLong(0)<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione una cuenta receptora.");
         return ejecutar("""
                 SELECT public.sp_crm_registrar_venta_pendiente_v14(
                     CAST(? AS bigint),
@@ -1422,6 +1424,49 @@ public class CrmVentaService {
         return ejecutar("""
                 SELECT public.sp_fin_cuentas_venta_receptoras_v1(CAST(? AS bigint))::text
                 """,actor);
+    }
+
+    @Transactional(readOnly=true)
+    public JsonNode cuentasReceptorasComercial(Long actor) {
+        validarActor(actor);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_crm_cuentas_receptoras_v1(CAST(? AS bigint))::text",actor);
+    }
+
+    @Transactional(readOnly=true)
+    public JsonNode listarVouchersCuotas(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String destino,Long proyecto,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta) {
+        validarActor(actor);
+        validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("""
+          SELECT sgi_finanzas_privado.sp_fin_listar_vouchers_destino_v2(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text
+          """,actor,estado,busqueda,pagina,tamano,destino==null?"TODOS":destino,proyecto,metodo==null?"TODOS":metodo,desde,hasta,cuenta);
+    }
+    private void validarFiltrosCuenta(String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta){
+        if((cuenta!=null&&cuenta<=0)||(desde!=null&&hasta!=null&&desde.isAfter(hasta))||(metodo!=null&&!java.util.Set.of("TODOS","TRANSFERENCIA","DEPOSITO","YAPE_PLIN","EFECTIVO","OTRO").contains(metodo)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Filtros de cuenta, método o fechas inválidos.");
+    }
+    @Transactional(readOnly=true)
+    public JsonNode listarVouchersSeparacion(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long proyecto,Long cuenta) {
+        validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_vouchers_separacion_filtros_v3(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint),CAST(? AS bigint))::text",actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta,proyecto,cuenta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode listarConciliacionesSeparacion(Long actor,String estado,String busqueda,Integer pagina,Integer tamano,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long proyecto,Long cuenta) {
+        validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_conciliaciones_separacion_filtros_v3(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint),CAST(? AS bigint))::text",actor,estado,busqueda,pagina,tamano,metodo==null?"TODOS":metodo,desde,hasta,proyecto,cuenta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode listarCobrosVentaPendientes(Long actor,String busqueda,Integer pagina,Integer tamano,Long proyecto,String tipo,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta) {
+        validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v2(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text",actor,busqueda,pagina,tamano,proyecto,tipo==null?"TODOS":tipo,metodo==null?"TODOS":metodo,desde,hasta,cuenta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode historialCobros(Long actor,String busqueda,String concepto,String estado,String desde,String hasta,String proyecto,String moneda,Integer pagina,Integer tamano,String metodo,Long cuenta) {
+        validarActor(actor);
+        java.time.LocalDate inicio,fin;
+        try {inicio=desde==null||desde.isBlank()?null:java.time.LocalDate.parse(desde);fin=hasta==null||hasta.isBlank()?null:java.time.LocalDate.parse(hasta);}
+        catch(java.time.format.DateTimeParseException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Fecha inválida.");}
+        validarFiltrosCuenta(metodo,inicio,fin,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_historial_cobros_v2(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint))::text",actor,busqueda==null?"":busqueda.trim(),concepto,estado,inicio,fin,proyecto==null?"":proyecto,moneda,pagina,tamano,metodo==null?"TODOS":metodo,cuenta);
     }
 
     @Transactional(readOnly = true)
