@@ -123,7 +123,7 @@ BEGIN
    INSERT INTO sgi_finanzas_privado.pag_cobros_cuotas_archivos_v2 VALUES(aid,k,pos,nombre,mime,bytes,clave);
   END LOOP;
  END IF;
- RETURN jsonb_build_object('idCarga',k,'archivos',(SELECT jsonb_agg(jsonb_build_object('idCarga',id_archivo,'bucket','vouchers-ventas-private','claveArchivo',clave,'tipoMime',mime) ORDER BY posicion) FROM sgi_finanzas_privado.pag_cobros_cuotas_archivos_v2 WHERE id_carga=k));
+ RETURN jsonb_build_object('idCarga',k,'archivos',(SELECT jsonb_agg(jsonb_build_object('idCarga',a.id_archivo,'bucket','vouchers-ventas-private','claveArchivo',a.clave,'tipoMime',a.mime) ORDER BY a.posicion) FROM sgi_finanzas_privado.pag_cobros_cuotas_archivos_v2 a WHERE a.id_carga=k));
 END $$;
 
 CREATE FUNCTION sgi_finanzas_privado.sp_fin_registrar_cobro_cuotas_v2(p_actor bigint,p_carga uuid)
@@ -386,6 +386,8 @@ BEGIN
  THEN RAISE EXCEPTION 'DENEGADO|Sin permiso para registrar comprobantes.'; END IF;
  IF p_id_carga IS NULL THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Carga inválida.'; END IF;
  IF EXISTS(SELECT 1 FROM sgi_finanzas_privado.pag_cobros_cuotas_grupos_v2 WHERE id_carga=p_id_carga) THEN RETURN sgi_finanzas_privado.sp_fin_registrar_cobro_cuotas_v2(p_actor,p_id_carga); END IF;
+ SELECT * INTO r FROM public.pag_cargas_voucher_cuota WHERE id_carga=p_id_carga;
+ IF FOUND THEN PERFORM 1 FROM public.pag_planes_pago WHERE id_plan_pago=r.id_plan_pago FOR UPDATE; END IF;
  SELECT * INTO r FROM public.pag_cargas_voucher_cuota
    WHERE id_carga=p_id_carga FOR UPDATE;
  IF NOT FOUND OR r.id_actor<>p_actor THEN
@@ -423,6 +425,8 @@ BEGIN
        AND ct.fecha_firma IS NOT NULL);
  IF v_moneda IS NULL THEN
    RAISE EXCEPTION 'CUOTA_NO_DISPONIBLE|La venta cambió de estado antes del registro.'; END IF;
+ IF sgi_finanzas_privado.fn_fin_cuota_grupo_disponible_v2(r.id_plan_pago,r.id_cuota,r.id_carga) IS NULL THEN
+   RAISE EXCEPTION 'CUOTA_NO_DISPONIBLE|La cuota tiene un comprobante pendiente de revisión.'; END IF;
  v_saldo:=public.fn_fin_saldo_cuota_confirmado_v1(r.id_cuota);
  IF v_saldo IS NULL OR r.monto>v_saldo THEN
    RAISE EXCEPTION 'IMPORTE_INVALIDO|La cuota ya no admite este importe.'; END IF;
