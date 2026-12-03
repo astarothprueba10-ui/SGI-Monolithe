@@ -675,7 +675,13 @@ export interface CrmConciliacionCobroVenta {
   monto:number;
   codigoCategoria:string;
 }
+export interface CrmCuentaAdministrable {
+  idCuenta:number;codigo:string;nombre:string;tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';idMoneda:number;
+  banco:string|null;titular:string|null;terminaEn:string;cciTerminaEn:string;moneda:'PEN'|'USD';
+  activa:boolean;tieneMovimientos:boolean;revision:string;
+}
 export interface CrmCuentasVenta {
+  administracion?:CrmCuentaAdministrable[];
   puedeConfigurar:boolean;
   cuentas:Array<{
     idCuenta:number;codigo:string;nombre:string;tipo:string;idMoneda:number;
@@ -2070,10 +2076,12 @@ export const crmBackend = {
     '/crm/finanzas/ventas/cuentas-receptoras'
   ),
 
-  gestionarCuentaReceptora: (datos: {accion:'ALTA';tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;cci:string|null;moneda:'PEN'|'USD';codigo:string}) =>
+  gestionarCuentaReceptora: (datos: {accion:'ALTA'|'EDITAR';idCuenta?:number;revision?:string;tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;cci:string|null;moneda:'PEN'|'USD';codigo:string}) =>
     authSecuredApi.post<CrmCuentaReceptoraCreada>('/financing-mfa/cuentas-receptoras',datos),
-  desactivarCuentaReceptora: (idCuenta:number,codigo:string) =>
-    authSecuredApi.post<{idCuenta:number;nombre:string;desactivada:true;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'BAJA',idCuenta,codigo}),
+  desactivarCuentaReceptora: (idCuenta:number,codigo:string,revision:string) =>
+    authSecuredApi.post<{idCuenta:number;nombre:string;activa:boolean;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'BAJA',idCuenta,codigo,revision}),
+  reactivarCuentaReceptora: (idCuenta:number,codigo:string,revision:string) =>
+    authSecuredApi.post<{idCuenta:number;nombre:string;activa:boolean;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'REACTIVAR',idCuenta,codigo,revision}),
 
   subsanacionesVenta:(idVenta:number)=>coreApi.get<CrmSubsanacionesVenta>(`/crm/ventas/${idVenta}/subsanaciones`),
   subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null)=>{

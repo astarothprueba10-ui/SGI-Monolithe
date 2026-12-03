@@ -5,3 +5,6 @@ Pendiente: autorización para migración, reconstrucción de auth-service, core-
 
 ## Corrección 191
 Los logs PostgreSQL registraron dos errores 23505 sobre `ux_fin_cuentas_receptoras_alta_v1`: el índice único previo por id_cuenta_financiera impedía auditar una baja después de un alta. La migración 191 sustituye esa unicidad por (id_cuenta_financiera, accion), permitiendo un evento de cada tipo sin duplicados. No se reabre ninguna ruta sin MFA. El cambio requiere aplicar 191, sin recompilar servicios. No se desactivaron cuentas durante el diagnóstico.
+
+## 192: gestión reversible
+Catálogo administrativo separado de las cuentas habilitadas para conciliación; reactivación y edición con el mismo TOTP, control de versión de fila y auditoría repetible. Los identificadores privados no se devuelven al navegador; el formulario conserva los valores existentes si no se reemplazan, y permite quitar el CCI explícitamente. Si la cuenta tiene movimientos, transferencias, saldos iniciales o desgloses vinculados, solo se permite modificar el nombre. Se conserva el historial y no se ofrece eliminación. Pendientes migración y pruebas de integración.

@@ -414,14 +414,15 @@ public class FinancingTotpService {
     /** Una única operación de cuenta: verifica TOTP y ejecuta la mutación en la misma transacción. */
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public String gestionarCuentaReceptora(Jwt jwt,String codigo,String accion,Long idCuenta,
-            String tipo,String nombre,String entidad,String titular,String numero,String cci,String moneda) {
+            String tipo,String nombre,String entidad,String titular,String numero,String cci,String moneda,String revision) {
         long id=actor(jwt);
         if(!Boolean.TRUE.equals(db.queryForObject("SELECT public.fn_fin_gerencia_configura_cuentas_v1(CAST(? AS bigint))",Boolean.class,id)))
             throw fallo(HttpStatus.FORBIDDEN,"No tiene permiso para configurar cuentas.");
         if(codigo==null || !codigo.matches("[0-9]{6}") ||
-           (!"ALTA".equals(accion) && !"BAJA".equals(accion)) ||
-           ("ALTA".equals(accion) && (idCuenta!=null || tipo==null || nombre==null || entidad==null || titular==null || moneda==null)) ||
-           ("BAJA".equals(accion) && (idCuenta==null || idCuenta<1)))
+           accion==null || !java.util.Set.of("ALTA","BAJA","REACTIVAR","EDITAR").contains(accion) ||
+           ("ALTA".equals(accion) && idCuenta!=null) ||
+           (!"ALTA".equals(accion) && (idCuenta==null || idCuenta<1 || revision==null || revision.isBlank())) ||
+           (("ALTA".equals(accion)||"EDITAR".equals(accion)) && (tipo==null || nombre==null || entidad==null || titular==null || moneda==null)))
             throw fallo(HttpStatus.BAD_REQUEST,"Datos de cuenta o código inválidos.");
         if(!crypto.configurado()) throw fallo(HttpStatus.SERVICE_UNAVAILABLE,"El autenticador financiero no está disponible.");
         if(!correoPrincipalVerificado(id)) throw fallo(HttpStatus.FORBIDDEN,"Verifique el correo principal.");
@@ -431,18 +432,20 @@ public class FinancingTotpService {
         long version=((Number)jwt.getClaim("session_version")).longValue();
         try {
             String respuesta=db.queryForObject("""
-              SELECT sgi_finanzas_privado.sp_fin_gestionar_cuenta_mfa_v1(
+              SELECT sgi_finanzas_privado.sp_fin_gestionar_cuenta_mfa_v2(
                 CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar),
                 CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),
-                CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar))::text
-              """,String.class,id,version,paso,accion,idCuenta,tipo,nombre,entidad,titular,numero,cci,moneda);
-            avisarDespuesCommit(id,"ALTA".equals(accion)?"REGISTRO DE CUENTA RECEPTORA":"DESACTIVACIÓN DE CUENTA RECEPTORA");
+                CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar))::text
+              """,String.class,id,version,paso,accion,idCuenta,tipo,nombre,entidad,titular,numero,cci,moneda,revision);
+            avisarDespuesCommit(id,switch(accion){case "ALTA"->"REGISTRO DE CUENTA RECEPTORA";case "BAJA"->"DESACTIVACIÓN DE CUENTA RECEPTORA";case "REACTIVAR"->"REACTIVACIÓN DE CUENTA RECEPTORA";default->"EDICIÓN DE CUENTA RECEPTORA";});
             return respuesta;
         } catch(org.springframework.dao.DataAccessException ex) {
             // La excepción SQL aborta la transacción: no quedan altas/bajas parciales.
             String msg=ex.getMostSpecificCause().getMessage();
             if(msg!=null && (msg.contains("CUENTA_EXISTENTE|")||msg.contains("CUENTA_NO_APTA|")))
                 throw fallo(HttpStatus.CONFLICT,"La cuenta ya existe, está desactivada o cambió.");
+            if(msg!=null && msg.contains("CUENTA_CON_MOVIMIENTOS|"))
+                throw fallo(HttpStatus.CONFLICT,"La cuenta tiene operaciones vinculadas; solo puede cambiar su nombre.");
             if(msg!=null && msg.contains("DATOS_INVALIDOS|"))
                 throw fallo(HttpStatus.BAD_REQUEST,"Los datos de la cuenta no superan la validación.");
             if(msg!=null && (msg.contains("MFA_REQUERIDA|")||msg.contains("ACCESO_DENEGADO|")))
