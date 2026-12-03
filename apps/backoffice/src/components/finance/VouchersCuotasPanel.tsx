@@ -1,5 +1,9 @@
 import {useEffect,useState} from 'react';
-import {CheckCircle2,Eye,FileWarning,Plus,RefreshCw,Search,XCircle} from 'lucide-react';
+import {CheckCircle2,Eye,FileWarning,Plus,RefreshCw,XCircle} from 'lucide-react';
+import {Button,IconButton} from '../ui/Button';
+import {Modal} from '../ui/Modal';
+import {SearchInput,Select} from '../ui/Field';
+import {StatusBadge} from '../ui/Badge';
 import {toast} from 'sonner';
 import {crmBackend,type CrmVoucherCuotaItem} from '../../services/crmBackend';
 import {moneySeparacion} from './separacionesFinanceFormat';
@@ -24,6 +28,7 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
   const {can}=useAuth();
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
   const [inicialAbierto,setInicialAbierto]=useState(false);
+  const [detalle,setDetalle]=useState<CrmVoucherCuotaItem|null>(null);
   const [revisando,setRevisando]=useState<CrmVoucherCuotaItem|null>(null);
   const [decision,setDecision]=useState<'APROBAR'|'RECHAZAR'>('APROBAR');
   const [items,setItems]=useState<CrmVoucherCuotaItem[]>([]);
@@ -50,11 +55,12 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
     return ()=>{activo=false;};
   },[estado,textoAplicado,pagina,revision,destino]);
 
-  const abrir=async(item:CrmVoucherCuotaItem)=>{
-    if(!item.archivo_disponible||leyendo!==null)return;
+  useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setTextoAplicado(busqueda.trim());},350);return()=>window.clearTimeout(t);},[busqueda]);
+  const abrir=async(item:CrmVoucherCuotaItem,idArchivo?:string)=>{
+    if(leyendo!==null)return;
     setLeyendo(item.id_voucher);
     try{
-      const r=await crmBackend.prepararLecturaVoucherCuota(item.id_voucher);
+      const r=idArchivo?await crmBackend.prepararLecturaArchivoCuotas(item.id_voucher,idArchivo):await crmBackend.prepararLecturaVoucherCuota(item.id_voucher);
       if(r.bucket!=='vouchers-ventas-private'||!r.urlDescarga)
         throw new Error('El archivo privado no está disponible.');
       const url=new URL(r.urlDescarga);
@@ -79,11 +85,6 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={()=>setRevision(n=>n+1)}
-          disabled={cargando}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-50">
-          <RefreshCw className="h-4 w-4"/>Actualizar
-        </button>
         {destino!=='CUOTA'&&destino!=='HISTORICO'&&can('finance.create')&&<button type="button"
           onClick={()=>setInicialAbierto(true)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-800">
@@ -96,33 +97,12 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
         </button>}
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap items-end gap-3">
-      <label className="block min-w-[155px] text-xs text-brand-700">
-        Estado del voucher
-        <select value={estado} onChange={e=>{
-          setEstado(e.target.value as Estado);setPagina(1);
-        }} className="mt-1 block w-full rounded-lg border border-brand-200 bg-white px-3 py-2">
-          {estados.map(s=><option key={s} value={s}>
-            {s==='TODOS'?'Todos':s.charAt(0)+s.slice(1).toLowerCase()}
-          </option>)}
-        </select>
-      </label>
-      <form className="flex min-w-[220px] flex-1 gap-2" onSubmit={e=>{
-        e.preventDefault();setPagina(1);setTextoAplicado(busqueda.trim());
-      }}>
-        <label className="flex-1 text-xs text-brand-700">
-          Buscar voucher, venta, pago o cliente
-          <input type="search" value={busqueda} maxLength={120}
-            onChange={e=>setBusqueda(e.target.value)}
-            placeholder="Código o comprador"
-            className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
-          />
-        </label>
-        <button type="submit" title="Buscar" aria-label="Buscar comprobantes"
-          className="mt-5 inline-flex items-center rounded-lg bg-brand-900 px-3 py-2 text-white">
-          <Search className="h-4 w-4"/>
-        </button>
-      </form>
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <SearchInput className="min-w-[220px] flex-1" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Comprobante, venta, pago o cliente..." aria-label="Buscar comprobantes"/>
+      <Select className="w-full sm:w-[180px]" aria-label="Estado del comprobante" value={estado} onChange={e=>{setEstado(e.target.value as Estado);setPagina(1);}}>
+        {estados.map(s=><option key={s} value={s}>{s==='TODOS'?'Todos los estados':s==='PENDIENTE'?'Por revisar':s==='APROBADO'?'Aprobados':'Rechazados'}</option>)}
+      </Select>
+      <IconButton icon={RefreshCw} label="Restablecer filtros y recargar" className="border-brand-200 bg-white" onClick={()=>{setEstado('TODOS');setBusqueda('');setTextoAplicado('');setPagina(1);setRevision(n=>n+1);}}/>
     </div>
 
     {cargando&&<p className="mt-4 text-xs text-brand-600">Consultando comprobantes…</p>}
@@ -135,45 +115,39 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
       </p>}
     {!cargando&&!error&&items.length>0&&
       <div className="mt-4 rounded-lg border border-brand-100">
-        <Table columnWidths={[125,290,220,250,150,135,170,280]} head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Acciones</TH></>}>
+        <Table showOverflowHint={false} columnWidths={[110,220,185,245,145,120,145,88]} head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="center">Acción</TH></>}>
           {items.map(v=><TR key={v.id_voucher}>
             <TD>{fecha(v.fecha_carga)}</TD>
             <TD><p className="break-all font-semibold">{v.codigo_pago}</p><p className="text-xs text-brand-500">{v.nombre_cliente||'Sin titular identificado'}</p></TD>
-            <TD><p>{v.tipo_destino==='INICIAL'?'Inicial adicional':v.tipo_destino==='CUOTA'?`Cuota ${v.numero_cuota??''}`:'Histórico'}</p><p className="text-xs text-brand-500">{v.codigo_venta}</p></TD>
+            <TD><p>{v.tipo_destino==='INICIAL'?'Inicial adicional':v.tipo_destino==='CUOTA'?(v.cuotas&&v.cuotas.length>1?'Cuotas '+v.cuotas.map(c=>c.numero).join(', '):`Cuota ${v.numero_cuota??''}`):'Histórico'}</p><p className="text-xs text-brand-500">{v.codigo_venta}</p></TD>
             <TD><p>{v.proyecto??'—'}</p><p className="text-xs text-brand-500">{v.lote??'—'}</p></TD>
             <TD>{v.metodo_pago}</TD>
             <TD align="right" className="whitespace-nowrap font-semibold">{moneySeparacion(v.monto_pago,v.moneda)}</TD>
             <TD><span className={v.estado_voucher==='RECHAZADO'?'text-rose-700':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'text-emerald-700':'text-amber-800'}>
               {v.estado_voucher==='RECHAZADO'?'Rechazado':v.estado_voucher==='PENDIENTE'?'Por revisar':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'Procesado':'Requiere revisión'}
             </span>{!v.archivo_disponible&&<p className="text-xs text-amber-800"><FileWarning className="inline h-3 w-3"/> Sin archivo verificable</p>}</TD>
-            <TD><div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={()=>void abrir(v)}
-                    disabled={!v.archivo_disponible||leyendo!==null}
-                    className="inline-flex items-center gap-1 rounded-lg border border-brand-200 px-3 py-1.5 font-semibold text-brand-700 disabled:cursor-not-allowed disabled:opacity-40">
-                    <Eye className="h-3.5 w-3.5"/>Ver archivo
-                  </button>
-                  {can('finance.edit')&&v.estado_voucher==='PENDIENTE'
-                      &&v.estado_pago==='REGISTRADO'&&v.tipo_destino!=='HISTORICO'&&<>
-                    <button type="button"
-                      onClick={()=>{setDecision('APROBAR');setRevisando(v);}}
-                      disabled={!v.archivo_disponible}
-                      title="Confirma ingreso y aplica al destino original"
-                      className="inline-flex items-center gap-1 rounded-lg border border-green-200 px-2 py-1.5 font-semibold text-green-800 disabled:opacity-40">
-                      <CheckCircle2 className="h-3.5 w-3.5"/>Confirmar
-                    </button>
-                    <button type="button"
-                      onClick={()=>{setDecision('RECHAZAR');setRevisando(v);}}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 font-semibold text-rose-800">
-                      <XCircle className="h-3.5 w-3.5"/>Rechazar
-                    </button>
-                  </>}
-                </div>
-              </TD>
+            <TD align="center"><IconButton icon={Eye} label="Ver detalle del cobro" className="border-brand-200 bg-white text-brand-700" onClick={()=>setDetalle(v)}/></TD>
             </TR>)}
         </Table>
       </div>}
     {!error&&!cargando&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={total} onPageChange={setPagina}/>}
-    <p className="mt-3 text-xs text-brand-500">El revisor debe ser distinto del registrador.</p>
+    <Modal open={detalle!==null} onClose={()=>setDetalle(null)} width="max-w-xl" title="Detalle del cobro" description={detalle?.codigo_pago}
+      footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={()=>setDetalle(null)}>Cerrar</Button>
+        {detalle&&can('finance.edit')&&detalle.estado_voucher==='PENDIENTE'&&detalle.estado_pago==='REGISTRADO'&&detalle.tipo_destino!=='HISTORICO'&&<>
+          <Button variant="danger" icon={XCircle} onClick={()=>{setDecision('RECHAZAR');setRevisando(detalle);setDetalle(null);}}>Rechazar</Button>
+          <Button variant="primary" icon={CheckCircle2} disabled={!detalle.archivo_disponible} onClick={()=>{setDecision('APROBAR');setRevisando(detalle);setDetalle(null);}}>Confirmar cobro</Button>
+        </>}
+      </div>}>
+      {detalle&&<div className="space-y-4">
+        <div className="flex items-center justify-between gap-2"><p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto_pago,detalle.moneda)}</p><StatusBadge status={detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='RECHAZADO'?'Rechazado':'Aprobado'}/></div>
+        <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-brand-500">Cliente</dt><dd>{detalle.nombre_cliente||'—'}</dd></div><div><dt className="text-xs text-brand-500">Venta</dt><dd>{detalle.codigo_venta}</dd></div><div><dt className="text-xs text-brand-500">Proyecto / lote</dt><dd>{detalle.proyecto||'—'} · {detalle.lote||'—'}</dd></div><div><dt className="text-xs text-brand-500">Método / operación</dt><dd>{detalle.metodo_pago} · {detalle.codigo_metodo==='EFECTIVO'?'No aplica':detalle.numero_operacion||'—'}</dd></div></dl>
+        {detalle.cuotas?.length?<div className="rounded-lg border border-brand-100">{detalle.cuotas.map(c=><div key={c.idCuota} className="flex justify-between border-b border-brand-100 px-3 py-2 text-xs last:border-b-0"><span>Cuota {c.numero}</span><strong>{moneySeparacion(c.monto,detalle.moneda)}</strong></div>)}</div>:detalle.numero_cuota&&<p className="text-xs">Cuota {detalle.numero_cuota}</p>}
+        <div className="space-y-2"><p className="text-sm font-semibold">{detalle.codigo_metodo==='EFECTIVO'?'Declaración interna de efectivo':'Comprobantes privados'}</p>
+          {detalle.archivos?.length?detalle.archivos.map(a=><div key={a.idArchivo} className="flex items-center gap-2 rounded-md border border-brand-100 px-3 py-2"><span className="min-w-0 flex-1 break-all text-xs">{a.nombre}</span><IconButton icon={Eye} label="Ver comprobante original" disabled={leyendo!==null} onClick={()=>void abrir(detalle,a.idArchivo)}/></div>):<Button variant="secondary" icon={Eye} disabled={leyendo!==null||!detalle.archivo_disponible} onClick={()=>void abrir(detalle)}>Ver comprobante original</Button>}
+        </div>
+        {!detalle.archivo_disponible&&<p className="text-xs text-amber-800">Hay evidencia no disponible. No se puede confirmar el cobro.</p>}
+      </div>}
+    </Modal>
     {can('finance.edit')&&<RevisarVoucherCuotaModal
       item={revisando} decision={decision}
       onClose={()=>setRevisando(null)}
