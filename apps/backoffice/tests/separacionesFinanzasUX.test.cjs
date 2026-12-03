@@ -184,6 +184,6 @@ test('administracion reversible de cuentas y auditoria por operacion',()=>{
  const s=read('components/finance/CuentasReceptorasPanel.tsx');
  for(const x of ['PencilIcon','reactivarCuentaReceptora','tieneMovimientos','administracion','quitarCci','INACTIVAS'])assert.ok(s.includes(x));
  const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/192_fin_administracion_cuentas_receptoras_v2.sql'),'utf8');
- for(const x of ['CUENTA_CON_MOVIMIENTOS','REACTIVACION_CUENTA','EDICION_CUENTA','campos_modificados','p_revision IS DISTINCT FROM','WHERE accion=\'CREACION_CUENTA\'','t.xmin::text::numeric','PRIMARY KEY']) {if(x!=='PRIMARY KEY')assert.ok(sql.includes(x),x);}
+ for(const x of ['CUENTA_CON_MOVIMIENTOS','REACTIVACION_CUENTA','EDICION_CUENTA','campos_modificados','p_revision IS DISTINCT FROM','WHERE accion=\'CREACION_CUENTA\'','t.xmin::text::numeric']) assert.ok(sql.includes(x),x);
  assert.doesNotMatch(sql,/DELETE FROM public\.fin_cuentas_financieras/i);
 });

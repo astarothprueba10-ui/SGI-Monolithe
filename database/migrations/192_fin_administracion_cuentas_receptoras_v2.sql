@@ -28,7 +28,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO pg_catalog
  SELECT jsonb_build_object('idCuenta',c.id_cuenta_financiera,'codigo',c.codigo,'nombre',c.nombre,'banco',c.entidad_financiera,
  'titular',c.titular,'terminaEn',right(coalesce(c.numero_cuenta,''),4),'cciTerminaEn',right(coalesce(c.cci,''),4),
  'tipo',t.codigo,'idMoneda',c.id_moneda,'moneda',m.codigo,'activa',c.activo AND c.permite_ingresos,
- 'tieneMovimientos',sgi_finanzas_privado.fn_fin_cuenta_con_uso_v1(c.id_cuenta_financiera),'revision',c.fecha_actualizacion::text)
+ 'tieneMovimientos',sgi_finanzas_privado.fn_fin_cuenta_con_uso_v1(c.id_cuenta_financiera),'revision',extract(epoch FROM c.fecha_actualizacion)::text)
  FROM public.fin_cuentas_financieras c JOIN public.cfg_tipos_cuenta_financiera t USING(id_tipo_cuenta_financiera)
  JOIN public.cfg_monedas m USING(id_moneda) WHERE c.id_cuenta_financiera=p_id
 $fn$;
@@ -108,7 +108,7 @@ BEGIN
   JOIN public.cfg_monedas m USING(id_moneda)
   WHERE cf.id_cuenta_financiera=p_cuenta FOR UPDATE OF cf;
   IF NOT FOUND OR NOT sgi_finanzas_privado.fn_fin_cuenta_administrable_v1(p_cuenta)
-   OR p_revision IS DISTINCT FROM c.fecha_actualizacion::text
+   OR p_revision IS DISTINCT FROM extract(epoch FROM c.fecha_actualizacion)::text
   THEN RAISE EXCEPTION 'CUENTA_NO_APTA|La cuenta cambió o no está disponible. Actualice el catálogo.'; END IF;
   anterior:=sgi_finanzas_privado.fn_fin_cuenta_resumen_admin_v1(p_cuenta);
   IF p_accion='BAJA' THEN
@@ -158,6 +158,10 @@ BEGIN
        AND lower(x.nombre)=lower(v_nombre) AND lower(coalesce(x.entidad_financiera,''))=lower(v_entidad))))
     THEN RAISE EXCEPTION 'CUENTA_EXISTENTE|La cuenta o CCI ya están registrados.'; END IF;
    END IF;
+   IF p_tipo='CAJA' AND EXISTS(SELECT 1 FROM public.fin_cuentas_financieras x WHERE x.id_cuenta_financiera<>p_cuenta
+    AND x.id_tipo_cuenta_financiera=v_tipo AND x.id_moneda=v_moneda AND lower(x.nombre)=lower(v_nombre)
+    AND lower(coalesce(x.entidad_financiera,''))=lower(v_entidad))
+   THEN RAISE EXCEPTION 'CUENTA_EXISTENTE|Ya existe una caja con ese nombre y ubicación.'; END IF;
    cambios:=array_remove(ARRAY[
     CASE WHEN v_nombre IS DISTINCT FROM c.nombre THEN 'nombre' END,
     CASE WHEN v_tipo IS DISTINCT FROM c.id_tipo_cuenta_financiera THEN 'tipo' END,
@@ -191,4 +195,6 @@ END $fn$;
 REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_gestionar_cuenta_mfa_v2(bigint,bigint,bigint,varchar,bigint,varchar,varchar,varchar,varchar,varchar,varchar,varchar,varchar) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_gestionar_cuenta_mfa_v2(bigint,bigint,bigint,varchar,bigint,varchar,varchar,varchar,varchar,varchar,varchar,varchar,varchar) TO sigi_app_user,sgi_backend_user;
 REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_gestionar_cuenta_mfa_v1(bigint,bigint,bigint,varchar,bigint,varchar,varchar,varchar,varchar,varchar,varchar,varchar) FROM PUBLIC,anon,authenticated,service_role,sigi_app_user,sgi_backend_user;
+-- La auditoría no puede ser fabricada o alterada por los roles de aplicación.
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.fin_cuentas_receptoras_auditoria_v1 FROM PUBLIC,anon,authenticated,service_role,sigi_app_user,sgi_backend_user;
 COMMIT;
