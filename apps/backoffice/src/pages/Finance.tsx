@@ -6,7 +6,8 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Table, TD, TH, TR } from '../components/ui/Table';
 import { Pagination } from '../components/ui/Pagination';
-import { SearchInput } from '../components/ui/Field';
+import { SearchInput,Select,Input } from '../components/ui/Field';
+import { metodosSeparacion } from '../components/finance/FiltrosSeparacion';
 import { Alert, EmptyState } from '../components/ui/Feedback';
 import { Tabs } from '../components/ui/Tabs';
 import { Modal } from '../components/ui/Modal';
@@ -26,7 +27,6 @@ const TAMANO_PAGINA=15;
 const esEfectivo=(metodo:string|null)=>metodo?.trim().toLocaleLowerCase('es-PE')==='efectivo';
 const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',ANULADO:'Anulado'};
 const fecha=(v:string|null)=>v?new Date(v).toLocaleDateString('es-PE',{timeZone:'America/Lima'}):'—';
-const control='block h-9 w-full rounded-md border border-brand-200 bg-white px-2 text-sm text-brand-800';
 const tono=(e:string)=>e==='CONFIRMADO'?'bg-emerald-50 text-emerald-700 border-emerald-200':e==='ANULADO'?'bg-rose-50 text-rose-700 border-rose-200':e==='REGISTRADO'?'bg-amber-50 text-amber-800 border-amber-200':'';
 
 export function Finance() {
@@ -44,11 +44,13 @@ export function Finance() {
   const [desde,setDesde]=useState('');
   const [hasta,setHasta]=useState('');
   const [proyecto,setProyecto]=useState('');
+  const [metodo,setMetodo]=useState('TODOS');
+  const [cuenta,setCuenta]=useState('');
   const moneda='PEN'; // Alcance comercial actual; el API conserva soporte multimoneda.
   const [detalle,setDetalle]=useState<CrmHistorialCobro|null>(null);
   const [leyendo,setLeyendo]=useState(false);
   const [grafico,setGrafico]=useState(true);
-  const [catalogo,setCatalogo]=useState<{proyectos:string[];monedas:string[]}>({proyectos:[],monedas:['PEN']});
+  const [catalogo,setCatalogo]=useState<{proyectos:string[];monedas:string[];cuentas:{id:number;nombre:string}[]}>({proyectos:[],monedas:['PEN'],cuentas:[]});
   const invalido=Boolean(desde&&hasta&&desde>hasta);
   useEffect(()=>{
     const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar);},350);
@@ -58,14 +60,14 @@ export function Finance() {
     if(tab!=='movimientos'||invalido)return;
     let vigente=true;
     setCargando(true);setError(null);
-    void crmBackend.listarHistorialCobros({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA})
-      .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
+    void crmBackend.listarHistorialCobros({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined})
+      .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas,cuentas:r.cuentasFiltro??[]});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
       .catch(e=>{if(vigente){setDatos(null);setError(e instanceof Error?e.message:'No se pudo cargar Finanzas.');}})
       .finally(()=>{if(vigente)setCargando(false);});
     return ()=>{vigente=false;};
-  },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido]);
+  },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido,metodo,cuenta]);
   const resumen=!cargando&&!invalido?datos?.resumen:null;
-  const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setPagina(1);setRevision(n=>n+1);};
+  const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
     if(!item.idVoucher||leyendo)return;
     setLeyendo(true);
@@ -115,17 +117,17 @@ export function Finance() {
               onClick={()=>{setConcepto(key);setPagina(1);}}
               className={'rounded-md border px-3 py-1.5 text-xs font-medium '+(concepto===key?'border-brand-800 bg-brand-800 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{label}</button>)}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="xl:col-span-2"><p className="text-xs text-brand-500">Buscar</p>
-              <SearchInput label="Buscar movimiento" value={buscar} onValueChange={setBuscar} placeholder="Cliente, lote, código o referencia…"/></div>
-            <label className="text-xs text-brand-500">Estado<select className={control} value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>
-              {Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
-            <label className="text-xs text-brand-500">Proyecto<select className={control} value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}>
-              <option value="">Todos los proyectos</option>{catalogo.proyectos.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
-            </div>
-          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs text-brand-500">Desde<input className={control} type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
-            <label className="flex items-center gap-2 text-xs text-brand-500">Hasta<input className={control} type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1);}}/></label>
-            <button type="button" aria-label="Restablecer filtros y recargar" title="Restablecer filtros y recargar" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50" onClick={limpiar}><RefreshCwIcon className="h-4 w-4" aria-hidden="true"/></button>
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchInput className="w-full sm:min-w-[180px] sm:flex-1" label="Buscar movimiento" value={buscar} onValueChange={setBuscar} placeholder="Cliente, lote, código o referencia…"/>
+            <Select className="w-full sm:w-[160px]" aria-label="Estado" value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>{Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</Select>
+            <Select className="w-full sm:w-[190px]" aria-label="Proyecto" value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}><option value="">Todos los proyectos</option>{catalogo.proyectos.map(p=><option key={p} value={p}>{p}</option>)}</Select>
+            <Select className="w-full sm:w-[185px]" aria-label="Método de pago" value={metodo} onChange={e=>{setMetodo(e.target.value);setPagina(1);}}>{metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}</Select>
+            <Select className="w-full sm:w-[190px]" aria-label="Cuenta receptora" value={cuenta} onChange={e=>{setCuenta(e.target.value);setPagina(1);}}><option value="">Todas las cuentas</option>{catalogo.cuentas.map(c=><option key={c.id} value={String(c.id)}>{c.nombre}</option>)}</Select>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-brand-600 sm:flex-none">Desde<Input className="min-w-0 sm:w-[150px]" type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-brand-600 sm:flex-none">Hasta<Input className="min-w-0 sm:w-[150px]" type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1);}}/></label>
+            <button type="button" aria-label="Restablecer filtros y recargar" title="Restablecer filtros y recargar" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50 sm:h-9 sm:w-9" onClick={limpiar}><RefreshCwIcon className="h-4 w-4" aria-hidden="true"/></button>
           </div>
           {invalido&&<p role="alert" className="text-xs text-rose-700">La fecha inicial no puede ser posterior a la final.</p>}
         </div>
