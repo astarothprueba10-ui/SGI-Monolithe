@@ -14,9 +14,9 @@ BEGIN
 END $$;
 CREATE FUNCTION sgi_finanzas_privado.fn_fin_validar_cuenta_declarada_v3(p_cuenta bigint,p_moneda integer,p_metodo integer) RETURNS void LANGUAGE plpgsql SET search_path TO pg_catalog,public,pg_temp AS $$
 BEGIN
- IF p_cuenta IS NULL THEN RETURN; END IF; -- Compatibilidad temporal con aplicaciones anteriores.
+ IF p_cuenta IS NULL OR p_cuenta<=0 THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Seleccione una cuenta receptora.'; END IF;
  PERFORM 1 FROM public.fin_cuentas_financieras WHERE id_cuenta_financiera=p_cuenta FOR SHARE;
- IF NOT sgi_finanzas_privado.fn_fin_cuenta_cuota_compatible_v2(p_cuenta,p_moneda,p_metodo) THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Cuenta incompatible con el método o moneda.'; END IF;
+ IF NOT coalesce(sgi_finanzas_privado.fn_fin_cuenta_cuota_compatible_v2(p_cuenta,p_moneda,p_metodo),false) THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Cuenta incompatible con el método o moneda.'; END IF;
 END $$;
 
 CREATE OR REPLACE FUNCTION public.sp_crm_registrar_separacion_acumulada_v1(p_actor bigint, p_solicitud uuid, p_prospecto bigint, p_lotes jsonb, p_abonos jsonb, p_observaciones text)
