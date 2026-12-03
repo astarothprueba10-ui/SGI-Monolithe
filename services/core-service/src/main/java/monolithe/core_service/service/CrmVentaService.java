@@ -2477,6 +2477,13 @@ public class CrmVentaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Datos de decisión de anulación inválidos.");
         }
+        if ("EJECUTAR".equals(accion.trim())) {
+            return ejecutar("""
+                SELECT public.sp_crm_ejecutar_anulacion_sin_abonos_v1(
+                    CAST(? AS bigint), CAST(? AS bigint), CAST(? AS integer), CAST(? AS text)
+                )::text
+                """, actor, idSolicitud, versionEsperada, justificacion.trim());
+        }
         return ejecutar("""
                 SELECT public.sp_crm_decidir_solicitud_anulacion_v1(
                     CAST(? AS bigint), CAST(? AS bigint),
