@@ -413,13 +413,13 @@ export function Anulaciones() {
         {<>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[200px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-400" aria-hidden="true" /><Input aria-label="Buscar solicitudes" className="w-full pl-9" value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Cliente, lote, proyecto o código…" maxLength={120} /></div>
-            <Select className="w-full sm:w-[260px]" aria-label="Proyecto" value={proyecto} onChange={e => { setProyecto(e.target.value); setPagina(1); }}><option value="">Todos los proyectos</option>{proyectos.map(x => <option key={x} value={x}>{x}</option>)}</Select>
+            <Select className="w-full sm:w-[200px]" aria-label="Proyecto" value={proyecto} onChange={e => { setProyecto(e.target.value); setPagina(1); }}><option value="">Todos los proyectos</option>{proyectos.map(x => <option key={x} value={x}>{x}</option>)}</Select>
             <Select className="w-full sm:w-[165px]" aria-label="Tipo" value={tipo} onChange={e => { setTipo(e.target.value); setPagina(1); }}><option value="">Todos los tipos</option><option value="SEPARACION">Separación</option><option value="VENTA">Venta</option></Select>
-            <Select className="w-full sm:w-[155px]" aria-label="Origen" value={origen} onChange={e => { setOrigen(e.target.value); setPagina(1); }}><option value="">Todos los orígenes</option><option value="USUARIO">Manual</option><option value="SISTEMA">Automático</option></Select>
-            <Select className="w-full sm:w-[185px]" aria-label="Motivo" value={filtroMotivo} onChange={e => { setFiltroMotivo(e.target.value); setPagina(1); }}><option value="">Todos los motivos</option>{CATEGORIAS.map(x => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}<option value="PLAZO_VENCIDO">Plazo vencido</option><option value="MORA_TRES_CUOTAS">Tres cuotas vencidas</option></Select>
-            {tab === 'solicitudes' && <Select className="w-full sm:w-[185px]" aria-label="Estado" value={estado} onChange={e => { setEstado(e.target.value); setPagina(1); }}><option value="">Todos los estados</option>{ESTADOS.map(x => <option key={x} value={x}>{etiquetaEstado(x)}</option>)}</Select>}
+            <Select className="w-full sm:w-[175px]" aria-label="Origen" value={origen} onChange={e => { setOrigen(e.target.value); setPagina(1); }}><option value="">Todos los orígenes</option><option value="USUARIO">Manual</option><option value="SISTEMA">Automático</option></Select>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <Select className="w-full sm:w-[185px]" aria-label="Motivo" value={filtroMotivo} onChange={e => { setFiltroMotivo(e.target.value); setPagina(1); }}><option value="">Todos los motivos</option>{CATEGORIAS.map(x => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}<option value="PLAZO_VENCIDO">Plazo vencido</option><option value="MORA_TRES_CUOTAS">Tres cuotas vencidas</option></Select>
+            {tab === 'solicitudes' && <Select className="w-full sm:w-[185px]" aria-label="Estado" value={estado} onChange={e => { setEstado(e.target.value); setPagina(1); }}><option value="">Todos los estados</option>{ESTADOS.map(x => <option key={x} value={x}>{etiquetaEstado(x)}</option>)}</Select>}
             <label className="flex items-center gap-2 text-xs text-brand-600">Desde<Input className="w-[145px]" type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1); }} /></label>
             <label className="flex items-center gap-2 text-xs text-brand-600">Hasta<Input className="w-[145px]" type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1); }} /></label>
             <button type="button" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50" title="Limpiar filtros y actualizar" aria-label="Limpiar filtros y actualizar" onClick={() => { setBusqueda(''); setBusquedaAplicada(''); setTipo(''); setEstado(''); setProyecto(''); setOrigen(''); setFiltroMotivo(''); setDesde(''); setHasta(''); setPagina(1); setRevision(x => x + 1); }}><RefreshCw className="h-4 w-4" /></button>
@@ -513,14 +513,14 @@ export function Anulaciones() {
                       className="mt-1 line-clamp-2 text-brand-500"
                       title={s.motivo}
                     >
-                      {s.motivo}
+                      {s.origen === 'SISTEMA' && s.categoriaMotivo === 'PLAZO_VENCIDO'
+                        ? 'Caducidad automática de la reserva.'
+                        : s.origen === 'SISTEMA' && s.categoriaMotivo === 'MORA_TRES_CUOTAS'
+                          ? (s.mora?.cuotas?.length
+                            ? `Detección automática de cuotas ${s.mora.cuotas.join(', ')}.`
+                            : 'Incumplimiento detectado automáticamente.')
+                          : s.motivo}
                     </p>
-
-                    {s.origen === 'SISTEMA' && (
-                      <p className="mt-1 text-[11px] font-medium text-brand-500">
-                        Automática
-                      </p>
-                    )}
                   </TD>
 
                   {/* Estado */}
