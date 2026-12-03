@@ -11,7 +11,7 @@ export type AccionGerencia =
 export type CategoriaMotivo =
   'DESISTIMIENTO_CLIENTE' | 'MUTUO_ACUERDO' | 'ERROR_COMERCIAL' | 'INCUMPLIMIENTO' | 'OTRO' | 'PLAZO_VENCIDO' | 'MORA_TRES_CUOTAS';
 export type TipoDocumentoLegal =
-  'INFORME_LEGAL' | 'ACUERDO_RESOLUCION' | 'CARTA_NOTARIAL' | 'OTRO_SUSTENTO';
+  'INFORME_LEGAL' | 'ACUERDO_RESOLUCION' | 'CARTA_NOTARIAL' | 'OTRO_SUSTENTO' | 'SUSTENTO_CIERRE' | 'COMPROBANTE_DEVOLUCION';
 
 export interface IndicadoresAnulacion { abiertas:number; finanzas:number; legal:number; ejecutadas:number }
 export interface ResumenFinancieroAnulacion {
@@ -21,6 +21,11 @@ export interface ResumenFinancieroAnulacion {
  desglosesPendientes:number; importeConfirmado:number; importeConciliado:number; importeEnRevision:number; moneda:string|null;
 }
 export interface PropuestaLiquidacionAnulacion { recibido:number; devolucion:number; retencion:number; moneda:string; sustento:string; fecha:string; estado:'PROPUESTA'; vigente:boolean }
+export type AccionRegularizacion='LEGAL'|'AUTORIZAR'|'LIQUIDAR'|'CERRAR'|'REABRIR';
+export type MecanismoResolucion='MUTUO_DISENSO'|'RESOLUCION_JUDICIAL'|'REQUERIMIENTO_NOTARIAL'|'CLAUSULA_RESOLUTORIA'|'CANCELACION_COMERCIAL'|'CADUCIDAD_SEPARACION';
+export interface RegularizacionAnulacion {legal:boolean;autorizada:boolean;liquidada:boolean;cerrada:boolean;mecanismo:MecanismoResolucion;liberarLote:boolean;fechaLegal:string|null;fechaAutorizacion:string|null;fechaLiquidacion:string|null;fechaCierre:string|null;codigoEgreso:string|null;vigente:boolean}
+export interface CuentaEgresoAnulacion {idCuenta:number;nombre:string;moneda:string;terminaEn:string}
+export interface RegularizacionInput {versionEsperada:number;accion:AccionRegularizacion;sustento:string;idEvidencia?:number|null;idCuenta?:number|null;fecha?:string|null;referencia?:string|null;mecanismo?:MecanismoResolucion|null;liberarLote?:boolean}
 export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
   indicadores?:IndicadoresAnulacion;
@@ -43,6 +48,7 @@ export interface SolicitudAnulacion {
   mora?:MoraAnulacion|null;
   resumenFinanciero?:ResumenFinancieroAnulacion;
   liquidacion?:PropuestaLiquidacionAnulacion|null;
+  regularizacion?:RegularizacionAnulacion|null;
   categoriaMotivo: CategoriaMotivo;
   motivo: string;
   estado: EstadoSolicitud;
@@ -172,6 +178,8 @@ export const anulacionesBackend = {
   decidir: (idSolicitud: number, body: {versionEsperada: number; accion: AccionGerencia; justificacion: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/decision`, body),
 
+  cuentasEgreso:(idSolicitud:number)=>coreApi.get<{cuentas:CuentaEgresoAnulacion[]}>(`${rutaBase}/solicitudes/${idSolicitud}/cuentas-egreso`),
+  regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,body),
   proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
 
   revisarFinanzas: (idSolicitud: number, body: {versionEsperada: number; resultado: ResultadoRevision; sustento: string}) =>
