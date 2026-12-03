@@ -20,3 +20,30 @@ Migraciones 199, 200 y 201, en orden. Requieren aprobación y pruebas en una bas
 5. Compilar Java y TypeScript y verificar interfaz en navegador.
 
 No debe considerarse terminada la anulación automática de ventas con dinero o contrato; el detector inicia el proceso, no lo ejecuta.
+
+## Política normativa acordada (Perú, 2026-12-03)
+
+La política del sistema será la legislación peruana y las condiciones contractuales válidas, no una penalidad fija del 100%. La siguiente matriz es una especificación funcional conservadora, pendiente de validación por asesoría legal de los documentos reales de cada operación.
+
+| Caso | Detección | Decisión y ejecución |
+|---|---|---|
+| Separación vencida | Automática al superar el plazo | Caducidad comercial; no equivale a pérdida automática del abono. Revisar condiciones informadas y aceptadas, arras si proceden, y posible compromiso jurídico previo a liberar el inmueble. |
+| Tres cuotas consecutivas vencidas | Expediente automático | Evaluar resolución o exigencia del saldo, cláusulas que limiten la resolución y forma de notificación; no extinguir automáticamente el contrato. |
+| Tres cuotas vencidas no consecutivas | Evaluación manual | Mismo análisis legal; el art. 1561 no exige consecutividad. |
+| Desistimiento o mutuo acuerdo | Solicitud manual | Revisar si existe contrato y si procede el acuerdo de extinción; no presumir derecho automático de desistimiento ni a retener dinero. |
+| Incumplimiento del proveedor | Solicitud manual | Evaluar restitución, intereses, compensaciones y demás derechos aplicables. |
+
+### Requisitos para la fase de ejecución financiera y contractual
+- Regla general de restitución en resolución por impago (art. 1563), con compensaciones, indemnizaciones y pactos válidos según el caso. No fijar retención porcentual por defecto. Las propuestas financieras no son decisiones ejecutables.
+- Toda retención debe documentar fundamento contractual/normativo, importe y cálculo, condiciones informadas al cliente y dictamen legal cuando corresponda. El art. 1346 permite reducción judicial de penalidades excesivas; controlar cláusulas abusivas conforme a Ley 29571, arts. 49–51. Las arras tienen requisitos y efectos propios (arts. 1477–1483); no presumir que toda separación tiene esa naturaleza.
+- Antes de resolver una venta: revisar art. 1562, contrato, mecanismo aplicable (mutuo disenso, resolución judicial, requerimiento notarial art. 1429 con plazo no menor a 15 días o cláusula resolutoria expresa art. 1430 con comunicación), acreditación de su eficacia y titularidad registral/posesión. No imponer carta notarial de 15 días a todos los mecanismos.
+- El cierre definitivo debe requerir evidencia de regularización jurídica y financiera, resolución de cobros pendientes, versión vigente, autorización independiente y verificación de disponibilidad jurídica del lote. La firma notarial no vuelve imposible la resolución; tampoco basta cambiar un estado de software.
+- Preservar los pagos originales; una retención no crea un ingreso nuevo; un reembolso exige evidencia de egreso real y conciliación. Contemplar por separado los intereses y otras obligaciones que excedan el principal recibido, no soportados todavía por la propuesta actual.
+- Antes de activar nuevas automatizaciones revisar el proceso existente de caducidad de separaciones para que no libere lotes con compromisos jurídicos. No modificar retrospectivamente condiciones aceptadas ni regularizar históricamente fondos sin revisión individual.
+
+### Referencias
+- Código Civil, Decreto Legislativo 295: arts. 1313, 1346, 1428–1430, 1477–1483 y 1561–1563. Texto actualizado: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=60
+- Ley 29571, Código de Protección y Defensa del Consumidor: https://busquedas.elperuano.pe/dispositivo/NL/538113-1
+- Indecopi, guía y recomendaciones inmobiliarias: https://www.gob.pe/institucion/indecopi/noticias/1027833-el-indecopi-presento-la-guia-sobre-productos-y-servicios-inmobiliarios
+
+**Estado:** especificación normativa, no certificación de conformidad legal ni implementación de la ejecución definitiva. Migraciones 199–201 pendientes de validación y aplicación. No aprobar devoluciones, retenciones ni resoluciones automáticamente.
