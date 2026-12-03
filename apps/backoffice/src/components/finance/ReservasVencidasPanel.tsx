@@ -23,12 +23,12 @@ export function ReservasVencidasPanel(){
   useEffect(()=>{
     if(filtros.invalido){setDatos(null);setLoading(false);setError('');return;}
     let active=true;setLoading(true);setError('');
-    void crmBackend.reservasVencidasRevision({estado,busqueda:consulta,pagina:page,tamano:PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined})
-      .then(x=>{if(active){filtros.setProyectos(x.proyectos??[]);setDatos(x);setPage(p=>Math.min(p,Math.max(1,x.paginas??1)));}})
+    void crmBackend.reservasVencidasRevision({estado,busqueda:consulta,pagina:page,tamano:PAGE_SIZE,metodo:filtros.metodo,desde:filtros.desde,hasta:filtros.hasta,idProyecto:filtros.proyecto||undefined,idCuenta:filtros.cuenta||undefined})
+      .then(x=>{if(active){filtros.setProyectos(x.proyectos??[]);filtros.setCuentas(x.cuentasFiltro??[]);setDatos(x);setPage(p=>Math.min(p,Math.max(1,x.paginas??1)));}})
       .catch(e=>{if(active){setDatos(null);setError(e instanceof Error?e.message:'No fue posible consultar separaciones vencidas.');}})
       .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
-  },[revision,page,estado,consulta,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.invalido]);
+  },[revision,page,estado,consulta,filtros.metodo,filtros.desde,filtros.hasta,filtros.proyecto,filtros.cuenta,filtros.invalido]);
   return <div className="space-y-4">
     <Alert tone="warning" title="Protección de dinero y disponibilidad de lotes">
       El vencimiento comercial no devuelve dinero ni reactiva la separación. Los pagos y comprobantes se conservan para revisión financiera.
@@ -38,7 +38,7 @@ export function ReservasVencidasPanel(){
         description="Separaciones fuera de plazo y sus pagos registrados; la anulación comercial no revierte dinero."
       />
       <div className="p-4">
-        <FiltrosSeparacion f={filtros} fechaLabel="Vencimiento"
+        <FiltrosSeparacion f={filtros} mostrarCuenta fechaLabel="Vencimiento"
           search={buscar} onSearchChange={setBuscar}
           searchLabel="Buscar separaciones vencidas" placeholder="Buscar separación, cliente, proyecto o lote"
           onChange={()=>setPage(1)}
@@ -49,9 +49,9 @@ export function ReservasVencidasPanel(){
       {!loading&&!error&&datos?.items.length===0&&
         <EmptyState title="Sin separaciones vencidas" description="No existen separaciones fuera de plazo."/>}
       {!loading&&!error&&Boolean(datos?.items.length)&&<>
-        <Table columnWidths={[145,230,280,125,185,150,135,135]} head={<>
+        <Table showOverflowHint={false} columnWidths={[145,190,220,110,155,140,150,125,125]} head={<>
           <TH>Separación</TH><TH>Cliente</TH><TH>Proyecto / lote</TH><TH>Venció</TH>
-          <TH>Estado registrado</TH><TH>Método de pago</TH><TH align="right">Monto separación</TH>
+          <TH>Estado registrado</TH><TH>Método de pago</TH><TH>Cuenta receptora</TH><TH align="right">Monto separación</TH>
           <TH align="right">Pago confirmado</TH>
         </>}>
           {datos?.items.map(item=><TR key={item.idReserva}>
@@ -63,7 +63,7 @@ export function ReservasVencidasPanel(){
             </TD>
             <TD className="whitespace-nowrap text-red-700">{fecha(item.fechaVencimiento)}</TD>
             <TD>{item.estadoReserva === 'VENCIDA' ? 'Anulada · Plazo vencido' : item.estadoReserva}</TD>
-            <TD>{item.metodosPago??'—'}</TD>
+            <TD>{item.metodosPago??'—'}</TD><TD>{item.cuentaReceptora??'Sin cuenta registrada'}</TD>
             <TD align="right" className="whitespace-nowrap">{moneySeparacion(item.montoReserva)}</TD>
             <TD align="right" className="whitespace-nowrap">{moneySeparacion(item.montoConfirmado)}</TD>
           </TR>)}
