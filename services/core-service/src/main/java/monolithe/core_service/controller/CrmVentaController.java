@@ -344,9 +344,15 @@ public class CrmVentaController {
         public ResponseEntity<JsonNode> cuotasVencidasFinanzas(
                 @AuthenticationPrincipal Jwt jwt,
                 @RequestParam(defaultValue="1") Integer pagina,
-                @RequestParam(defaultValue="15") Integer tamano) {
+                @RequestParam(defaultValue="15") Integer tamano,
+                @RequestParam(required=false) String busqueda,
+                @RequestParam(required=false) Long idProyecto,
+                @RequestParam(defaultValue="TODOS") String metodo,
+                @RequestParam(required=false) Long idCuenta,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
+                @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(service.cuotasVencidasFinanzas(obtenerActor(jwt),pagina,tamano));
+                    .body(service.cuotasVencidasFinanzas(obtenerActor(jwt),pagina,tamano,busqueda,idProyecto,metodo,desde,hasta,idCuenta));
         }
 
         /** Solo Finanzas: no mezclar comprobantes de cuotas con separaciones. */
@@ -871,9 +877,10 @@ public class CrmVentaController {
                         @RequestParam(required=false) String metodo,
                         @RequestParam(required=false) Long idProyecto,
                         @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
-                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
+                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
+                        @RequestParam(required=false) Long idCuenta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(metodo==null&&desde==null&&hasta==null&&idProyecto==null&&estado==null&&busqueda==null?service.reservasVencidasParaRevision(obtenerActor(jwt)):service.reservasVencidasParaRevision(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto));
+                    .body(service.reservasVencidasParaRevision(obtenerActor(jwt),estado,busqueda,pagina,tamano,metodo,desde,hasta,idProyecto,idCuenta));
         }
 
         /** Cobros de venta no verificados por Finanzas: consulta sin efectos contables. */
