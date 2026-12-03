@@ -14,7 +14,7 @@ import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalP
 import {
   anulacionesBackend, type AccionGerencia, type CasoLegal,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
-  type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion
+  type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion, type PropuestaLiquidacionAnulacion
 } from '../services/anulacionesBackend';
 
 type Pestaña = 'solicitudes' | 'finanzas' | 'legal';
@@ -25,7 +25,7 @@ type Expediente = {
   codigoOperacion: string;
   codigoLote?: string;
   comprador?:string|null; proyecto?:string|null; origen?:'SISTEMA'|'USUARIO';
-  mora?:MoraAnulacion|null; resumenFinanciero?:ResumenFinancieroAnulacion;
+  mora?:MoraAnulacion|null; resumenFinanciero?:ResumenFinancieroAnulacion; liquidacion?:PropuestaLiquidacionAnulacion|null;
   requiereRevisionFinanciera?:boolean;
   estado: EstadoSolicitud;
   motivo: string;
@@ -53,7 +53,7 @@ const ACCIONES: {codigo: AccionGerencia; nombre: string}[] = [
 ];
 const etiquetaEstado=(estado:EstadoSolicitud):string=>({SOLICITADA:'Solicitada',EN_REVISION:'En revisión',PENDIENTE_FINANZAS:'Pendiente de Finanzas',PENDIENTE_LEGAL:'Pendiente legal',APROBADA:'Aprobada · por ejecutar',RECHAZADA:'Rechazada',EJECUTADA:'Ejecutada',CANCELADA:'Cancelada'})[estado];
 const codigoExpediente=(id:number)=>'ANU-'+String(id).padStart(6,'0');
-const soles=(m:number)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(m);
+const dinero=(m:number,moneda?:string|null)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda||'PEN'}).format(m);
 const RESULTADOS: ResultadoRevision[] = ['CONFORME','OBSERVADA','NO_PROCEDE'];
 const fecha = (valor?: string | null) => {
   if (!valor) return '—';
@@ -71,7 +71,7 @@ const resumenSolicitud = (s: SolicitudAnulacion): Expediente => ({
   idSolicitud:s.idSolicitud, idOperacion:s.idOperacion,
   tipoOperacion:s.tipoOperacion, codigoOperacion:s.codigoOperacion,
   codigoLote:s.codigoLote, estado:s.estado, motivo:s.motivo,
-  comprador:s.comprador,proyecto:s.proyecto,origen:s.origen,mora:s.mora,resumenFinanciero:s.resumenFinanciero,requiereRevisionFinanciera:s.requiereRevisionFinanciera,
+  comprador:s.comprador,proyecto:s.proyecto,origen:s.origen,mora:s.mora,resumenFinanciero:s.resumenFinanciero,liquidacion:s.liquidacion,requiereRevisionFinanciera:s.requiereRevisionFinanciera,
   version:s.version, requiereRevisionLegal:s.requiereRevisionLegal
 });
 const resumenLegal = (s: CasoLegal): Expediente => ({
@@ -114,6 +114,7 @@ export function Anulaciones() {
   const [resultado, setResultado] = useState<ResultadoRevision>('OBSERVADA');
   const [sustento, setSustento] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [devolucion,setDevolucion]=useState('');const [retencion,setRetencion]=useState('');const [sustentoLiquidacion,setSustentoLiquidacion]=useState('');
 
   const [nuevo, setNuevo] = useState(false);
   const [operaciones, setOperaciones] = useState<CrmOperacionItem[]>([]);
@@ -218,6 +219,7 @@ export function Anulaciones() {
     setResultado('OBSERVADA');
     setSustento('');
     setIdEvidencia(null);
+    setDevolucion(e.liquidacion?String(e.liquidacion.devolucion):'');setRetencion(e.liquidacion?String(e.liquidacion.retencion):'');setSustentoLiquidacion(e.liquidacion?.sustento??'');
   };
 
   const solicitar = async (e: FormEvent<HTMLFormElement>) => {
@@ -243,6 +245,18 @@ export function Anulaciones() {
     } finally { setGuardando(false); }
   };
 
+  const proponerLiquidacion=async(e:FormEvent<HTMLFormElement>)=>{
+    e.preventDefault();
+    const s=seleccion;if(!s||!s.resumenFinanciero||guardando)return;
+    const d=Number(devolucion),r=Number(retencion),recibido=Number(s.resumenFinanciero.importeConfirmado);
+    if(!devolucion.trim()||!retencion.trim()||!Number.isFinite(d)||!Number.isFinite(r)||d<0||r<0||Math.round(d*100)+Math.round(r*100)!==Math.round(recibido*100)||sustentoLiquidacion.trim().length<40){toast.error('Indica ambos importes, su suma debe coincidir con el recibido y el sustento debe tener al menos 40 caracteres.');return;}
+    setGuardando(true);
+    try{
+      const respuesta=await anulacionesBackend.proponerLiquidacion(s.idSolicitud,{versionEsperada:s.version,devolucion:d,retencion:r,sustento:sustentoLiquidacion.trim()});
+      if(!respuesta.success)throw new Error(respuesta.mensaje||'No se pudo guardar la propuesta.');
+      toast.success(respuesta.mensaje||'Propuesta registrada.');setSeleccion(null);setRevision(x=>x+1);
+    }catch(err){toast.error(err instanceof Error?err.message:'No fue posible registrar la propuesta.');}finally{setGuardando(false);}
+  };
   const dictaminar = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const s = seleccion;
@@ -422,8 +436,18 @@ export function Anulaciones() {
           <p className="mt-1 whitespace-pre-wrap text-sm text-brand-800">{seleccion.motivo}</p>
         </Card>
 
-        {seleccion.mora&&<Card className="border-amber-200 bg-amber-50/40 p-4"><h3 className="text-sm font-semibold text-amber-900">Incumplimiento detectado automáticamente</h3><p className="mt-2 text-sm">Cuotas consecutivas: {seleccion.mora.cuotas.join(', ')} · Saldo detectado: {soles(seleccion.mora.saldo)}</p><p className="mt-1 text-xs text-brand-600">Fecha de corte: {seleccion.mora.fechaCorte}. El saldo actual puede variar con nuevos cobros.</p></Card>}
-        {seleccion.resumenFinanciero&&<Card className="p-4"><h3 className="mb-3 text-sm font-semibold text-brand-900">Situación financiera actual</h3><div className="grid gap-3 sm:grid-cols-3">{[{nombre:'Pagos registrados',valor:seleccion.resumenFinanciero.pagosHistoricos},{nombre:'Comprobantes de pago',valor:seleccion.resumenFinanciero.vouchersHistoricos+seleccion.resumenFinanciero.comprobantesVenta},{nombre:'Declaraciones por conciliar',valor:seleccion.resumenFinanciero.declaracionesPendientes},{nombre:'Importe declarado de venta',valor:soles(seleccion.resumenFinanciero.importeDeclarado)},{nombre:'Planes abiertos',valor:seleccion.resumenFinanciero.planesAbiertos},{nombre:'Cuotas no anuladas',valor:seleccion.resumenFinanciero.cuotasNoAnuladas}].map(k=><div key={k.nombre} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-500">{k.nombre}</p><p className="mt-1 text-lg font-semibold tabular-nums text-brand-900">{k.valor}</p></div>)}</div><p className="mt-3 text-xs text-brand-600">Los importes declarados no acreditan recepción de dinero. No se ejecuta una devolución ni retención a partir de este resumen.</p></Card>}
+        {seleccion.mora&&<Card className="border-amber-200 bg-amber-50/40 p-4"><h3 className="text-sm font-semibold text-amber-900">Incumplimiento detectado automáticamente</h3><p className="mt-2 text-sm">Cuotas consecutivas: {seleccion.mora.cuotas.join(', ')} · Saldo detectado: {dinero(seleccion.mora.saldo,seleccion.resumenFinanciero?.moneda)}</p><p className="mt-1 text-xs text-brand-600">Fecha de corte: {seleccion.mora.fechaCorte}. El saldo actual puede variar con nuevos cobros.</p></Card>}
+        {seleccion.resumenFinanciero&&<Card className="p-4"><h3 className="mb-3 text-sm font-semibold text-brand-900">Situación financiera actual</h3><div className="grid gap-3 sm:grid-cols-3">{[{nombre:'Confirmado',valor:dinero(seleccion.resumenFinanciero.importeConfirmado,seleccion.resumenFinanciero.moneda)},{nombre:'Conciliado',valor:dinero(seleccion.resumenFinanciero.importeConciliado,seleccion.resumenFinanciero.moneda)},{nombre:'Por revisar',valor:dinero(seleccion.resumenFinanciero.importeEnRevision,seleccion.resumenFinanciero.moneda)},{nombre:'Pagos registrados',valor:seleccion.resumenFinanciero.pagosHistoricos},{nombre:'Comprobantes de pago',valor:seleccion.resumenFinanciero.vouchersHistoricos+seleccion.resumenFinanciero.comprobantesVenta},{nombre:'Declaraciones por conciliar',valor:seleccion.resumenFinanciero.declaracionesPendientes},{nombre:'Importe declarado de venta',valor:dinero(seleccion.resumenFinanciero.importeDeclarado,seleccion.resumenFinanciero.moneda)},{nombre:'Planes abiertos',valor:seleccion.resumenFinanciero.planesAbiertos},{nombre:'Cuotas no anuladas',valor:seleccion.resumenFinanciero.cuotasNoAnuladas}].map(k=><div key={k.nombre} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-500">{k.nombre}</p><p className="mt-1 text-lg font-semibold tabular-nums text-brand-900">{k.valor}</p></div>)}</div><p className="mt-3 text-xs text-brand-600">Los importes declarados no acreditan recepción de dinero. No se ejecuta una devolución ni retención a partir de este resumen.</p></Card>}
+        {seleccion.liquidacion&&<Card className="p-4"><h3 className="text-sm font-semibold text-brand-900">Propuesta de liquidación</h3><p className="mt-2 text-sm">Devolver: <strong>{dinero(seleccion.liquidacion.devolucion,seleccion.liquidacion.moneda)}</strong> · Retener: <strong>{dinero(seleccion.liquidacion.retencion,seleccion.liquidacion.moneda)}</strong></p><p className="mt-1 text-xs text-brand-600">{seleccion.liquidacion.vigente?'Pendiente de autorización y regularización':'Desactualizada por cambios financieros'}</p><p className="mt-2 whitespace-pre-wrap text-xs text-brand-700">{seleccion.liquidacion.sustento}</p></Card>}
+        {tab==='finanzas'&&finanzas&&seleccion.estado==='PENDIENTE_FINANZAS'&&seleccion.resumenFinanciero&&seleccion.resumenFinanciero.importeConfirmado>0&&<form onSubmit={e=>void proponerLiquidacion(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
+          <h3 className="text-sm font-semibold text-brand-900">Proponer liquidación financiera</h3>
+          <p className="text-xs text-brand-600">El importe confirmado debe estar totalmente conciliado. Los montos se definen según el contrato y el sustento, sin penalidades automáticas.</p>
+          <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Devolución propuesta<Input className="mt-1" type="number" min="0" step="0.01" required value={devolucion} disabled={guardando} onChange={e=>setDevolucion(e.target.value)}/></label><label className="text-xs font-medium">Retención propuesta<Input className="mt-1" type="number" min="0" step="0.01" required value={retencion} disabled={guardando} onChange={e=>setRetencion(e.target.value)}/></label></div>
+          <p className="text-xs text-brand-600">Total recibido: <strong>{dinero(seleccion.resumenFinanciero.importeConfirmado,seleccion.resumenFinanciero.moneda)}</strong></p>
+          <label className="block text-xs font-medium">Sustento y condiciones acordadas<textarea className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm" rows={3} minLength={40} maxLength={2000} required value={sustentoLiquidacion} disabled={guardando} onChange={e=>setSustentoLiquidacion(e.target.value)}/></label>
+          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Esta propuesta no autoriza una retención, no acredita un reembolso y no genera un movimiento de caja.</p>
+          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando||seleccion.resumenFinanciero.importeConciliado!==seleccion.resumenFinanciero.importeConfirmado||seleccion.resumenFinanciero.importeEnRevision>0||seleccion.resumenFinanciero.declaracionesPendientes>0||seleccion.resumenFinanciero.desglosesPendientes>0}>Guardar propuesta</Button></div>
+        </form>}
         {seleccion.estado==='APROBADA'&&accionesDisponibles(seleccion).length===0&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El expediente requiere liquidación financiera o resolución contractual antes de ejecutar y liberar el lote.</p>}
         {seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&
           (legal || (gerencia && can('annulments.approve'))) &&
