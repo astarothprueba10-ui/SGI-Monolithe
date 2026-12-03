@@ -171,3 +171,10 @@ test('cuentas receptoras requieren MFA y baja logica',()=>{
  const api=read('services/crmBackend.ts');
  assert.match(api,/authSecuredApi\.post<CrmCuentaReceptoraCreada>\('\/financing-mfa\/cuentas-receptoras'/);
 });
+
+test('auditoria de cuentas admite alta y baja sin repetir accion',()=>{
+ const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/191_fin_cuentas_receptoras_auditoria_eventos_v1.sql'),'utf8');
+ assert.match(sql,/CREATE UNIQUE INDEX ux_fin_cuentas_receptoras_evento_v1\s+ON public\.fin_cuentas_receptoras_auditoria_v1\(id_cuenta_financiera,accion\)/);
+ assert.match(sql,/DROP INDEX public\.ux_fin_cuentas_receptoras_alta_v1/);
+ assert.doesNotMatch(sql,/DELETE FROM|UPDATE public\.|TRUNCATE|GRANT /i);
+});
