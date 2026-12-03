@@ -24,6 +24,7 @@ export interface PropuestaLiquidacionAnulacion { recibido:number; devolucion:num
 export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
   indicadores?:IndicadoresAnulacion;
+  proyectos?:string[];
   items: T[];
   total: number;
   pagina: number;
@@ -162,7 +163,7 @@ export const anulacionesBackend = {
     categoriaMotivo: CategoriaMotivo; motivo: string }) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes`, body),
 
-  listar: (params: {tipo?: string; estado?: string; busqueda?: string; pagina?: number; tamano?: number} = {}) =>
+  listar: (params: {tipo?: string; estado?: string; busqueda?: string; pagina?: number; tamano?: number;proyecto?:string;origen?:string;categoria?:string;desde?:string;hasta?:string} = {}) =>
     coreApi.get<Pagina<SolicitudAnulacion>>(`${rutaBase}/solicitudes${query(params)}`),
 
   historial: (params: {tipo?: string; idOperacion?: number; pagina?: number; tamano?: number} = {}) =>
