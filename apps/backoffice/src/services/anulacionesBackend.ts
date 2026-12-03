@@ -7,13 +7,21 @@ export type EstadoSolicitud =
   | 'APROBADA' | 'RECHAZADA' | 'EJECUTADA' | 'CANCELADA';
 export type ResultadoRevision = 'CONFORME' | 'OBSERVADA' | 'NO_PROCEDE';
 export type AccionGerencia =
-  'INICIAR_REVISION' | 'DERIVAR_FINANZAS' | 'DERIVAR_LEGAL' | 'APROBAR' | 'RECHAZAR';
+  'INICIAR_REVISION' | 'DERIVAR_FINANZAS' | 'DERIVAR_LEGAL' | 'APROBAR' | 'RECHAZAR' | 'EJECUTAR';
 export type CategoriaMotivo =
-  'DESISTIMIENTO_CLIENTE' | 'MUTUO_ACUERDO' | 'ERROR_COMERCIAL' | 'INCUMPLIMIENTO' | 'OTRO' | 'PLAZO_VENCIDO';
+  'DESISTIMIENTO_CLIENTE' | 'MUTUO_ACUERDO' | 'ERROR_COMERCIAL' | 'INCUMPLIMIENTO' | 'OTRO' | 'PLAZO_VENCIDO' | 'MORA_TRES_CUOTAS';
 export type TipoDocumentoLegal =
   'INFORME_LEGAL' | 'ACUERDO_RESOLUCION' | 'CARTA_NOTARIAL' | 'OTRO_SUSTENTO';
 
+export interface IndicadoresAnulacion { abiertas:number; finanzas:number; legal:number; ejecutadas:number }
+export interface ResumenFinancieroAnulacion {
+ pagosHistoricos:number; vouchersHistoricos:number; pagosNoAnulados:number; vouchersNoRechazados:number;
+ planesAbiertos:number; cuotasNoAnuladas:number; planesHistoricos:number; cuotasHistoricas:number;
+ declaracionesPendientes:number; comprobantesVenta:number; importeDeclarado:number; creditoDistribuido:number;
+}
+export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
+  indicadores?:IndicadoresAnulacion;
   items: T[];
   total: number;
   pagina: number;
@@ -26,6 +34,11 @@ export interface SolicitudAnulacion {
   idOperacion: number;
   codigoOperacion: string;
   codigoLote: string;
+  comprador?:string|null;
+  proyecto?:string|null;
+  origen?:'SISTEMA'|'USUARIO';
+  mora?:MoraAnulacion|null;
+  resumenFinanciero?:ResumenFinancieroAnulacion;
   categoriaMotivo: CategoriaMotivo;
   motivo: string;
   estado: EstadoSolicitud;
