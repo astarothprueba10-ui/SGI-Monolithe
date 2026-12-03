@@ -49,7 +49,7 @@ test('busqueda dinamica y sin avisos redundantes',()=>{
   assert.match(conc,/CUENTA DEMO/);
   const ventas=read('components/finance/CobrosVentasPendientesPanel.tsx');
   assert.doesNotMatch(ventas,/Revisión documental y conciliación son pasos distintos/);
-  for(const action of ['>Aprobar</Button>','Observar','Evidencia de la observación (opcional)'])assert.ok(ventas.includes(action));
+  for(const action of ['>Aprobar y conciliar</Button>','Observar','Evidencia de la observación (opcional)'])assert.ok(ventas.includes(action));
 });
 
 test('filtros de separaciones y columnas segun la vista',()=>{
@@ -107,8 +107,8 @@ test('ventas con filtros y revision dentro del detalle',()=>{
  const s=read('components/finance/CobrosVentasPendientesPanel.tsx');
  assert.match(s,/tipoAbono=\{<Select/);
  assert.match(s,/idProyecto:filtros\.proyecto/);
- assert.match(s,/<TH>Revisión<\/TH><TH>Acción<\/TH>/);
- assert.match(s,/>Ver comprobante<\/Button>/);
+ assert.match(s,/<TH>Revisión<\/TH><TH align="center">Acción<\/TH>/);
+ assert.match(s,/label="Ver detalle del cobro"/);
  assert.match(s,/detalleVenta,'APROBAR'/);
  assert.match(s,/detalleVenta,'OBSERVAR'/);
  assert.match(read('components/finance/ReservasVencidasPanel.tsx'),/<TH>Cliente<\/TH>/);
@@ -117,7 +117,24 @@ test('ventas con filtros y revision dentro del detalle',()=>{
  assert.match(finance,/Pagos anulados/);
 });
 
-test('acciones de cobro agrupadas en menu accesible',()=>{const s=read('components/finance/CobrosVentasPendientesPanel.tsx');assert.match(s,/aria-label="Más acciones del cobro"/);assert.match(s,/createPortal/);assert.match(s,/<MenuCobro acciones=/);assert.match(s,/label:'Aprobar'/);assert.match(s,/label:'Observar'/);});
+test('ventas y separaciones centralizan acciones en el detalle',()=>{
+ const v=read('components/finance/CobrosVentasPendientesPanel.tsx');
+ const s=read('components/finance/SeparacionVouchersPanel.tsx');
+ for(const source of [v,s]){
+  assert.match(source,/<TD align="center"><IconButton icon=\{EyeIcon\}/);
+  assert.match(source,/<TH align="center">Acción<\/TH>/);
+  assert.doesNotMatch(source,/MenuCobro|Más acciones del cobro/);
+  assert.match(source,/Ver comprobante original/);
+ }
+ const fila=s.slice(s.indexOf('{items.map(row'),s.indexOf('</TR>',s.indexOf('{items.map(row')));
+ assert.doesNotMatch(fila,/setApprovingItem|setRejectingItem/);
+ assert.match(s,/detalle\?\.estado_voucher==='PENDIENTE'&&<Gate permission="finance.edit">/);
+ assert.match(s,/setApprovingItem\(detalle\);setDetalle\(null\)/);
+ assert.match(s,/setRejectingItem\(detalle\)/);
+ assert.match(v,/detalleVenta\.comprobantes===1&&!detalleVenta\.subsanacionPendiente/);
+ assert.match(v,/empezar\(detalleVenta,'CONCILIAR'\)/);
+ assert.match(v,/Aprobar y conciliar/);
+});
 
 test('aprobacion y conciliacion en la misma operacion y bloqueo contractual',()=>{
  const s=read('components/finance/CobrosVentasPendientesPanel.tsx');
@@ -138,7 +155,7 @@ test('subsanacion comercial conserva evidencia y bloquea aprobacion pendiente',(
  assert.match(s,/crmBackend\.subsanarComprobanteVenta/);
  assert.match(s,/Enviar a Finanzas/);
  const f=read('components/finance/CobrosVentasPendientesPanel.tsx');
- assert.match(f,/!item\.subsanacionPendiente/);
+ assert.match(f,/!detalleVenta\.subsanacionPendiente/);
  const sql=fs.readFileSync(path.resolve(__dirname,'../../../database/migrations/188_crm_subsanacion_comercial_venta_v1.sql'),'utf8');
  for(const marker of ['comprobante_anterior','fn_crm_puede_subsanar_venta_v1','ENABLE ROW LEVEL SECURITY','SUBSANACION_PENDIENTE','validacion_previa_requerida'])assert.ok(sql.includes(marker));
  assert.doesNotMatch(sql,/DELETE FROM storage\.objects/i);
