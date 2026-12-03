@@ -4,10 +4,11 @@ const {readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
 const read=p=>readFileSync(resolve(__dirname,'../../..',p),'utf8');
 const front='apps/backoffice/src/components/finance/';
-test('iniciales se registran en ventas sin pestaña histórica',()=>{
+test('finanzas revisa iniciales sin permitir su registro independiente',()=>{
  const ventas=read(front+'VentasFinanzasPanel.tsx');
  assert.doesNotMatch(ventas,/Iniciales históricas/);
- assert.match(read(front+'CobrosVentasPendientesPanel.tsx'),/NuevoVoucherInicialModal/);
+ assert.doesNotMatch(read(front+'CobrosVentasPendientesPanel.tsx'),/NuevoVoucherInicialModal|Registrar inicial/);
+ assert.match(read('database/migrations/196_fin_cuentas_declaradas_v1.sql'),/REVOKE[\s\S]*sp_fin_/i);
  assert.match(read('database/migrations/195_fin_unificar_iniciales_en_ventas_v2.sql'),/REVOKE ALL ON FUNCTION public\.sp_fin_opciones_registro_inicial_v1/);
 });
 test('cuotas vencidas se consultan y actualizan sin borrar obligaciones',()=>{
