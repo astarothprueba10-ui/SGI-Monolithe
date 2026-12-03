@@ -1,3 +1,4 @@
+import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState } from 'react';
 import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, PlusIcon } from 'lucide-react';
 import { NuevoVoucherInicialModal } from './NuevoVoucherInicialModal';
@@ -345,7 +346,7 @@ export function CobrosVentasPendientesPanel() {
         {detalleVenta.subsanacionPendiente===true&&detalleVenta.observacion&&<p className="text-xs text-amber-800 break-words">{detalleVenta.observacion}</p>}
         {detalleVenta.subsanacionPendiente&&<Alert tone="warning" title="Pendiente de subsanación">Comercial debe corregir el comprobante observado desde el expediente de venta antes de aprobarlo.</Alert>}
         {detalleVenta.comprobantes===0?<p className="text-sm text-amber-800">Venta sin comprobante original. No se puede aprobar el cobro.</p>:
-          detalleVenta.comprobantes===1?<Button variant="secondary" icon={EyeIcon} disabled={abriendo===detalleVenta.idVenta} onClick={()=>void abrirArchivo(detalleVenta)}>Ver comprobante original</Button>:
+          detalleVenta.comprobantes===1?<Button variant="secondary" icon={EyeIcon} disabled={abriendo===detalleVenta.idVenta} onClick={()=>void abrirArchivo(detalleVenta)}>{detalleVenta.archivos[0]?.nombreArchivo?.startsWith('DECLARACION-EFECTIVO-PENDIENTE-')?'Ver declaración de efectivo':'Ver comprobante original'}</Button>:
           <Button variant="secondary" onClick={()=>{abrirDesglose(detalleVenta);setDetalleVenta(null);}}>Revisar comprobantes individuales</Button>}
         <div className="space-y-2 border-t border-brand-100 pt-3">
           <h3 className="text-sm font-semibold text-brand-900">Historial de observaciones</h3>
@@ -389,7 +390,7 @@ export function CobrosVentasPendientesPanel() {
             className="space-y-3 rounded-xl border border-brand-200 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="break-all text-xs font-semibold text-brand-900">{archivo.nombreArchivo}</p>
+                <p className="break-all text-xs font-semibold text-brand-900">{nombreVisibleComprobante(archivo.nombreArchivo,archivosAbiertos.tipoAbono==='INICIAL'?'Inicial':'Contado')}</p>
                 <p className="mt-1 text-xs text-brand-500">
                   Estado: {d?.estado??archivo.estadoRevision} · {archivo.tipoMime}
                 </p>
