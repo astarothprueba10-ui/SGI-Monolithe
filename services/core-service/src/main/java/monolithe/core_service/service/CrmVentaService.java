@@ -538,7 +538,7 @@ public class CrmVentaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Filtros de iniciales inválidos.");
         return ejecutar("""
-            SELECT public.sp_fin_opciones_registro_inicial_v1(
+            SELECT sgi_finanzas_privado.sp_fin_opciones_inicial_venta_v2(
               CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer)
             )::text
             """,actor,busqueda,cantidad);
@@ -562,7 +562,7 @@ public class CrmVentaService {
           throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Datos del comprobante de inicial inválidos.");
         return ejecutar("""
-            SELECT public.sp_fin_preparar_carga_voucher_inicial_v1(
+            SELECT sgi_finanzas_privado.sp_fin_preparar_inicial_venta_v2(
               CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),
               CAST(? AS numeric),CAST(? AS integer),CAST(? AS date),
               CAST(? AS varchar),CAST(? AS varchar),CAST(? AS varchar),
@@ -581,7 +581,7 @@ public class CrmVentaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Referencia de carga inválida.");
         return ejecutar("""
-            SELECT public.sp_fin_registrar_voucher_inicial_pendiente_v1(
+            SELECT sgi_finanzas_privado.sp_fin_registrar_inicial_venta_v2(
               CAST(? AS bigint),CAST(? AS uuid)
             )::text
             """,actor,idCarga);
