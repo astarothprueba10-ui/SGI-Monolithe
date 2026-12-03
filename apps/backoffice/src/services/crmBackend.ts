@@ -422,7 +422,7 @@ export interface CrmCuotaDisponibleParaPago {
   fecha_vencimiento:string;
   monto_cuota:number;
   saldo_pendiente:number;
-  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string;
+  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string; en_revision?:boolean;
 }
 export interface CrmMetodoPagoDisponible {
   idMetodoPago:number;
@@ -444,6 +444,12 @@ export interface CrmPrepararCargaCuotaInput {
   tipoMime:string;
   tamanioBytes:number;
 }
+export interface CrmPrepararCobroCuotasInput {
+  idSolicitud:string; idVenta:number; cuotas:number[]; montoEsperado:number;
+  idMetodoPago:number; idCuentaFinanciera:number; fechaOperacion:string; numeroOperacion:string|null;
+  archivos:Array<{nombreArchivo:string;tipoMime:string;tamanioBytes:number}>;
+}
+export interface CrmCargaCobroCuotas {idCarga:string; archivos:CrmCargaVoucherCuota[];}
 export interface CrmCargaVoucherCuota {
   idCarga:string;
   bucket:'vouchers-ventas-private';
@@ -836,6 +842,7 @@ export interface CrmVoucherCuotaItem {
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
   codigo_metodo?:string; moneda?:string; proyecto?:string|null; lote?:string|null;
   numero_cuota?:number|null; id_cuota?:number|null; monto_aplicado?:number; conciliado?:boolean;
+  cuotas?:Array<{idCuota:number;numero:number;monto:number}>|null; archivos?:Array<{idArchivo:string;nombre:string}>|null; id_cuenta_declarada?:number|null;
   id_voucher: number;
   codigo_voucher: string;
   estado_voucher: 'PENDIENTE'|'APROBADO'|'RECHAZADO';
@@ -2335,6 +2342,11 @@ export const crmBackend = {
       `/crm/finanzas/vouchers/cuotas/opciones${qs({busqueda:busqueda.trim(),limite})}`
     );
   },
+
+  prepararCobroCuotas:(datos:CrmPrepararCobroCuotasInput)=>
+    coreApi.post<CrmCargaCobroCuotas>('/crm/finanzas/vouchers/cuotas/preparar-cobro',datos),
+  prepararLecturaArchivoCuotas:(idVoucher:number,idArchivo:string)=>
+    coreApi.get<CrmVoucherReadUrl>(`/crm/finanzas/vouchers/cuotas/${idVoucher}/archivos/${encodeURIComponent(idArchivo)}/url-firmada`),
 
   /** Preautorización vinculada por el servidor al actor y la cuota. */
   prepararCargaVoucherCuota: (datos:CrmPrepararCargaCuotaInput) =>
