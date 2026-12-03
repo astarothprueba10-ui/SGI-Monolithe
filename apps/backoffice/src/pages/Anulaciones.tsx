@@ -672,7 +672,7 @@ export function Anulaciones() {
             seleccion={idEvidencia}
             onSeleccionar={tab === 'legal' ? setIdEvidencia : undefined} />}
 
-        {tab === 'regularizacion' && <RegularizacionPanel key={seleccion.idSolicitud + '-' + seleccion.version} caso={seleccion} gerencia={gerencia && can('annulments.approve') && Number(user.id)!==seleccion.idUsuarioSolicitante} finanzas={finanzas && Number(user.id)!==seleccion.idUsuarioSolicitante} legal={legal && Number(user.id)!==seleccion.idUsuarioSolicitante} onBusy={setGuardando} onDone={() => { setSeleccion(null); setRevision(x => x + 1) }} />}
+        {tab === 'regularizacion' && <RegularizacionPanel key={seleccion.idSolicitud + '-' + seleccion.version} caso={seleccion} puedeAdjuntar={gerencia && can('annulments.approve')} gerencia={gerencia && can('annulments.approve') && Number(user.id)!==seleccion.idUsuarioSolicitante} finanzas={finanzas && Number(user.id)!==seleccion.idUsuarioSolicitante} legal={legal && Number(user.id)!==seleccion.idUsuarioSolicitante} onBusy={setGuardando} onDone={() => { setSeleccion(null); setRevision(x => x + 1) }} />}
         {historial.length > 0 && <Card className="p-4">
           <h3 className="mb-2 text-sm font-semibold">Historial de la operación</h3>
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs text-brand-600">
