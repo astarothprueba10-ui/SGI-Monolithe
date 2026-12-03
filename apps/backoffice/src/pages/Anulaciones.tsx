@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Plus, RefreshCw, Search } from 'lucide-react';
+import { Plus, RefreshCw, Eye, Search } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
@@ -14,7 +14,7 @@ import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalP
 import {
   anulacionesBackend, type AccionGerencia, type CasoLegal,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
-  type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion
+  type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion
 } from '../services/anulacionesBackend';
 
 type Pestaña = 'solicitudes' | 'finanzas' | 'legal';
@@ -24,6 +24,9 @@ type Expediente = {
   tipoOperacion: TipoOperacion;
   codigoOperacion: string;
   codigoLote?: string;
+  comprador?:string|null; proyecto?:string|null; origen?:'SISTEMA'|'USUARIO';
+  mora?:MoraAnulacion|null; resumenFinanciero?:ResumenFinancieroAnulacion;
+  requiereRevisionFinanciera?:boolean;
   estado: EstadoSolicitud;
   motivo: string;
   version: number;
@@ -44,9 +47,13 @@ const ACCIONES: {codigo: AccionGerencia; nombre: string}[] = [
   {codigo:'INICIAR_REVISION',nombre:'Iniciar revisión'},
   {codigo:'DERIVAR_FINANZAS',nombre:'Derivar a Finanzas'},
   {codigo:'DERIVAR_LEGAL',nombre:'Derivar a Asesoría Legal'},
-  {codigo:'APROBAR',nombre:'Aprobar solicitud (sin ejecutar)'},
+  {codigo:'APROBAR',nombre:'Aprobar solicitud'},
+  {codigo:'EJECUTAR',nombre:'Ejecutar anulación'},
   {codigo:'RECHAZAR',nombre:'Rechazar solicitud'}
 ];
+const etiquetaEstado=(estado:EstadoSolicitud):string=>({SOLICITADA:'Solicitada',EN_REVISION:'En revisión',PENDIENTE_FINANZAS:'Pendiente de Finanzas',PENDIENTE_LEGAL:'Pendiente legal',APROBADA:'Aprobada · por ejecutar',RECHAZADA:'Rechazada',EJECUTADA:'Ejecutada',CANCELADA:'Cancelada'})[estado];
+const codigoExpediente=(id:number)=>'ANU-'+String(id).padStart(6,'0');
+const soles=(m:number)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(m);
 const RESULTADOS: ResultadoRevision[] = ['CONFORME','OBSERVADA','NO_PROCEDE'];
 const fecha = (valor?: string | null) => {
   if (!valor) return '—';
@@ -56,7 +63,7 @@ const fecha = (valor?: string | null) => {
   });
 };
 const estadoClass = (estado: EstadoSolicitud) => {
-  if (estado === 'APROBADA' || estado === 'EJECUTADA') return 'bg-emerald-50 text-emerald-700';
+  if (estado === 'EJECUTADA') return 'bg-emerald-50 text-emerald-700';
   if (estado === 'RECHAZADA' || estado === 'CANCELADA') return 'bg-rose-50 text-rose-700';
   return 'bg-amber-50 text-amber-800';
 };
@@ -64,6 +71,7 @@ const resumenSolicitud = (s: SolicitudAnulacion): Expediente => ({
   idSolicitud:s.idSolicitud, idOperacion:s.idOperacion,
   tipoOperacion:s.tipoOperacion, codigoOperacion:s.codigoOperacion,
   codigoLote:s.codigoLote, estado:s.estado, motivo:s.motivo,
+  comprador:s.comprador,proyecto:s.proyecto,origen:s.origen,mora:s.mora,resumenFinanciero:s.resumenFinanciero,requiereRevisionFinanciera:s.requiereRevisionFinanciera,
   version:s.version, requiereRevisionLegal:s.requiereRevisionLegal
 });
 const resumenLegal = (s: CasoLegal): Expediente => ({
@@ -96,6 +104,8 @@ export function Anulaciones() {
   const [pagina, setPagina] = useState(1);
   const [paginas, setPaginas] = useState(1);
   const [total, setTotal] = useState(0);
+  const [indicadores,setIndicadores]=useState<IndicadoresAnulacion|null>(null);
+  useEffect(()=>{const t=window.setTimeout(()=>{setPagina(1);setBusquedaAplicada(busqueda.trim());},350);return()=>window.clearTimeout(t);},[busqueda]);
   const [revision, setRevision] = useState(0);
   const [seleccion, setSeleccion] = useState<Expediente | null>(null);
   const [historial, setHistorial] = useState<EventoAnulacion[]>([]);
@@ -143,6 +153,7 @@ export function Anulaciones() {
           });
           if (!activo) return;
           setItems(respuesta.items ?? []);
+          setIndicadores(respuesta.indicadores??null);
           setCasos([]);
           setPaginas(Math.max(1,respuesta.paginas ?? 1));
           setTotal(respuesta.total ?? 0);
@@ -189,12 +200,21 @@ export function Anulaciones() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nuevo,tipoNueva]);
 
+  const accionesDisponibles=(e:Expediente)=>accionesGerencia.filter(a=>{
+    if(e.estado==='APROBADA')return a.codigo==='EJECUTAR'&&!!e.resumenFinanciero&&!e.requiereRevisionLegal&&e.resumenFinanciero.pagosHistoricos===0&&e.resumenFinanciero.vouchersHistoricos===0&&e.resumenFinanciero.comprobantesVenta===0&&Number(e.resumenFinanciero.importeDeclarado)===0&&e.resumenFinanciero.planesHistoricos===0&&e.resumenFinanciero.cuotasHistoricas===0;
+    if(a.codigo==='EJECUTAR')return false;
+    if(a.codigo==='INICIAR_REVISION')return e.estado==='SOLICITADA';
+    if(a.codigo==='DERIVAR_FINANZAS')return e.estado!=='PENDIENTE_FINANZAS';
+    if(a.codigo==='DERIVAR_LEGAL')return e.tipoOperacion==='VENTA'&&e.estado!=='PENDIENTE_LEGAL';
+    if(a.codigo==='APROBAR')return ['SOLICITADA','EN_REVISION'].includes(e.estado);
+    return true;
+  });
   const abrirExpediente = (e: Expediente) => {
     setSeleccion(e);
     const preferida: AccionGerencia =
       e.estado === 'SOLICITADA' ? 'INICIAR_REVISION' : 'DERIVAR_FINANZAS';
-    setAccion(accionesGerencia.some((a) => a.codigo === preferida)
-      ? preferida : accionesGerencia[0]?.codigo ?? 'RECHAZAR');
+    const opciones=accionesDisponibles(e);
+    setAccion(opciones.some(a=>a.codigo===preferida)?preferida:opciones[0]?.codigo??'RECHAZAR');
     setResultado('OBSERVADA');
     setSustento('');
     setIdEvidencia(null);
@@ -227,7 +247,7 @@ export function Anulaciones() {
     e.preventDefault();
     const s = seleccion;
     if (!s) return;
-    if (tab === 'solicitudes' && !accionesGerencia.some((a) => a.codigo === accion)) {
+    if (tab === 'solicitudes' && !accionesDisponibles(s).some((a) => a.codigo === accion)) {
       toast.error('No tienes permiso para realizar esta decisión.');
       return;
     }
@@ -272,14 +292,16 @@ export function Anulaciones() {
 
   return <div className="space-y-5">
     <PageHeader title="Anulaciones comerciales"
-      description="Solicitudes, revisiones independientes y expediente documental. La aprobación no ejecuta la anulación."
+      description="Control de solicitudes, incumplimientos, resolución contractual y trazabilidad de las operaciones."
       actions={<div className="flex gap-2">
         <Button icon={RefreshCw} onClick={() => setRevision((x) => x + 1)}>Actualizar</Button>
         {puedeSolicitar && <Button variant="primary" icon={Plus} onClick={() => setNuevo(true)}>Nueva solicitud</Button>}
       </div>} />
 
-    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      Las solicitudes manuales requieren revisión. Las separaciones vencidas se anulan automáticamente sin modificar pagos ni comprobantes.
+    {tab!=='legal'&&indicadores&&<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{nombre:'Expedientes abiertos',valor:indicadores.abiertas,color:'text-brand-900'},{nombre:'Revisión financiera',valor:indicadores.finanzas,color:'text-amber-700'},{nombre:'Revisión legal',valor:indicadores.legal,color:'text-brand-700'},{nombre:'Anulaciones ejecutadas',valor:indicadores.ejecutadas,color:'text-emerald-700'}]).map(k=><Card key={k.nombre} className="p-4"><p className="text-xs font-medium text-brand-500">{k.nombre}</p><p className={`mt-2 text-2xl font-semibold tabular-nums ${k.color}`}>{k.valor}</p></Card>)}</div>}
+    <div className="grid gap-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4 text-sm text-brand-700 md:grid-cols-2">
+      <div><p className="font-semibold text-brand-900">Separaciones · vencimiento automático</p><p className="mt-1 text-xs leading-relaxed">Al vencer el plazo se libera la reserva según las reglas vigentes. Se conservan los cobros y sus comprobantes.</p></div>
+      <div><p className="font-semibold text-brand-900">Ventas · tres cuotas consecutivas</p><p className="mt-1 text-xs leading-relaxed">La mora genera un expediente automático. La resolución y liberación requieren validar el contrato y el dinero recibido.</p></div>
     </div>
 
     <Tabs active={tab} className="mb-4" items={pestañas}
@@ -288,15 +310,10 @@ export function Anulaciones() {
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-end gap-3 border-b border-brand-100 p-4">
         {tab === 'solicitudes' && <>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
-            e.preventDefault();setPagina(1);setBusquedaAplicada(busqueda.trim());
-          }}>
-            <label className="text-xs text-brand-600">Buscar
-              <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
-                className="mt-1 w-60" placeholder="Operación, lote o motivo" maxLength={120} />
-            </label>
-            <Button type="submit" icon={Search}>Buscar</Button>
-          </form>
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-400" aria-hidden="true"/>
+            <Input aria-label="Buscar solicitudes" className="w-full pl-9" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Cliente, lote, proyecto o código…" maxLength={120}/>
+          </div>
           <label className="text-xs text-brand-600">Tipo
             <Select value={tipo} onChange={(e) => {setTipo(e.target.value);setPagina(1);}}
               className="mt-1 min-w-[130px]">
@@ -307,38 +324,37 @@ export function Anulaciones() {
           <label className="text-xs text-brand-600">Estado
             <Select value={estado} onChange={(e) => {setEstado(e.target.value);setPagina(1);}}
               className="mt-1 min-w-[180px]">
-              <option value="">Todos</option>
-              {ESTADOS.map((x) => <option key={x} value={x}>{x.replace(/_/g,' ')}</option>)}
+              <option value="">Todos los estados</option>
+              {ESTADOS.map((x) => <option key={x} value={x}>{etiquetaEstado(x)}</option>)}
             </Select>
           </label>
         </>}
+        {tab==='solicitudes'&&<button type="button" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-brand-200 bg-white text-brand-700 hover:bg-brand-50" title="Limpiar filtros y actualizar" aria-label="Limpiar filtros y actualizar" onClick={()=>{setBusqueda('');setBusquedaAplicada('');setTipo('');setEstado('');setPagina(1);setRevision(x=>x+1);}}><RefreshCw className="h-4 w-4"/></button>}
         <div className="ml-auto text-xs text-brand-500">{total} expediente(s)</div>
       </div>
       {cargando ? <p role="status" className="p-6 text-sm text-brand-600">Consultando bandeja…</p> :
         error ? <p role="alert" className="p-6 text-sm text-rose-700">{error}</p> :
           (tab === 'legal' ? casos.length === 0 : items.length === 0) ?
             <p className="p-6 text-sm text-brand-600">No se encontraron solicitudes para esta bandeja.</p> :
-            <Table head={<>
-              <TH>Solicitud</TH><TH>Operación / lote</TH><TH>Motivo</TH>
-              <TH>Estado</TH><TH>Fecha</TH><TH>Acción</TH>
+            <Table showOverflowHint={false} columnWidths={[145,250,300,205,155,80]} head={<>
+              <TH>Expediente</TH><TH>Operación / cliente</TH><TH>Motivo</TH>
+              <TH>Estado</TH><TH>Fecha</TH><TH align="center">Acción</TH>
             </>}>
               {tab === 'legal' ? casos.map((s) => <TR key={s.idSolicitud}>
-                <TD className="font-mono text-xs">#{s.idSolicitud}</TD>
+                <TD className="text-xs font-semibold whitespace-nowrap">{codigoExpediente(s.idSolicitud)}</TD>
                 <TD><div className="font-medium">{s.codigoOperacion}</div><div className="text-xs text-brand-500">Venta</div></TD>
                 <TD className="max-w-[280px] text-xs">{s.motivo}</TD>
                 <TD><span className={`rounded px-2 py-1 text-xs ${estadoClass(s.estado)}`}>PENDIENTE LEGAL</span></TD>
                 <TD className="text-xs">{fecha(s.fechaSolicitud)}</TD>
-                <TD><Button size="sm" onClick={() => abrirExpediente(resumenLegal(s))}>Revisar expediente</Button></TD>
+                <TD align="center"><button type="button" title="Revisar expediente" aria-label="Revisar expediente" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-brand-200 bg-white hover:bg-brand-50" onClick={()=>abrirExpediente(resumenLegal(s))}><Eye className="h-4 w-4"/></button></TD>
               </TR>) : items.map((s) => <TR key={s.idSolicitud}>
-                <TD className="font-mono text-xs">#{s.idSolicitud}</TD>
+                <TD className="text-xs font-semibold whitespace-nowrap">{codigoExpediente(s.idSolicitud)}</TD>
                 <TD><div className="font-medium">{s.codigoOperacion}</div>
-                  <div className="text-xs text-brand-500">{s.tipoOperacion} · {s.codigoLote}</div></TD>
-                <TD className="max-w-[280px] text-xs">{s.motivo}</TD>
-                <TD><span className={`rounded px-2 py-1 text-xs ${estadoClass(s.estado)}`}>
-                  {s.estado.replace(/_/g,' ')}</span></TD>
+                  <div className="mt-1 text-xs text-brand-600">{s.comprador??"Sin titular identificado"}</div><div className="mt-1 text-xs text-brand-500">{s.proyecto??"—"} · {s.codigoLote}</div></TD>
+                <TD className="break-words text-xs leading-relaxed"><p className="font-medium text-brand-800">{s.categoriaMotivo==='MORA_TRES_CUOTAS'?'Mora de tres cuotas':s.categoriaMotivo==='PLAZO_VENCIDO'?'Plazo vencido':CATEGORIAS.find(c=>c.codigo===s.categoriaMotivo)?.nombre??s.categoriaMotivo}</p><p className="mt-1 line-clamp-2 text-brand-500" title={s.motivo}>{s.motivo}</p>{s.origen==='SISTEMA'&&<p className="mt-1 text-[11px] font-medium text-brand-500">Automática</p>}</TD>
+                <TD><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${estadoClass(s.estado)}`}>{etiquetaEstado(s.estado)}</span></TD>
                 <TD className="text-xs">{fecha(s.fechaSolicitud)}</TD>
-                <TD><Button size="sm" onClick={() => abrirExpediente(resumenSolicitud(s))}>
-                  {tab === 'finanzas' ? 'Revisar Finanzas' : 'Ver expediente'}</Button></TD>
+                <TD align="center"><button type="button" title="Ver expediente" aria-label={`Ver expediente ${codigoExpediente(s.idSolicitud)}`} className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-brand-200 bg-white hover:bg-brand-50" onClick={()=>abrirExpediente(resumenSolicitud(s))}><Eye className="h-4 w-4"/></button></TD>
               </TR>)}
             </Table>}
       <div className="flex items-center justify-between border-t border-brand-100 p-3 text-xs">
@@ -371,7 +387,7 @@ export function Anulaciones() {
           <Select required value={idOperacion} disabled={guardando || cargandoOperaciones}
             className="mt-1" onChange={(e) => setIdOperacion(e.target.value)}>
             <option value="">Selecciona una operación</option>
-            {operaciones.map((op) => <option key={`${op.tipo}-${op.id}`} value={op.id}>
+            {operaciones.filter(op=>tipoNueva==='VENTA'?['PENDIENTE','CONFIRMADA','CONTRATADA'].includes(op.estado):['PENDIENTE','VIGENTE'].includes(op.estado)).map((op) => <option key={`${op.tipo}-${op.id}`} value={op.id}>
               {op.codigo} · {op.lote} · {op.comprador} · {op.estado}
             </option>)}
           </Select>
@@ -396,15 +412,19 @@ export function Anulaciones() {
     </Modal>
 
     <Modal open={seleccion !== null} width="max-w-4xl"
-      title={seleccion ? `Expediente de anulación #${seleccion.idSolicitud}` : 'Expediente'}
-      description={seleccion ? `${seleccion.codigoOperacion} · Versión ${seleccion.version} · ${seleccion.estado.replace(/_/g,' ')}` : ''}
+      title={seleccion ? `Expediente ${codigoExpediente(seleccion.idSolicitud)}` : 'Expediente'}
+      description={seleccion ? `${seleccion.codigoOperacion} · ${etiquetaEstado(seleccion.estado)}` : ''}
       onClose={() => {if (!guardando) setSeleccion(null);}}>
       {seleccion && <div className="space-y-4">
         <Card className="p-4">
-          <p className="text-xs font-semibold text-brand-500">Motivo comercial</p>
+          <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-brand-500">Cliente</p><p className="font-medium text-brand-900">{seleccion.comprador??'—'}</p></div><div><p className="text-xs text-brand-500">Proyecto / lote</p><p className="font-medium text-brand-900">{seleccion.proyecto??'—'} · {seleccion.codigoLote??'—'}</p></div></div>
+          <p className="mt-4 text-xs font-semibold text-brand-500">Motivo comercial</p>
           <p className="mt-1 whitespace-pre-wrap text-sm text-brand-800">{seleccion.motivo}</p>
         </Card>
 
+        {seleccion.mora&&<Card className="border-amber-200 bg-amber-50/40 p-4"><h3 className="text-sm font-semibold text-amber-900">Incumplimiento detectado automáticamente</h3><p className="mt-2 text-sm">Cuotas consecutivas: {seleccion.mora.cuotas.join(', ')} · Saldo detectado: {soles(seleccion.mora.saldo)}</p><p className="mt-1 text-xs text-brand-600">Fecha de corte: {seleccion.mora.fechaCorte}. El saldo actual puede variar con nuevos cobros.</p></Card>}
+        {seleccion.resumenFinanciero&&<Card className="p-4"><h3 className="mb-3 text-sm font-semibold text-brand-900">Situación financiera actual</h3><div className="grid gap-3 sm:grid-cols-3">{[{nombre:'Pagos registrados',valor:seleccion.resumenFinanciero.pagosHistoricos},{nombre:'Comprobantes de pago',valor:seleccion.resumenFinanciero.vouchersHistoricos+seleccion.resumenFinanciero.comprobantesVenta},{nombre:'Declaraciones por conciliar',valor:seleccion.resumenFinanciero.declaracionesPendientes},{nombre:'Importe declarado de venta',valor:soles(seleccion.resumenFinanciero.importeDeclarado)},{nombre:'Planes abiertos',valor:seleccion.resumenFinanciero.planesAbiertos},{nombre:'Cuotas no anuladas',valor:seleccion.resumenFinanciero.cuotasNoAnuladas}].map(k=><div key={k.nombre} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-500">{k.nombre}</p><p className="mt-1 text-lg font-semibold tabular-nums text-brand-900">{k.valor}</p></div>)}</div><p className="mt-3 text-xs text-brand-600">Los importes declarados no acreditan recepción de dinero. No se ejecuta una devolución ni retención a partir de este resumen.</p></Card>}
+        {seleccion.estado==='APROBADA'&&accionesDisponibles(seleccion).length===0&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El expediente requiere liquidación financiera o resolución contractual antes de ejecutar y liberar el lote.</p>}
         {seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&
           (legal || (gerencia && can('annulments.approve'))) &&
           <ExpedienteLegalPanel key={seleccion.idSolicitud}
@@ -424,7 +444,7 @@ export function Anulaciones() {
         </Card>}
 
         {((tab === 'solicitudes' && gerencia &&
-           ['SOLICITADA','EN_REVISION','PENDIENTE_FINANZAS','PENDIENTE_LEGAL'].includes(seleccion.estado)) ||
+           ['SOLICITADA','EN_REVISION','PENDIENTE_FINANZAS','PENDIENTE_LEGAL','APROBADA'].includes(seleccion.estado)&&accionesDisponibles(seleccion).length>0) ||
           (tab === 'finanzas' && finanzas && seleccion.estado === 'PENDIENTE_FINANZAS') ||
           (tab === 'legal' && legal && seleccion.estado === 'PENDIENTE_LEGAL')) &&
           <form className="space-y-3 rounded-lg border border-brand-100 p-4" onSubmit={(e) => void dictaminar(e)}>
@@ -433,7 +453,7 @@ export function Anulaciones() {
             {tab === 'solicitudes' ? <Select value={accion} disabled={guardando}
               aria-label="Acción de Gerencia"
               onChange={(e) => setAccion(e.target.value as AccionGerencia)}>
-              {accionesGerencia.map((x) => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}
+              {accionesDisponibles(seleccion).map((x) => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}
             </Select> : <Select value={resultado} disabled={guardando}
               aria-label="Resultado de revisión"
               onChange={(e) => setResultado(e.target.value as ResultadoRevision)}>
@@ -453,7 +473,7 @@ export function Anulaciones() {
               <Button type="submit" variant="primary"
                 disabled={guardando || sustento.trim().length < (tab === 'solicitudes' ? 20 : 40) ||
                   (tab === 'legal' && resultado === 'CONFORME' && !idEvidencia)}>
-                {guardando ? 'Guardando…' : 'Registrar decisión'}</Button>
+                {guardando ? 'Guardando…' : tab==='solicitudes'&&accion==='EJECUTAR'?'Confirmar ejecución':'Registrar decisión'}</Button>
             </div>
           </form>}
       </div>}
