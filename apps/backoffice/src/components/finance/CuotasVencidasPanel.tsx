@@ -34,8 +34,25 @@ export function CuotasVencidasPanel(){
    <div className="p-4"><FiltrosSeparacion f={filtros} mostrarCuenta fechaLabel="Vencimiento" search={buscar} onSearchChange={setBuscar} searchLabel="Buscar cuotas vencidas" placeholder="Cliente, venta, proyecto o lote…" onChange={()=>setPagina(1)} onReset={()=>{setBuscar('');setConsulta('');setPagina(1);setRevision(n=>n+1);}}/></div>
    {datos&&!cargando&&!error&&<div className="flex flex-wrap gap-6 border-b border-brand-100 px-5 py-3 text-sm text-brand-600"><span>Cuotas vencidas: <strong className="text-brand-900">{datos.vencidas}</strong></span><span>Saldo vencido: <strong className="text-brand-900">{moneySeparacion(datos.montoVencido)}</strong></span></div>}
    {cargando?<p className="p-5 text-sm text-brand-500">Consultando cuotas…</p>:error?<p role="alert" className="p-5 text-sm text-rose-700">{error}</p>:filtros.invalido?null:!datos?.items.length?<p className="p-5 text-sm text-brand-500">No hay cuotas vencidas con saldo pendiente.</p>:<>
-    <Table showOverflowHint={false} columnWidths={[100,185,150,200,80,90,130,150,110,110,115]} head={<><TH>Vencimiento</TH><TH>Cliente</TH><TH>Venta</TH><TH>Proyecto / lote</TH><TH>Cuota</TH><TH align="right">Días de mora</TH><TH>Método asociado</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Saldo vencido</TH></>}>
-     {datos.items.map(c=><TR key={c.idCuota}><TD>{fecha(c.fechaVencimiento)}</TD><TD className="font-semibold text-brand-900">{c.comprador||'Sin titular identificado'}</TD><TD>{c.codigoVenta}</TD><TD>{c.proyecto??'—'}<p className="text-xs text-brand-500">{c.lote??'—'}</p></TD><TD>{c.numeroCuota}</TD><TD align="right"><span className="inline-flex rounded-full bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700">{c.diasMora} días</span></TD><TD>{c.metodosPago??'Sin cobro asociado'}</TD><TD>{c.cuentaReceptora??'Sin cuenta registrada'}</TD><TD align="right">{moneySeparacion(c.montoCuota)}</TD><TD align="right">{moneySeparacion(c.abonadoConfirmado)}</TD><TD align="right" className="font-semibold text-rose-700">{moneySeparacion(c.saldoCuota)}</TD></TR>)}
+    <Table showOverflowHint={false} columnWidths={[120,185,175,220,80,132,162,175,125,125,145]} head={<>
+     <TH>Vencimiento</TH><TH>Cliente</TH><TH>Venta</TH><TH>Proyecto / lote</TH>
+     <TH align="center">Cuota</TH><TH align="center">Días de mora</TH>
+     <TH>Método asociado</TH><TH>Cuenta receptora</TH>
+     <TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Saldo vencido</TH>
+    </>}>
+     {datos.items.map(c=><TR key={c.idCuota} className="hover:bg-brand-50/40">
+      <TD className="whitespace-nowrap tabular-nums">{fecha(c.fechaVencimiento)}</TD>
+      <TD className="break-words font-semibold leading-relaxed text-brand-900">{c.comprador||'Sin titular identificado'}</TD>
+      <TD className="whitespace-nowrap text-xs font-medium">{c.codigoVenta}</TD>
+      <TD className="break-words leading-relaxed">{c.proyecto??'—'}<p className="mt-0.5 text-xs text-brand-500">{c.lote??'—'}</p></TD>
+      <TD align="center" className="font-medium tabular-nums">{c.numeroCuota}</TD>
+      <TD align="center"><span className="inline-flex min-w-[72px] items-center justify-center whitespace-nowrap rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium tabular-nums text-rose-700">{c.diasMora} días</span></TD>
+      <TD className="break-words leading-relaxed">{c.metodosPago??'Sin cobro asociado'}</TD>
+      <TD className="break-words leading-relaxed">{c.cuentaReceptora??'Sin cuenta registrada'}</TD>
+      <TD align="right" className="whitespace-nowrap tabular-nums">{moneySeparacion(c.montoCuota)}</TD>
+      <TD align="right" className="whitespace-nowrap tabular-nums">{moneySeparacion(c.abonadoConfirmado)}</TD>
+      <TD align="right" className="whitespace-nowrap font-semibold tabular-nums text-rose-700">{moneySeparacion(c.saldoCuota)}</TD>
+     </TR>)}
     </Table>
     <Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>
    </>}
