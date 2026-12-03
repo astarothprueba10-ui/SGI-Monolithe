@@ -1483,12 +1483,17 @@ public class CrmVentaController {
                         @RequestParam(required = false) String estado,
                         @RequestParam(required = false) String busqueda,
                         @RequestParam(defaultValue = "1") Integer pagina,
-                        @RequestParam(defaultValue = "20") Integer tamano) {
+                        @RequestParam(defaultValue = "20") Integer tamano,
+                        @RequestParam(required=false) String proyecto,
+                        @RequestParam(required=false) String origen,
+                        @RequestParam(required=false) String categoria,
+                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
+                        @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta) {
 
                 return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                                 .body(service.listarSolicitudesAnulacion(
                                                 obtenerActor(jwt), tipo, estado,
-                                                busqueda, pagina, tamano));
+                                                busqueda, pagina, tamano,proyecto,origen,categoria,desde,hasta));
         }
 
         @GetMapping("/anulaciones/historial")
