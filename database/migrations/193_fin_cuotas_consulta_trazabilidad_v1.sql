@@ -275,4 +275,72 @@ BEGIN
    'items',v_items);
 END;
 $function$;
+
+-- Consulta exclusiva de Finanzas (sin alterar el alcance comercial de alertas).
+CREATE OR REPLACE FUNCTION sgi_finanzas_privado.sp_fin_cuotas_vencidas_v1(p_actor bigint, p_pagina integer DEFAULT 1, p_tamano integer DEFAULT 20)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ p_tipo constant varchar:='CUOTA_VENCIDA';
+ v_corte date:=(now() AT TIME ZONE 'America/Lima')::date;
+ v_total integer;
+ v_proximas integer;
+ v_vencidas integer;
+ v_monto_proximo numeric;
+ v_monto_vencido numeric;
+ v_items jsonb;
+BEGIN
+ IF p_actor IS NULL OR p_actor<=0
+    OR NOT COALESCE(public.fn_usuario_tiene_permiso_seguridad(
+        p_actor,'finance.view'::varchar),false)
+ THEN RAISE EXCEPTION 'ACCESO_DENEGADO|No tiene permisos para consultar alertas financieras.'; END IF;
+ IF p_tipo IS NULL OR p_tipo NOT IN('TODAS','CUOTA_PROXIMA','CUOTA_VENCIDA')
+    OR p_pagina IS NULL OR p_pagina NOT BETWEEN 1 AND 10000
+    OR p_tamano IS NULL OR p_tamano NOT BETWEEN 1 AND 100
+ THEN RAISE EXCEPTION 'FILTROS_INVALIDOS|Tipo o paginación incorrectos.'; END IF;
+ SELECT
+   COUNT(*) FILTER(WHERE p_tipo='TODAS' OR tipo_alerta=p_tipo)::integer,
+   COUNT(*) FILTER(WHERE tipo_alerta='CUOTA_PROXIMA')::integer,
+   COUNT(*) FILTER(WHERE tipo_alerta='CUOTA_VENCIDA')::integer,
+   COALESCE(SUM(saldo_cuota) FILTER(WHERE tipo_alerta='CUOTA_PROXIMA'),0),
+   COALESCE(SUM(saldo_cuota) FILTER(WHERE tipo_alerta='CUOTA_VENCIDA'),0)
+ INTO v_total,v_proximas,v_vencidas,v_monto_proximo,v_monto_vencido
+ FROM public.fn_fin_alertas_cuotas_base_v1(v_corte) a
+ ;
+ SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'idCuota',a.id_cuota,'idPlanPago',a.id_plan_pago,
+    'idVenta',a.id_venta,'codigoVenta',a.codigo_venta,
+    'idCliente',a.id_cliente,'comprador',a.comprador,
+    'lote',(SELECT l.codigo FROM public.ven_ventas v JOIN public.inm_lotes l ON l.id_lote=v.id_lote WHERE v.id_venta=a.id_venta),
+    'proyecto',(SELECT ip.nombre FROM public.ven_ventas v JOIN public.inm_lotes l ON l.id_lote=v.id_lote JOIN public.inm_proyectos ip ON ip.id_proyecto=l.id_proyecto WHERE v.id_venta=a.id_venta),
+    'numeroCuota',a.numero_cuota,'fechaVencimiento',
+      to_char(a.fecha_vencimiento,'YYYY-MM-DD'),
+    'montoCuota',a.monto_cuota,'abonadoConfirmado',a.abonado_confirmado,
+    'saldoCuota',a.saldo_cuota,'estadoCuota',a.estado_cuota,
+    'tipoAlerta',a.tipo_alerta,'diasMora',a.dias_mora,
+    'diasParaVencer',a.dias_para_vencer
+ ) ORDER BY CASE WHEN a.tipo_alerta='CUOTA_VENCIDA' THEN 0 ELSE 1 END,
+ a.fecha_vencimiento,a.id_cuota),'[]'::jsonb)
+ INTO v_items
+ FROM (
+   SELECT * FROM public.fn_fin_alertas_cuotas_base_v1(v_corte) r
+   WHERE (p_tipo='TODAS' OR r.tipo_alerta=p_tipo)
+   ORDER BY CASE WHEN r.tipo_alerta='CUOTA_VENCIDA' THEN 0 ELSE 1 END,
+            r.fecha_vencimiento,r.id_cuota
+   LIMIT p_tamano OFFSET (p_pagina-1)*p_tamano
+ ) a;
+ RETURN jsonb_build_object(
+   'fechaCorte',to_char(v_corte,'YYYY-MM-DD'),
+   'tipo',p_tipo,'pagina',p_pagina,'tamano',p_tamano,
+   'total',v_total,'paginas',CEIL(v_total::numeric/p_tamano)::integer,
+   'proximas',v_proximas,'vencidas',v_vencidas,
+   'montoProximo',v_monto_proximo,'montoVencido',v_monto_vencido,
+   'items',v_items);
+END;
+$function$;
+REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_cuotas_vencidas_v1(bigint,integer,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_cuotas_vencidas_v1(bigint,integer,integer) TO sigi_app_user, sgi_backend_user;
 COMMIT;
