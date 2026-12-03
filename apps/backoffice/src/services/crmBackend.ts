@@ -302,6 +302,7 @@ export interface CrmSearchPeriodo extends CrmSearch {
 
 
 export interface CrmSeparacionInput {
+  idCuentaFinanciera?:number|null;
   idProspecto: number;
   idLote: number;
   metodoPago: 'EFECTIVO' | 'DEPOSITO' | 'TRANSFERENCIA' | 'YAPE_PLIN' | 'OTRO';
@@ -355,6 +356,7 @@ export interface CrmSeparacionUpload {
 }
 
 export interface CrmSeparacionVoucherItem {
+  id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
   proyecto?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
@@ -594,6 +596,7 @@ export interface CrmOperacionAgrupadaVinculada {
   reutilizado:boolean;
 }
 export interface CrmCobroVentaPendiente {
+  idCuentaDeclarada?:number|null; cuentaReceptora?:string|null;
   fechaOperacionDeclarada?:string|null;
   subsanacionPendiente?:boolean;
   comprobantesObservados?:number[];
@@ -654,6 +657,7 @@ export interface CrmConciliacionDesgloseVenta {
   comprobantesRestantes:number;dineroConfirmado:true;
 }
 export interface CrmCobrosVentasPendientesPage {
+  cuentasFiltro?:{id:number;nombre:string}[];
   proyectos?:{id:number;nombre:string}[];
   total:number;
   montoPendiente:number;
@@ -760,7 +764,7 @@ export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPag
   moneda:string; idVoucher:number|null;
 }
 export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
-  items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[];
+  items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[]; cuentasFiltro?:{id:number;nombre:string}[];
 }
 export interface CrmImputacionPendiente {
   id_pago:number;
@@ -841,6 +845,7 @@ export interface CrmRevisionVoucherCuotaResultado {
 }
 
 export interface CrmVoucherCuotaItem {
+  cuenta_receptora?:string|null;
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
   codigo_metodo?:string; moneda?:string; proyecto?:string|null; lote?:string|null;
   numero_cuota?:number|null; id_cuota?:number|null; monto_aplicado?:number; conciliado?:boolean;
@@ -871,6 +876,7 @@ export interface CrmVoucherCuotaItem {
 }
 
 export interface CrmVouchersCuotasResponse {
+  cuentasFiltro?:{id:number;nombre:string}[]; proyectos?:{id:number;nombre:string}[];
   items:CrmVoucherCuotaItem[];
   total:number;
   pagina:number;
@@ -879,6 +885,7 @@ export interface CrmVouchersCuotasResponse {
 }
 
 export interface CrmSeparacionVouchersResponse {
+  cuentasFiltro?:{id:number;nombre:string}[];
   proyectos?:{id:number;nombre:string}[];
   items: CrmSeparacionVoucherItem[];
   total: number;
@@ -1236,6 +1243,7 @@ export interface CrmVoucherVenta {
   tamanioBytes: number;
 }
 export interface CrmDatosPagoVenta {
+  idCuentaFinanciera?:number|null;
   /** Versión aceptada, revalidada atómicamente en PostgreSQL antes de registrar. */
   idPoliticaEsperada?: number;
   metodoPago: 'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO';
@@ -1366,6 +1374,7 @@ export interface CrmCancelPendingSaleResult {
 }
 
 export interface CrmConciliacionSeparacion {
+  id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
   proyecto?:string; nombre_metodo_pago?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
@@ -1405,6 +1414,7 @@ export interface CrmConciliarPagoResponse {
 }
 
 export interface CrmConciliacionesResponse {
+  cuentasFiltro?:{id:number;nombre:string}[];
   proyectos?:{id:number;nombre:string}[];
   items: CrmConciliacionSeparacion[];
   total: number;
@@ -2010,7 +2020,7 @@ export const crmBackend = {
       {}
     ),
 
-  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string} = {}) =>
+  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string} = {}) =>
     coreApi.get<CrmCobrosVentasPendientesPage>(
       `/crm/finanzas/ventas/cobros-pendientes${qs(f)}`
     ),
@@ -2083,6 +2093,8 @@ export const crmBackend = {
     `/crm/finanzas/ventas/${idVenta}/conciliar`,body
   ),
 
+  cuentasReceptorasComercial: () => coreApi.get<CrmCuentasVenta>('/crm/ventas/cuentas-receptoras'),
+
   cuentasReceptorasVenta: () => coreApi.get<CrmCuentasVenta>(
     '/crm/finanzas/ventas/cuentas-receptoras'
   ),
@@ -2150,7 +2162,7 @@ export const crmBackend = {
 
   listarHistorialCobros: (params:{
     busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
-    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;
   }={}) => coreApi.get<CrmHistorialCobros>(
     `/crm/finanzas/historial-cobros${qs({...params,busqueda:params.busqueda?.trim()})}`
   ),
@@ -2302,7 +2314,7 @@ export const crmBackend = {
     | 'PENDIENTE'
     | 'CONCILIADO'
     | 'REQUIERE_REVISION';
-    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string;
     pagina?: number;
     tamano?: number;
   }) =>
@@ -2310,7 +2322,7 @@ export const crmBackend = {
       `/crm/finanzas/conciliaciones/separaciones${qs({
         estado: params?.estado ?? 'TODOS',
         busqueda: params?.busqueda?.trim(),
-      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,idCuenta:params?.idCuenta,
         pagina: params?.pagina ?? 1,
         tamano: params?.tamano ?? 20
       })}`
@@ -2486,7 +2498,7 @@ export const crmBackend = {
   listarVouchersCuotas: (params:{
     estado?:'TODOS'|'PENDIENTE'|'APROBADO'|'RECHAZADO';
     destino?:'TODOS'|'CUOTA'|'INICIAL'|'HISTORICO';
-    busqueda?:string; pagina?:number; tamano?:number;
+    busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string;
   }={}) => {
     const estado=params.estado??'TODOS';
     const pagina=params.pagina??1;
@@ -2497,7 +2509,7 @@ export const crmBackend = {
        ||!Number.isSafeInteger(tamano)||tamano<1||tamano>100
        ||busqueda.length>120) throw new Error('Filtros de vouchers inválidos.');
     return coreApi.get<CrmVouchersCuotasResponse>(
-      `/crm/finanzas/vouchers/cuotas${qs({estado,busqueda,pagina,tamano,destino:params.destino})}`
+      `/crm/finanzas/vouchers/cuotas${qs({...params,estado,busqueda,pagina,tamano,destino:params.destino})}`
     );
   },
 
@@ -2512,14 +2524,14 @@ export const crmBackend = {
 
   listarVouchersSeparacion: (params?: {
     estado?: string;
-    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string;
     pagina?: number;
     tamano?: number;
   }) => {
     const query = qs({
       estado: params?.estado,
       busqueda: params?.busqueda,
-      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,idCuenta:params?.idCuenta,
       pagina: params?.pagina,
       tamano: params?.tamano
     });
