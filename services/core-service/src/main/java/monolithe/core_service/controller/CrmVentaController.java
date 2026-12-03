@@ -286,8 +286,8 @@ public class CrmVentaController {
                                 tamano);
         }
 
-        /** Inicial adicional: no reutiliza ni vuelve a acreditar reserva S/500. */
-        @GetMapping("/finanzas/vouchers/inicial/opciones")
+        /** Declaración de inicial en la bandeja común de ventas. */
+        @GetMapping("/finanzas/ventas/iniciales/opciones")
         @PreAuthorize("hasAuthority('finance.create')")
         public ResponseEntity<JsonNode> opcionesRegistroVoucherInicial(
             @AuthenticationPrincipal Jwt jwt,
@@ -299,7 +299,7 @@ public class CrmVentaController {
         }
 
         /** Prepara objeto Storage para la inicial, aún sin pago confirmado. */
-        @PostMapping("/finanzas/vouchers/inicial/preparar-carga")
+        @PostMapping("/finanzas/ventas/iniciales/preparar-carga")
         @PreAuthorize("hasAuthority('finance.create')")
         public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararVoucherInicial(
             @AuthenticationPrincipal Jwt jwt,
@@ -309,8 +309,8 @@ public class CrmVentaController {
                     obtenerActor(jwt),request));
         }
 
-        /** Voucher PENDIENTE de inicial; el revisor sigue siendo otra persona. */
-        @PostMapping("/finanzas/vouchers/inicial/registrar")
+        /** Declaración documental en ventas; no registra dinero hasta conciliación. */
+        @PostMapping("/finanzas/ventas/iniciales/registrar")
         @PreAuthorize("hasAuthority('finance.create')")
         public ResponseEntity<JsonNode> registrarVoucherInicial(
             @AuthenticationPrincipal Jwt jwt,
