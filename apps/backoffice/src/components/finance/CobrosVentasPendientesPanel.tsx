@@ -195,7 +195,7 @@ export function CobrosVentasPendientesPanel() {
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('La observación requiere un motivo de al menos 10 caracteres.');return;
     }
-    if(accion!=='OBSERVAR'&&(!idCuenta||!fechaOperacion||(
+    if(accion!=='OBSERVAR'&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(
       venta.metodoPago!=='Efectivo'&&!desglose.numeroOperacion
     ))){
       toast.error('Se requiere cuenta, fecha y referencia bancaria configurada.');return;
@@ -251,7 +251,7 @@ export function CobrosVentasPendientesPanel() {
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('Registra un motivo de observación de al menos 10 caracteres.');return;
     }
-    if(esConciliar&&(!idCuenta||!fechaOperacion||(seleccion.metodoPago!=='Efectivo'&&!referencia.trim()))){
+    if(esConciliar&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(seleccion.metodoPago!=='Efectivo'&&!referencia.trim()))){
       toast.error('Selecciona una cuenta real, fecha y referencia bancaria.');return;
     }
     setProcesando(true);
@@ -524,7 +524,7 @@ export function CobrosVentasPendientesPanel() {
       footer={<>
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setDetalleDocumento(null)}>Cancelar</Button>
-        <Button variant="primary" disabled={procesando||!confirmado}
+        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion!=='OBSERVAR'&&!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)))}
           onClick={()=>void enviarDetalle()}>
           {procesando?'Procesando…':'Confirmar decisión'}
         </Button>
@@ -596,7 +596,7 @@ export function CobrosVentasPendientesPanel() {
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setSeleccion(null)}>Cancelar</Button>
         <Button variant="primary" disabled={procesando||!confirmado||(
-          accion!=='OBSERVAR'&&(!idCuenta||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
+          accion!=='OBSERVAR'&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
           {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar y conciliar':'Guardar observación'}
         </Button>
