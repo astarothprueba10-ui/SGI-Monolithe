@@ -1,3 +1,4 @@
+import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect,useState } from 'react';
 import { AlertTriangleIcon,UploadIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -40,7 +41,7 @@ export function SubsanacionesVentaPanel({idVenta,onSubsanado}:{idVenta:number;on
   <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900"><AlertTriangleIcon className="h-4 w-4"/>Observaciones de Finanzas pendientes</h3>
   <p className="text-xs text-brand-600">Corrija únicamente el comprobante observado. El archivo anterior se conserva para auditoría. El pago seguirá pendiente de revisión; no se modificarán los importes pactados.</p>
   {datos.items.map(item=><div key={item.idObservacion} className="space-y-2 rounded-lg border border-brand-100 bg-white p-3">
-    <p className="text-xs font-semibold text-brand-900">{item.nombreArchivo??'Comprobante faltante'}</p>
+    <p className="text-xs font-semibold text-brand-900">{nombreVisibleComprobante(item.nombreArchivo??'Comprobante faltante')}</p>
     <p className="text-xs text-amber-900 break-words">{item.motivo}</p>
     {seleccion?.idObservacion===item.idObservacion?<div className="space-y-2">
       {!efectivo&&<label className="block text-xs">Referencia correcta<Input value={referencia} maxLength={80} onChange={e=>setReferencia(e.target.value)} disabled={cargando}/></label>}
