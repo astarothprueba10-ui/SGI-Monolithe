@@ -1,3 +1,4 @@
+import {CuentaReceptoraSelect,useCuentasComerciales,cuentasCompatibles} from '../components/sales/CuentaReceptoraSelect';
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocation } from 'react-router-dom';
@@ -315,6 +316,9 @@ export function Sales() {
   const [formObservations, setFormObservations] = useState('');
   const [formPaymentMethod, setFormPaymentMethod] = useState<'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO'>('TRANSFERENCIA');
   const [formOperationNumber, setFormOperationNumber] = useState('');
+  const [formCuenta,setFormCuenta]=useState<number|null>(null);
+  const cuentasComerciales=useCuentasComerciales(isModalOpen&&can('sales.create'));
+  const cuentaValida=(metodo:string,id:number|null|undefined)=>cuentasCompatibles(cuentasComerciales.cuentas,metodo).some(c=>c.idCuenta===id);
   const [formSaleModality, setFormSaleModality] = useState<
     'CONTADO' | 'FINANCIADA'
   >('CONTADO');
@@ -874,7 +878,7 @@ export function Sales() {
     void loadFormData();
     setFormTouched(false);
     setResultadoSeparacionIncierto(false);
-    setFormPaymentMethod('TRANSFERENCIA');
+    setFormPaymentMethod('TRANSFERENCIA');setFormCuenta(null);
     setFormSaleModality('CONTADO');
     setFormSaleDownPayment('');
     setFormSaleInstallments('12');
@@ -1168,6 +1172,7 @@ export function Sales() {
       return;
     }
 
+    if(resumenVenta&&(esFinanciada?resumenVenta.inicialAdicional:resumenVenta.saldoContado)>0&&!cuentaValida(formPaymentMethod,formCuenta)){toast.error('Seleccione una cuenta receptora compatible.');return;}
     const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
     if (errorPago) {
       toast.error(errorPago);
@@ -1272,7 +1277,7 @@ export function Sales() {
         if(!archivo||!hashSha256)throw new Error('Falta verificar el documento del abono.');
         const carga=await crmBackend.subirComprobanteSeparacion(idProspecto,idPrincipal,archivo);
         abonos.push({...carga,hashSha256,metodoPago:p.metodo,
-          numeroOperacion:p.metodo==='EFECTIVO'?null:p.referencia.trim()||null,monto:centavos/100});
+          numeroOperacion:p.metodo==='EFECTIVO'?null:p.referencia.trim()||null,monto:centavos/100,idCuentaFinanciera:p.idCuentaFinanciera});
       }
       enviado=true;
       const res=await crmBackend.registrarSeparacionAcumulada({idSolicitud:crypto.randomUUID(),idProspecto,lotes,abonos,observaciones:formObservations.trim()||null});
@@ -1342,6 +1347,7 @@ export function Sales() {
       const cargados: CrmVoucherVenta[] = [];
       const archivosPago = [...comprobantesVenta];
       const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
+      if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
       if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
         const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
         archivosPago.push(await crearConstanciaEfectivo({
@@ -1366,6 +1372,7 @@ export function Sales() {
         datosPago: {
           idPoliticaEsperada: solicitud.idPolitica,
           metodoPago: formPaymentMethod,
+          idCuentaFinanciera:importe>0?formCuenta:null,
           numeroOperacion: formOperationNumber.trim() || null,
           comprobantes: cargados
         }
@@ -1545,7 +1552,7 @@ export function Sales() {
   const totalSeparacionSeleccion = (condicionesVenta?.montoSeparacion ?? 0)+lotesAdicionales.reduce((sum,l)=>sum+l.monto,0);
   const totalPrecioSeleccion = (precioLote?.idLote===Number(formLotId)?Number(precioLote.precio):0)+lotesAdicionales.reduce((sum,l)=>sum+l.precio,0);
   const pagosSeparacionResueltos = resolverPagosSeparacion(pagosSeparacion,totalSeparacionSeleccion);
-  const validacionPagosSeparacion = validarPagosSeparacion(pagosSeparacionResueltos,totalSeparacionSeleccion);
+  const validacionPagosSeparacion = (()=>{const v=validarPagosSeparacion(pagosSeparacionResueltos,totalSeparacionSeleccion);for(const p of pagosSeparacionResueltos)if(!cuentaValida(p.metodo,p.idCuentaFinanciera)){(v.errores[p.id]??=[]).push('Seleccione una cuenta receptora compatible.');v.valido=false;}return v;})();
   const inicialMinimaVigente = condicionesVenta?.modoInicial === 'FIJA'
     ? Number(condicionesVenta.inicialFija)
     : Number(condicionesVenta?.inicialMinima ?? 0);
@@ -2960,7 +2967,7 @@ export function Sales() {
                 </div>
                 <PagoSeparacionPanel pagos={pagosSeparacion} total={totalSeparacionSeleccion}
                   validacion={validacionPagosSeparacion} disabled={submitting||editorInteres||editorLote||editorAdicional||guardandoLote||cargandoAdicional}
-                  onChange={setPagosSeparacion} nuevoId={()=>++secuenciaPagoSeparacion.current}/>
+                  onChange={setPagosSeparacion} nuevoId={()=>++secuenciaPagoSeparacion.current} cuentas={cuentasComerciales.cuentas} cargandoCuentas={cuentasComerciales.cargando} errorCuentas={cuentasComerciales.error}/>
                 <div className="rounded-lg border border-brand-100 bg-brand-50/40 p-3 text-xs text-brand-700 space-y-1">
                   <p className="font-semibold">Condiciones de separación</p>
                   <p>Vigencia del lote principal: <strong>{condicionesVenta.diasVencimientoSeparacion} días calendario</strong>.</p>
@@ -3245,7 +3252,7 @@ export function Sales() {
                       Método de pago *
                     </label>
                     <Select id="metodo-pago-venta" value={formPaymentMethod} onChange={e => {
-                      setFormPaymentMethod(e.target.value as typeof formPaymentMethod);
+                      setFormPaymentMethod(e.target.value as typeof formPaymentMethod);setFormCuenta(null);
                       setFormOperationNumber('');
                       setComprobantesVenta([]);
                     }}>
@@ -3269,6 +3276,7 @@ export function Sales() {
                     )}
                   </div>
                 </div>
+                <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={formPaymentMethod} valor={formCuenta} onChange={setFormCuenta} disabled={submitting} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
                 <div className="space-y-2 rounded-xl border border-dashed border-brand-200 bg-brand-50/40 p-3">
                   <label htmlFor="comprobantes-venta" className="block text-xs font-semibold text-brand-800">
                     Comprobantes de {formSaleModality === 'FINANCIADA' ? 'inicial' : 'pago'}
@@ -3515,7 +3523,7 @@ export function Sales() {
             </dl>
 
             <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-xs text-brand-800">
-              <strong>Método de pago:</strong> {formPaymentMethod.replace('_',' / ')}.
+              <strong>Método de pago:</strong> {formPaymentMethod.replace('_',' / ')}. <strong>Cuenta receptora:</strong> {cuentasComerciales.cuentas.find(c=>c.idCuenta===formCuenta)?.nombre??'No aplica'}.
               {' '}{comprobantesVenta.length} archivo(s) pendiente(s) de carga.
               {formPaymentMethod === 'EFECTIVO'
                 ? ' La evidencia de efectivo es opcional.'
