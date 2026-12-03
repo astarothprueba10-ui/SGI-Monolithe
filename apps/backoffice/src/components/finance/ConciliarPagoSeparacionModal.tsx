@@ -26,7 +26,7 @@ export function ConciliarPagoSeparacionModal({
   onClose,
   onConciliado
 }: Props) {
-  const [cuentaId, setCuentaId] = useState('');
+  const [cuentaId, setCuentaId] = useState(item.id_cuenta_declarada?String(item.id_cuenta_declarada):'');
   const [categoriaId, setCategoriaId] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -45,7 +45,7 @@ export function ConciliarPagoSeparacionModal({
 
   const cuentasCompatibles = cuentas.filter(
     (cuenta) =>
-      cuenta.moneda === item.moneda &&
+      cuenta.moneda === item.moneda && (!item.id_cuenta_declarada||cuenta.id_cuenta_financiera===item.id_cuenta_declarada) &&
       (!tipoRequerido || cuenta.tipo === tipoRequerido)
   );
 
@@ -226,7 +226,7 @@ export function ConciliarPagoSeparacionModal({
               <Select
                 id="cuenta-conciliacion"
                 value={cuentaId}
-                disabled={guardando}
+                disabled={guardando||Boolean(item.id_cuenta_declarada)}
                 onChange={(e) => setCuentaId(e.target.value)}
               >
                 <option value="">Seleccionar cuenta</option>
