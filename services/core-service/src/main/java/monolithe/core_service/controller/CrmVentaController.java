@@ -1563,6 +1563,21 @@ public class CrmVentaController {
             @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer=14,fraction=2) java.math.BigDecimal retencion,
             @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=40,max=2000) String sustento) {}
 
+        @PostMapping("/anulaciones/solicitudes/{idSolicitud}/evaluacion-financiera")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
+        public ResponseEntity<JsonNode> enviarEvaluacionFinancieraAnulacion(
+                @AuthenticationPrincipal Jwt jwt, @PathVariable Long idSolicitud,
+                @Valid @RequestBody EvaluacionFinancieraAnulacionRequest request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.enviarEvaluacionFinancieraAnulacion(
+                obtenerActor(jwt),idSolicitud,request.versionEsperada(),request.resultado(),request.devolucion(),request.retencion(),request.sustento()));
+        }
+        public record EvaluacionFinancieraAnulacionRequest(
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Integer versionEsperada,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="CONFORME|OBSERVADA|NO_PROCEDE") String resultado,
+            @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer=14,fraction=2) java.math.BigDecimal devolucion,
+            @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer=14,fraction=2) java.math.BigDecimal retencion,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=40,max=2000) String sustento) {}
+
         @PostMapping("/anulaciones/solicitudes/{idSolicitud}/revision-financiera")
         @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
         public ResponseEntity<JsonNode> registrarRevisionFinancieraAnulacion(
