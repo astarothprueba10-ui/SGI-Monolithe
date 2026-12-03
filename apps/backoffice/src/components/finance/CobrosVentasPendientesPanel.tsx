@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon } from 'lucide-react';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, PlusIcon } from 'lucide-react';
+import { NuevoVoucherInicialModal } from './NuevoVoucherInicialModal';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
@@ -26,6 +27,7 @@ export function CobrosVentasPendientesPanel() {
   const { can } = useAuth();
   const filtros=useFiltrosSeparacion();
   const [tipoAbono,setTipoAbono]=useState('TODOS');
+  const [registrarInicial,setRegistrarInicial]=useState(false);
   const [busqueda,setBusqueda] = useState('');
   const [consulta,setConsulta] = useState('');
   const [pagina,setPagina] = useState(1);
@@ -236,7 +238,7 @@ export function CobrosVentasPendientesPanel() {
 
   const empezar=(item:CrmCobroVentaPendiente,tipo:Accion)=>{
     setSeleccion(item);setAccion(tipo);setDetalleVenta(null);
-    setMotivo('');setEvidenciaObservacion(null);setConfirmado(false);setIdCuenta('');setFechaOperacion('');
+    setMotivo('');setEvidenciaObservacion(null);setConfirmado(false);setIdCuenta('');setFechaOperacion(item.fechaOperacionDeclarada??'');
     setReferencia(item.numeroOperacion??'');setObservaciones('');
   };
   const enviar=async()=>{
@@ -275,7 +277,8 @@ export function CobrosVentasPendientesPanel() {
   return <div className="space-y-4">
     <Card>
       <CardHeader title="Cobros de ventas pendientes"
-        description="Aprueba y concilia el cobro tras verificar el comprobante y el ingreso en la cuenta receptora."
+        description="Aprueba y concilia iniciales y contado tras verificar el ingreso."
+        actions={can('finance.create')?<Button variant="primary" icon={PlusIcon} onClick={()=>setRegistrarInicial(true)}>Registrar inicial</Button>:undefined}
       />
       <div className="p-4">
         <FiltrosSeparacion f={filtros} fechaLabel="Venta" search={busqueda} onSearchChange={setBusqueda}
@@ -322,6 +325,8 @@ export function CobrosVentasPendientesPanel() {
       {datos&&!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>}
 
     </Card>
+
+    {can('finance.create')&&<NuevoVoucherInicialModal open={registrarInicial} onClose={()=>setRegistrarInicial(false)} onRegistrado={()=>setRevision(n=>n+1)}/>}
 
     <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-xl"
       title="Detalle del cobro" description={detalleVenta?.codigoVenta}
