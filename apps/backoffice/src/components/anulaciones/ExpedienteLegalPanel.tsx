@@ -10,22 +10,26 @@ const TITULOS: Record<TipoDocumentoLegal, string> = {
   INFORME_LEGAL: 'Informe legal',
   ACUERDO_RESOLUCION: 'Acuerdo de resolución',
   CARTA_NOTARIAL: 'Carta notarial',
-  OTRO_SUSTENTO: 'Otro sustento'
+  OTRO_SUSTENTO: 'Otro sustento',
+  SUSTENTO_CIERRE:'Sustento jurídico de cierre',
+  COMPROBANTE_DEVOLUCION:'Comprobante real de devolución'
 };
 
 export function ExpedienteLegalPanel({
-  idSolicitud, puedeCargar, seleccion, onSeleccionar
+  idSolicitud, puedeCargar, seleccion, onSeleccionar, tiposSeleccionables, tiposCarga
 }: {
   idSolicitud: number;
   puedeCargar: boolean;
   seleccion?: number | null;
   onSeleccionar?: (id: number | null) => void;
+  tiposSeleccionables?: TipoDocumentoLegal[];
+  tiposCarga?:TipoDocumentoLegal[];
 }) {
   const [items, setItems] = useState<EvidenciaLegal[]>([]);
   const [revision, setRevision] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tipo, setTipo] = useState<TipoDocumentoLegal>('INFORME_LEGAL');
+  const [tipo, setTipo] = useState<TipoDocumentoLegal>(tiposCarga?.[0]??'INFORME_LEGAL');
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [abriendo, setAbriendo] = useState<number | null>(null);
@@ -88,7 +92,7 @@ export function ExpedienteLegalPanel({
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-900">
-          <FileText className="h-4 w-4" /> Documentación jurídica · Solicitud #{idSolicitud}
+          <FileText className="h-4 w-4" /> Documentación del expediente
         </h3>
         <Button size="sm" icon={RefreshCw} disabled={cargando} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
       </div>
@@ -101,7 +105,7 @@ export function ExpedienteLegalPanel({
             <ul className="space-y-2">
               {items.map((item) => {
                 const sirveParaConforme = item.archivoDisponible &&
-                  (item.tipoDocumento === 'INFORME_LEGAL' || item.tipoDocumento === 'ACUERDO_RESOLUCION');
+                  (tiposSeleccionables??['INFORME_LEGAL','ACUERDO_RESOLUCION']).includes(item.tipoDocumento);
                 return <li key={item.idEvidencia} className="rounded-md border border-brand-100 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -116,7 +120,7 @@ export function ExpedienteLegalPanel({
                         <input type="radio" name={`dictamen-pdf-${idSolicitud}`}
                           checked={seleccion === item.idEvidencia}
                           onChange={() => onSeleccionar(item.idEvidencia)} />
-                        Usar en dictamen
+                        Seleccionar evidencia
                       </label>}
                       <Button size="sm" icon={ExternalLink}
                         disabled={!item.archivoDisponible || abriendo !== null}
@@ -132,7 +136,7 @@ export function ExpedienteLegalPanel({
         <p className="text-sm font-semibold text-brand-800">Añadir PDF (solo Gerencia)</p>
         <Select aria-label="Tipo de documento legal" value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo}>
-          {Object.entries(TITULOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{TITULOS[k]}</option>)}
         </Select>
         <input type="file" accept=".pdf,application/pdf" aria-label="Archivo PDF legal"
           disabled={subiendo} className="block w-full text-xs" onChange={(e) => {
