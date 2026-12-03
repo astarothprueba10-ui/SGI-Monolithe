@@ -57,7 +57,7 @@ RETURNS numeric LANGUAGE sql STABLE SET search_path TO pg_catalog,public,pg_temp
  WHERE ct.id_venta=pp.id_venta AND ce.codigo='VIGENTE' AND ct.fecha_firma IS NOT NULL)
  AND NOT EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc JOIN public.pag_pagos p ON p.id_pago=cc.id_pago
  JOIN public.cfg_estados_pago e ON e.id_estado_pago=p.id_estado_pago
- WHERE cc.id_carga IS DISTINCT FROM p_carga AND e.codigo='REGISTRADO'
+ WHERE cc.id_carga IS DISTINCT FROM p_carga AND (e.codigo='REGISTRADO' OR (e.codigo='CONFIRMADO' AND p.monto>coalesce((SELECT sum(a.monto_aplicado) FROM public.pag_aplicaciones_pago a WHERE a.id_pago=p.id_pago AND a.activo),0)))
  AND (cc.id_cuota=p_cuota OR EXISTS(SELECT 1 FROM sgi_finanzas_privado.pag_cobros_cuotas_destinos_v2 d
  WHERE d.id_carga=cc.id_carga AND d.id_cuota=p_cuota)));
 $$;
@@ -459,6 +459,7 @@ BEGIN
   r.monto,(r.fecha_operacion+time '12:00') AT TIME ZONE 'America/Lima',
   r.numero_operacion,'Voucher pendiente para cuota '||r.id_cuota,r.id_actor
  ) RETURNING id_pago INTO v_pago;
+ UPDATE public.pag_pagos SET codigo='PAG-CUO-'||to_char(fecha_creacion AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(v_pago::text,6,'0') WHERE id_pago=v_pago;
 
  INSERT INTO public.pag_vouchers(
   id_pago,id_estado_voucher,codigo,numero_version,nombre_archivo_original,
@@ -468,6 +469,7 @@ BEGIN
   1,r.nombre_archivo,r.clave_archivo,r.tipo_mime,r.tamanio_bytes,
   now(),r.id_actor,true
  ) RETURNING id_voucher INTO v_voucher;
+ UPDATE public.pag_vouchers SET codigo='VOU-CUO-'||to_char(fecha_carga AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(v_voucher::text,6,'0') WHERE id_voucher=v_voucher;
 
  UPDATE public.pag_cargas_voucher_cuota
    SET id_pago=v_pago,id_voucher=v_voucher WHERE id_carga=p_id_carga;
@@ -957,7 +959,7 @@ BEGIN
      pp.id_plan_pago,c.id_cuota,c.numero_cuota,c.fecha_vencimiento,
      l.codigo AS lote,ip.nombre AS proyecto,titular.comprador,mon.codigo AS moneda,
      c.monto_cuota,public.fn_fin_saldo_cuota_confirmado_v1(c.id_cuota) saldo_pendiente,
-     EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc JOIN public.pag_pagos pg ON pg.id_pago=cc.id_pago JOIN public.cfg_estados_pago pe ON pe.id_estado_pago=pg.id_estado_pago WHERE pe.codigo='REGISTRADO' AND (cc.id_cuota=c.id_cuota OR EXISTS(SELECT 1 FROM sgi_finanzas_privado.pag_cobros_cuotas_destinos_v2 d WHERE d.id_carga=cc.id_carga AND d.id_cuota=c.id_cuota))) AS en_revision
+     EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc JOIN public.pag_pagos pg ON pg.id_pago=cc.id_pago JOIN public.cfg_estados_pago pe ON pe.id_estado_pago=pg.id_estado_pago WHERE (pe.codigo='REGISTRADO' OR (pe.codigo='CONFIRMADO' AND pg.monto>coalesce((SELECT sum(a.monto_aplicado) FROM public.pag_aplicaciones_pago a WHERE a.id_pago=pg.id_pago AND a.activo),0))) AND (cc.id_cuota=c.id_cuota OR EXISTS(SELECT 1 FROM sgi_finanzas_privado.pag_cobros_cuotas_destinos_v2 d WHERE d.id_carga=cc.id_carga AND d.id_cuota=c.id_cuota))) AS en_revision
    FROM public.pag_cuotas c
    JOIN public.pag_planes_pago pp ON pp.id_plan_pago=c.id_plan_pago
      AND pp.es_vigente=true
@@ -990,4 +992,135 @@ $function$;
 
 REVOKE ALL ON FUNCTION sgi_finanzas_privado.fn_fin_cuenta_cuota_compatible_v2(bigint,integer,integer),sgi_finanzas_privado.fn_fin_cuotas_archivos_ok_v2(uuid),sgi_finanzas_privado.fn_fin_cuota_grupo_disponible_v2(bigint,bigint,uuid),sgi_finanzas_privado.sp_fin_preparar_cobro_cuotas_v2(bigint,jsonb),sgi_finanzas_privado.sp_fin_registrar_cobro_cuotas_v2(bigint,uuid),sgi_finanzas_privado.sp_fin_decidir_cobro_cuotas_v2(bigint,bigint,boolean,varchar,varchar,bigint),sgi_finanzas_privado.sp_fin_ruta_archivo_cuotas_v2(bigint,bigint,uuid) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user;
 GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_preparar_cobro_cuotas_v2(bigint,jsonb),sgi_finanzas_privado.sp_fin_ruta_archivo_cuotas_v2(bigint,bigint,uuid) TO sigi_app_user,sgi_backend_user;
+CREATE OR REPLACE FUNCTION public.sp_finanzas_listar_vouchers_cuotas_v1(p_actor bigint, p_estado character varying DEFAULT 'TODOS'::character varying, p_busqueda character varying DEFAULT NULL::character varying, p_pagina integer DEFAULT 1, p_tamano integer DEFAULT 20)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ v_estado varchar:=coalesce(nullif(btrim(p_estado),''),'TODOS');
+ v_busqueda text:=coalesce(nullif(btrim(p_busqueda),''),'');
+ v_total integer;
+ v_items jsonb;
+BEGIN
+ IF p_actor IS NULL OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(
+     p_actor,'finance.view'::varchar),false)
+ THEN RAISE EXCEPTION 'DENEGADO|No tiene acceso a comprobantes financieros.'; END IF;
+ IF v_estado NOT IN('TODOS','PENDIENTE','APROBADO','RECHAZADO')
+    OR p_pagina IS NULL OR p_pagina NOT BETWEEN 1 AND 10000
+    OR p_tamano IS NULL OR p_tamano NOT BETWEEN 1 AND 100
+    OR length(v_busqueda)>120
+ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Filtros de comprobantes incorrectos.'; END IF;
+
+ WITH disponibles AS (
+   SELECT v.id_voucher,CASE WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_voucher=v.id_voucher) THEN 'VOU-CUO-'||to_char(v.fecha_carga AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(v.id_voucher::text,6,'0') ELSE v.codigo END AS codigo_voucher,ev.codigo AS estado_voucher,
+      ev.nombre AS nombre_estado_voucher,
+      p.id_pago,CASE WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_pago=p.id_pago) THEN 'PAG-CUO-'||to_char(p.fecha_creacion AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(p.id_pago::text,6,'0') ELSE p.codigo END AS codigo_pago,p.id_venta,p.id_plan_pago,
+      ve.codigo AS codigo_venta,p.monto AS monto_pago,
+      pe.codigo AS estado_pago,
+      mp.nombre AS metodo_pago,p.numero_operacion,
+      v.numero_version,v.nombre_archivo_original AS nombre_archivo,
+      v.tipo_mime,v.tamanio_bytes,v.fecha_carga,v.fecha_validacion,
+      v.motivo_rechazo,v.observaciones_validacion,
+      COALESCE(titular.nombre_cliente,'') AS nombre_cliente,
+      COALESCE(obj.archivo_presente,false) AS archivo_disponible
+   FROM public.pag_vouchers v
+   JOIN public.pag_pagos p ON p.id_pago=v.id_pago
+     AND p.id_reserva IS NULL AND p.id_venta IS NOT NULL
+     AND p.id_plan_pago IS NOT NULL
+   JOIN public.ven_ventas ve ON ve.id_venta=p.id_venta
+   JOIN public.cfg_estados_voucher ev ON ev.id_estado_voucher=v.id_estado_voucher
+   JOIN public.cfg_estados_pago pe ON pe.id_estado_pago=p.id_estado_pago
+   JOIN public.cfg_metodos_pago mp ON mp.id_metodo_pago=p.id_metodo_pago
+   LEFT JOIN LATERAL (
+     SELECT trim(concat_ws(' ',per.nombres,per.apellido_paterno,per.apellido_materno)) AS nombre_cliente
+     FROM public.ven_ventas_clientes vc
+     JOIN public.crm_clientes cl ON cl.id_cliente=vc.id_cliente
+     JOIN public.core_personas per ON per.id_persona=cl.id_persona
+     WHERE vc.id_venta=p.id_venta AND vc.titular=true
+     ORDER BY vc.id_cliente DESC LIMIT 1
+   ) titular ON true
+   LEFT JOIN LATERAL (
+     SELECT true AS archivo_presente
+     FROM storage.objects o
+     WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v.clave_archivo
+       AND o.archived_at IS NULL AND o.is_delete_marker=false
+       AND v.clave_archivo ~
+         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)
+       AND lower(coalesce(o.metadata->>'mimetype',''))=v.tipo_mime
+       AND coalesce((o.metadata->>'size')::bigint,0)=v.tamanio_bytes
+       AND coalesce(v.tamanio_bytes,0) BETWEEN 1 AND 5242880
+     LIMIT 1
+   ) obj ON true
+   WHERE v.activo=true
+     AND (v_estado='TODOS' OR ev.codigo=v_estado)
+     AND (v_busqueda='' OR v.codigo ILIKE '%'||v_busqueda||'%'
+       OR p.codigo ILIKE '%'||v_busqueda||'%'
+       OR (EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_pago=p.id_pago) AND ('PAG-CUO-'||to_char(p.fecha_creacion AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(p.id_pago::text,6,'0')) ILIKE '%'||v_busqueda||'%')
+       OR ve.codigo ILIKE '%'||v_busqueda||'%'
+       OR coalesce(titular.nombre_cliente,'') ILIKE '%'||v_busqueda||'%')
+ )
+ SELECT count(*)::integer INTO v_total FROM disponibles;
+
+ WITH disponibles AS (
+   SELECT v.id_voucher,CASE WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_voucher=v.id_voucher) THEN 'VOU-CUO-'||to_char(v.fecha_carga AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(v.id_voucher::text,6,'0') ELSE v.codigo END AS codigo_voucher,ev.codigo AS estado_voucher,
+      ev.nombre AS nombre_estado_voucher,
+      p.id_pago,CASE WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_pago=p.id_pago) THEN 'PAG-CUO-'||to_char(p.fecha_creacion AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(p.id_pago::text,6,'0') ELSE p.codigo END AS codigo_pago,p.id_venta,p.id_plan_pago,
+      ve.codigo AS codigo_venta,p.monto AS monto_pago,
+      pe.codigo AS estado_pago,mp.nombre AS metodo_pago,p.numero_operacion,
+      v.numero_version,v.nombre_archivo_original AS nombre_archivo,
+      v.tipo_mime,v.tamanio_bytes,v.fecha_carga,v.fecha_validacion,
+      v.motivo_rechazo,v.observaciones_validacion,
+      coalesce(titular.nombre_cliente,'') AS nombre_cliente,
+      coalesce(obj.archivo_presente,false) AS archivo_disponible
+   FROM public.pag_vouchers v
+   JOIN public.pag_pagos p ON p.id_pago=v.id_pago
+     AND p.id_reserva IS NULL AND p.id_venta IS NOT NULL
+     AND p.id_plan_pago IS NOT NULL
+   JOIN public.ven_ventas ve ON ve.id_venta=p.id_venta
+   JOIN public.cfg_estados_voucher ev ON ev.id_estado_voucher=v.id_estado_voucher
+   JOIN public.cfg_estados_pago pe ON pe.id_estado_pago=p.id_estado_pago
+   JOIN public.cfg_metodos_pago mp ON mp.id_metodo_pago=p.id_metodo_pago
+   LEFT JOIN LATERAL (
+     SELECT trim(concat_ws(' ',per.nombres,per.apellido_paterno,per.apellido_materno)) AS nombre_cliente
+     FROM public.ven_ventas_clientes vc
+     JOIN public.crm_clientes cl ON cl.id_cliente=vc.id_cliente
+     JOIN public.core_personas per ON per.id_persona=cl.id_persona
+     WHERE vc.id_venta=p.id_venta AND vc.titular=true
+     ORDER BY vc.id_cliente DESC LIMIT 1
+   ) titular ON true
+   LEFT JOIN LATERAL (
+     SELECT true AS archivo_presente
+     FROM storage.objects o
+     WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v.clave_archivo
+       AND o.archived_at IS NULL AND o.is_delete_marker=false
+       AND v.clave_archivo ~
+         '^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.(pdf|jpg|png|webp)
+       AND lower(coalesce(o.metadata->>'mimetype',''))=v.tipo_mime
+       AND coalesce((o.metadata->>'size')::bigint,0)=v.tamanio_bytes
+       AND coalesce(v.tamanio_bytes,0) BETWEEN 1 AND 5242880
+     LIMIT 1
+   ) obj ON true
+   WHERE v.activo=true
+     AND (v_estado='TODOS' OR ev.codigo=v_estado)
+     AND (v_busqueda='' OR v.codigo ILIKE '%'||v_busqueda||'%'
+       OR p.codigo ILIKE '%'||v_busqueda||'%'
+       OR (EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_pago=p.id_pago) AND ('PAG-CUO-'||to_char(p.fecha_creacion AT TIME ZONE 'America/Lima','YYYY')||'-'||lpad(p.id_pago::text,6,'0')) ILIKE '%'||v_busqueda||'%')
+       OR ve.codigo ILIKE '%'||v_busqueda||'%'
+       OR coalesce(titular.nombre_cliente,'') ILIKE '%'||v_busqueda||'%')
+ )
+ SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id_voucher DESC),'[]'::jsonb)
+ INTO v_items
+ FROM (
+   SELECT * FROM disponibles ORDER BY id_voucher DESC
+   LIMIT p_tamano OFFSET (p_pagina-1)*p_tamano
+ ) t;
+
+ RETURN jsonb_build_object(
+   'items',v_items,'total',v_total,'pagina',p_pagina,'tamano',p_tamano,
+   'paginas',greatest(1,ceil(v_total::numeric/p_tamano)::integer));
+END;
+$function$
+;
 COMMIT;
