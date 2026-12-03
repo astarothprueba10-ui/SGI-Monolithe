@@ -1,0 +1,72 @@
+import {useEffect,useState,type FormEvent} from 'react';
+import {toast} from 'sonner';
+import {CheckCircle2,Clock3,ShieldCheck} from 'lucide-react';
+import {Card} from '../ui/Card';
+import {Button} from '../ui/Button';
+import {Input,Select} from '../ui/Field';
+import {ExpedienteLegalPanel} from './ExpedienteLegalPanel';
+import {anulacionesBackend,type AccionRegularizacion,type CuentaEgresoAnulacion,type EstadoSolicitud,type MecanismoResolucion,type PropuestaLiquidacionAnulacion,type RegularizacionAnulacion,type TipoOperacion,type CategoriaMotivo} from '../../services/anulacionesBackend';
+
+type Caso={idSolicitud:number;version:number;tipoOperacion:TipoOperacion;estado:EstadoSolicitud;categoriaMotivo?:CategoriaMotivo;liquidacion?:PropuestaLiquidacionAnulacion|null;regularizacion?:RegularizacionAnulacion|null};
+const mecanismos:Array<[MecanismoResolucion,string]>=[['MUTUO_DISENSO','Mutuo disenso'],['RESOLUCION_JUDICIAL','Resolución judicial'],['REQUERIMIENTO_NOTARIAL','Requerimiento notarial acreditado'],['CLAUSULA_RESOLUTORIA','Cláusula resolutoria expresa'],['CANCELACION_COMERCIAL','Cancelación comercial sin contrato vigente'],['CADUCIDAD_SEPARACION','Caducidad de separación']];
+const nombres:Record<AccionRegularizacion,string>={LEGAL:'Acreditar revisión jurídica',AUTORIZAR:'Autorizar liquidación',LIQUIDAR:'Verificar liquidación',CERRAR:'Ejecutar cierre definitivo',REABRIR:'Reabrir expediente'};
+const moneda=(n:number,m:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:m}).format(n);
+export function RegularizacionPanel({caso,gerencia,finanzas,legal,onDone,onBusy}:{caso:Caso;gerencia:boolean;finanzas:boolean;legal:boolean;onDone:()=>void;onBusy:(b:boolean)=>void}){
+ const z=caso.regularizacion,l=caso.liquidacion;
+ const caducidad=caso.tipoOperacion==='SEPARACION'&&caso.estado==='EJECUTADA'&&caso.categoriaMotivo==='PLAZO_VENCIDO';
+ const acciones:AccionRegularizacion[]=[];
+ if(!z?.cerrada){
+  if(legal&&l?.vigente&&!z?.autorizada)acciones.push('LEGAL');
+  if(gerencia&&z?.legal&&z.vigente&&!z.autorizada)acciones.push('AUTORIZAR');
+  if(finanzas&&z?.autorizada&&z.vigente&&!z.liquidada)acciones.push('LIQUIDAR');
+  if(gerencia&&z?.liquidada&&z.vigente)acciones.push('CERRAR');
+  if(gerencia&&!z?.liquidada)acciones.push('REABRIR');
+ }
+ const [elegida,setElegida]=useState<AccionRegularizacion|null>(null);
+ const accion=elegida&&acciones.includes(elegida)?elegida:acciones[0]??null;
+ const [sustento,setSustento]=useState(''),[evidencia,setEvidencia]=useState<number|null>(null),[mecanismo,setMecanismo]=useState<MecanismoResolucion|''>(caducidad?'CADUCIDAD_SEPARACION':'');
+ const [liberar,setLiberar]=useState(false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[cuenta,setCuenta]=useState(''),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[guardando,setGuardando]=useState(false);
+ const requiereEgreso=accion==='LIQUIDAR'&&Number(l?.devolucion??0)>0;
+ const fechaLima=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ useEffect(()=>{if(!requiereEgreso)return;let activo=true;setError('');anulacionesBackend.cuentasEgreso(caso.idSolicitud).then(r=>{if(activo)setCuentas(r.cuentas)}).catch(e=>{if(activo)setError(e instanceof Error?e.message:'No se pudieron consultar las cuentas de egreso.')});return()=>{activo=false}},[requiereEgreso,caso.idSolicitud]);
+ const enviar=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();if(!accion||guardando||!confirmado||sustento.trim().length<40)return;
+  if(accion==='LEGAL'&&(!evidencia||!mecanismo)){toast.error('Seleccione la evidencia y el mecanismo jurídico.');return;}
+  if(requiereEgreso&&(!evidencia||!cuenta||!fecha||referencia.trim().length<3)){toast.error('Acredite el reembolso real con su PDF, cuenta, fecha y referencia.');return;}
+  setGuardando(true);onBusy(true);
+  try{const r=await anulacionesBackend.regularizar(caso.idSolicitud,{versionEsperada:caso.version,accion,sustento:sustento.trim(),idEvidencia:accion==='LEGAL'||requiereEgreso?evidencia:null,idCuenta:requiereEgreso?Number(cuenta):null,fecha:requiereEgreso?fecha:null,referencia:requiereEgreso?referencia.trim():null,mecanismo:accion==='LEGAL'?(mecanismo||null):null,liberarLote:accion==='LEGAL'&&!caducidad&&liberar});
+   if(!r.success)throw new Error(r.mensaje||'No se confirmó la regularización.');toast.success(r.mensaje||'Paso registrado.');onDone();
+  }catch(e){toast.error(e instanceof Error?e.message:'No fue posible completar el paso.')}finally{setGuardando(false);onBusy(false)}
+ };
+ return <div className="space-y-3">
+  <Card className="p-4">
+   <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-900"><ShieldCheck className="h-4 w-4"/>Regularización y cierre</h3>
+   <div className="mt-3 grid gap-2 sm:grid-cols-4">
+    {([{nombre:'Acreditación jurídica',ok:z?.legal},{nombre:'Autorización',ok:z?.autorizada},{nombre:'Liquidación verificada',ok:z?.liquidada},{nombre:'Cierre definitivo',ok:z?.cerrada}]).map((s,i)=><div key={s.nombre} className="rounded-lg border border-brand-100 p-3"><div className="flex items-center gap-2">{s.ok?<CheckCircle2 className="h-4 w-4 text-emerald-600"/>:<Clock3 className="h-4 w-4 text-brand-400"/>}<span className="text-xs font-semibold">{i+1}. {s.nombre}</span></div><p className="mt-1 text-xs text-brand-500">{s.ok?'Registrado':'Pendiente'}</p></div>)}
+   </div>
+   {caducidad&&<p className="mt-3 text-xs text-brand-600">Esta regularización solo afecta la liquidación; no altera la reserva vencida ni el estado actual del lote.</p>}
+   {!l?.vigente&&!z?.cerrada&&<p className="mt-3 text-sm text-amber-800">Se necesita una propuesta vigente y todos los ingresos conciliados antes de continuar.</p>}
+   {z&&!z.vigente&&!z.cerrada&&<p className="mt-3 text-sm text-amber-800">La información cambió. Reabra para revisar si todavía no se verificó un egreso.</p>}
+   {z?.codigoEgreso&&<p className="mt-3 text-sm font-medium text-brand-900">Egreso acreditado: {z.codigoEgreso}</p>}
+   {z?.cerrada&&<p className="mt-3 text-sm font-semibold text-emerald-700">Expediente regularizado y cerrado.</p>}
+  </Card>
+  <ExpedienteLegalPanel key={caso.idSolicitud+'-regularizacion'} idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!z?.cerrada} tiposCarga={['SUSTENTO_CIERRE','COMPROBANTE_DEVOLUCION']} tiposSeleccionables={accion==='LEGAL'?['SUSTENTO_CIERRE']:['COMPROBANTE_DEVOLUCION']} seleccion={evidencia} onSeleccionar={accion==='LEGAL'||requiereEgreso?setEvidencia:undefined}/>
+  {accion&&<form onSubmit={e=>void enviar(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
+    <h3 className="text-sm font-semibold text-brand-900">Siguiente acción</h3>
+    <Select aria-label="Acción de regularización" value={accion} disabled={guardando} onChange={e=>{setElegida(e.target.value as AccionRegularizacion);setEvidencia(null);setConfirmado(false);setSustento('')}}>{acciones.map(a=><option key={a} value={a}>{nombres[a]}</option>)}</Select>
+    {accion==='LEGAL'&&<><label className="block text-xs font-medium">Mecanismo jurídico acreditado<Select className="mt-1" value={mecanismo} required onChange={e=>setMecanismo(e.target.value as MecanismoResolucion)} disabled={guardando||caducidad}><option value="">Seleccionar mecanismo</option>{mecanismos.filter(([k])=>caducidad?k==='CADUCIDAD_SEPARACION':k!=='CADUCIDAD_SEPARACION').map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></label>
+    {!caducidad&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={liberar} onChange={e=>setLiberar(e.target.checked)} disabled={guardando}/>La documentación acredita disponibilidad jurídica del lote para una nueva comercialización.</label>}
+    <p className="text-xs text-brand-600">Seleccione el sustento de cierre arriba. Verifique la eficacia del mecanismo, el acuerdo o notificación, las condiciones de liquidación y la situación registral y posesoria. Si no acredita disponibilidad, el lote no se habilita.</p></>}
+    {requiereEgreso&&l&&<div className="space-y-3"><p className="text-sm font-semibold">Devolución autorizada: {moneda(l.devolucion,l.moneda)}</p><p className="text-xs text-brand-600">La transferencia se realiza fuera de SIGI. Seleccione el PDF que acredita el egreso ya efectuado.</p>
+    <label className="block text-xs font-medium">Cuenta de egreso<Select className="mt-1" value={cuenta} required onChange={e=>setCuenta(e.target.value)} disabled={guardando}><option value="">Seleccionar cuenta</option>{cuentas.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre}{c.terminaEn?' · •••• '+c.terminaEn:''} · {c.moneda}</option>)}</Select></label>
+    {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
+    <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Fecha real de egreso<Input type="date" max={fechaLima} required value={fecha} onChange={e=>setFecha(e.target.value)} disabled={guardando}/></label><label className="text-xs font-medium">Número de operación / referencia<Input maxLength={100} required value={referencia} onChange={e=>setReferencia(e.target.value)} disabled={guardando}/></label></div></div>}
+    {accion==='LIQUIDAR'&&!requiereEgreso&&<p className="text-sm text-brand-700">No hay devolución autorizada. Se verificará la liquidación sin generar un ingreso ni un egreso ficticio.</p>}
+    {accion==='CERRAR'&&<p className="text-sm text-amber-800">{caducidad?'Se cerrará la regularización de la separación vencida. No se modificará el lote.':'El cierre actualizará la operación y, si aplica, contrato, plan y cuotas pendientes. Los pagos originales se conservarán. El lote solo se habilitará si corresponde.'}</p>}
+    {accion==='REABRIR'&&<p className="text-xs text-amber-800">Se invalidarán las autorizaciones anteriores no ejecutadas y quedará su historial. No se altera dinero.</p>}
+    <label className="block text-xs font-medium">Sustento verificable (40–2000 caracteres)<textarea required minLength={40} maxLength={2000} rows={4} value={sustento} onChange={e=>setSustento(e.target.value)} disabled={guardando} className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm"/></label>
+    <label className="flex items-start gap-2 text-xs"><input type="checkbox" required checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} disabled={guardando}/>{accion==='LIQUIDAR'?'He comprobado la liquidación autorizada y la evidencia del egreso real, cuando corresponda.':accion==='LEGAL'?'He verificado la eficacia jurídica, los documentos y los importes propuestos.':'Confirmo que he revisado el expediente y autorizo este paso.'}</label>
+    <div className="flex justify-end"><Button variant="primary" type="submit" disabled={guardando||!confirmado||sustento.trim().length<40||(accion==='LEGAL'&&(!mecanismo||!evidencia))||(requiereEgreso&&(!evidencia||!cuenta||!fecha||referencia.trim().length<3))}>{guardando?'Procesando…':nombres[accion]}</Button></div>
+  </form>}
+ </div>
+}
