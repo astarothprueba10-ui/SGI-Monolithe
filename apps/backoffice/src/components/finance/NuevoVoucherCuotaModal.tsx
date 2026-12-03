@@ -29,7 +29,7 @@ export function NuevoVoucherCuotaModal({
   const [busqueda,setBusqueda]=useState('');
   const [busquedaAplicada,setBusquedaAplicada]=useState('');
   const [idCuota,setIdCuota]=useState('');
-  const [monto,setMonto]=useState('');
+  const [idVenta,setIdVenta]=useState('');
   const [idMetodo,setIdMetodo]=useState('');
   const [fechaOperacion,setFechaOperacion]=useState(hoyLima);
   const [numeroOperacion,setNumeroOperacion]=useState('');
@@ -43,7 +43,7 @@ export function NuevoVoucherCuotaModal({
     if(!open||idCargaPendiente)return;
     let vivo=true;setConsultando(true);setError(null);
     void crmBackend.opcionesRegistroVoucherCuota(busquedaAplicada,60)
-      .then(r=>{if(vivo){setOpciones(r);setIdCuota('');}})
+      .then(r=>{if(vivo){setOpciones(r);setIdCuota('');setIdVenta('');}})
       .catch((e:unknown)=>{
         if(vivo){setOpciones(null);
           setError(e instanceof Error?e.message:'No se pudieron cargar las cuotas.');}
@@ -54,7 +54,10 @@ export function NuevoVoucherCuotaModal({
   const cuota=useMemo<CrmCuotaDisponibleParaPago|undefined>(
     ()=>opciones?.items.find(i=>i.id_cuota===Number(idCuota)),[opciones,idCuota]
   );
-  const numeroMonto=Number(monto.replace(',','.'));
+  const ventas=useMemo(()=>Array.from(new Map((opciones?.items??[]).map(i=>[i.id_venta,i])).values()),[opciones]);
+  const venta=ventas.find(v=>v.id_venta===Number(idVenta));
+  const cuotasVenta=(opciones?.items??[]).filter(i=>i.id_venta===Number(idVenta));
+  const numeroMonto=Number(cuota?.saldo_pendiente??0);
   const fechaMax=hoyLima();
   const archivoValido=Boolean(archivo&&archivo.size>0&&archivo.size<=5242880
       &&archivo.name.length<=180&&MIMES.includes(archivo.type));
@@ -68,14 +71,14 @@ export function NuevoVoucherCuotaModal({
     if(!guardando)onClose();
   };
   const buscar=()=>{
-    if(!guardando){setIdCuota('');setBusquedaAplicada(busqueda.trim());}
+    if(!guardando){setIdCuota('');setIdVenta('');setBusquedaAplicada(busqueda.trim());}
   };
   const registrar=async(e:FormEvent<HTMLFormElement>)=>{
     e.preventDefault();
     if(guardando)return;
     setError(null);
     if(!idCargaPendiente&&!hayDatosValidos){
-      setError('Seleccione una cuota, importe permitido, método, fecha y comprobante PDF o imagen (máx. 5 MiB).');
+      setError('Seleccione una cuota, método, fecha y comprobante PDF o imagen (máx. 5 MiB).');
       return;
     }
     setGuardando(true);
@@ -103,7 +106,7 @@ export function NuevoVoucherCuotaModal({
         description:`Pago n.º ${registro.idPago} · Voucher n.º ${registro.idVoucher}. Pendiente de aprobación por Finanzas.`
       });
       setIdCargaPendiente(null);
-      setIdCuota('');setMonto('');setIdMetodo('');setNumeroOperacion('');
+      setIdCuota('');setIdVenta('');setIdMetodo('');setNumeroOperacion('');
       setArchivo(null);setBusqueda('');setBusquedaAplicada('');
       onRegistrado();onClose();
     }catch(e:unknown){
@@ -123,11 +126,11 @@ export function NuevoVoucherCuotaModal({
       {!idCargaPendiente&&<>
         <div className="flex gap-2">
           <label className="flex-1 text-xs text-brand-700">
-            Buscar venta o cuota (código)
+            Buscar por código de venta o lote
             <input value={busqueda} maxLength={120}
               onChange={e=>setBusqueda(e.target.value)}
               onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();buscar();}}}
-              placeholder="Ej. VTA-2026-0001"
+              placeholder="Ej. VTA-2026-0001 o MZ-D-L34"
               className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
             />
           </label>
@@ -138,43 +141,32 @@ export function NuevoVoucherCuotaModal({
           </button>
         </div>
         <label className="block text-xs text-brand-700">
-          Venta y cuota a la que se propone imputar el abono
-          <select required value={idCuota}
-            onChange={e=>{setIdCuota(e.target.value);setMonto('');}}
-            disabled={consultando}
+          Venta / lote
+          <select required value={idVenta} onChange={e=>{setIdVenta(e.target.value);setIdCuota('');}} disabled={consultando}
             className="mt-1 block w-full rounded-lg border border-brand-200 bg-white px-3 py-2">
-            <option value="">Seleccione una cuota activa</option>
-            {opciones?.items.map(c=><option key={c.id_cuota} value={c.id_cuota}>
-              {c.codigo_venta} · Cuota {c.numero_cuota}
-              {' · Saldo: '}{currency(c.saldo_pendiente)}
-            </option>)}
+            <option value="">Seleccione una venta</option>
+            {ventas.map(v=><option key={v.id_venta} value={v.id_venta}>{v.codigo_venta}{v.lote?' · '+v.lote:''}</option>)}
           </select>
-          {consultando&&<span className="mt-1 block">Consultando cuotas…</span>}
-          {!consultando&&opciones?.items.length===0&&<span className="mt-1 block text-amber-700">
-            Sin cuotas elegibles con ese filtro; pruebe otro código.
-          </span>}
+          {consultando&&<span className="mt-1 block">Consultando ventas…</span>}
+          {!consultando&&opciones?.items.length===0&&<span className="mt-1 block text-brand-500">Sin cuotas pendientes para esta búsqueda.</span>}
         </label>
-        {cuota&&<div className="rounded-lg bg-slate-50 p-3 text-xs">
-          <strong className="text-brand-800">
-            Venta {cuota.codigo_venta} · Cuota n.º {cuota.numero_cuota}
-          </strong>
-          <div className="mt-1 text-brand-600">
-            Importe de la cuota: {currency(cuota.monto_cuota)} ·
-            Pendiente confirmado: {currency(cuota.saldo_pendiente)}
+        {venta&&<>
+          <div className="rounded-lg border border-brand-100 bg-brand-50 p-3 text-xs text-brand-700">
+            <p className="font-semibold text-brand-900">{venta.comprador||'Titular no disponible'}</p>
+            <p className="mt-1">{venta.proyecto||'—'} · {venta.lote||'—'} · {venta.codigo_venta}</p>
           </div>
-          <p className="mt-1 text-brand-500">
-            Se permiten abonos parciales. La imputación es propuesta y será
-            validada después de aprobar el pago.
-          </p>
-        </div>}
+          <label className="block text-xs text-brand-700">
+            Cuota pendiente
+            <select required value={idCuota} onChange={e=>setIdCuota(e.target.value)} className="mt-1 block w-full rounded-lg border border-brand-200 bg-white px-3 py-2">
+              <option value="">Seleccione una cuota</option>
+              {cuotasVenta.map(c=><option key={c.id_cuota} value={c.id_cuota}>Cuota {c.numero_cuota} · vence {c.fecha_vencimiento} · saldo {currency(c.saldo_pendiente)}</option>)}
+            </select>
+          </label>
+        </>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-brand-700">
-            Monto declarado (S/)
-            <input required type="number" min="0.01" max={cuota?.saldo_pendiente??undefined}
-              step="0.01" inputMode="decimal" value={monto}
-              onChange={e=>setMonto(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
-            />
+            Importe pendiente de la cuota
+            <input readOnly aria-readonly="true" value={cuota?currency(numeroMonto):''} className="mt-1 block w-full rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 font-semibold"/>
           </label>
           <label className="text-xs text-brand-700">
             Método de pago
