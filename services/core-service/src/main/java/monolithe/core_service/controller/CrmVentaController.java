@@ -1520,6 +1520,21 @@ public class CrmVentaController {
                                                 request.justificacion()));
         }
 
+        @PostMapping("/anulaciones/solicitudes/{idSolicitud}/liquidacion")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
+        public ResponseEntity<JsonNode> proponerLiquidacionAnulacion(
+                @AuthenticationPrincipal Jwt jwt, @PathVariable Long idSolicitud,
+                @Valid @RequestBody PropuestaLiquidacionAnulacionRequest request) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.proponerLiquidacionAnulacion(
+                obtenerActor(jwt),idSolicitud,request.versionEsperada(),request.devolucion(),request.retencion(),request.sustento()));
+        }
+
+        public record PropuestaLiquidacionAnulacionRequest(
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Integer versionEsperada,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer=14,fraction=2) java.math.BigDecimal devolucion,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.Digits(integer=14,fraction=2) java.math.BigDecimal retencion,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=40,max=2000) String sustento) {}
+
         @PostMapping("/anulaciones/solicitudes/{idSolicitud}/revision-financiera")
         @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance')")
         public ResponseEntity<JsonNode> registrarRevisionFinancieraAnulacion(
