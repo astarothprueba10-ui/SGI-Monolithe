@@ -11,7 +11,6 @@ import {Pagination} from '../ui/Pagination';
 import {Table,TD,TH,TR} from '../ui/Table';
 import {useAuth} from '../../contexts/AuthContext';
 import {NuevoVoucherCuotaModal} from './NuevoVoucherCuotaModal';
-import {NuevoVoucherInicialModal} from './NuevoVoucherInicialModal';
 import {RevisarVoucherCuotaModal} from './RevisarVoucherCuotaModal';
 
 type Estado='TODOS'|'PENDIENTE'|'APROBADO'|'RECHAZADO';
@@ -24,10 +23,9 @@ const fecha=(valor:string)=>{
 };
 
 const PAGE_SIZE=15;
-export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|'INICIAL'|'HISTORICO'}={}) {
+export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
   const {can}=useAuth();
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
-  const [inicialAbierto,setInicialAbierto]=useState(false);
   const [detalle,setDetalle]=useState<CrmVoucherCuotaItem|null>(null);
   const [revisando,setRevisando]=useState<CrmVoucherCuotaItem|null>(null);
   const [decision,setDecision]=useState<'APROBAR'|'RECHAZAR'>('APROBAR');
@@ -78,19 +76,14 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-base font-bold text-brand-900">
-          {destino==='INICIAL'?'Iniciales históricas':destino==='HISTORICO'?'Comprobantes históricos':destino==='CUOTA'?'Cobros de cuotas':'Comprobantes de financiamiento'}
+          Cobros de cuotas
         </h2>
         <p className="mt-1 text-xs text-brand-600">
           Verifica el comprobante y el ingreso. El sistema aplica el importe al destino registrado.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {destino!=='CUOTA'&&destino!=='HISTORICO'&&can('finance.create')&&<button type="button"
-          onClick={()=>setInicialAbierto(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-xs font-semibold text-brand-800">
-          <Plus className="h-4 w-4"/>Nuevo comprobante de inicial histórica
-        </button>}
-        {destino!=='INICIAL'&&destino!=='HISTORICO'&&can('finance.create')&&<button type="button"
+        {can('finance.create')&&<button type="button"
           onClick={()=>setNuevoAbierto(true)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3 py-2 text-xs font-semibold text-white">
           <Plus className="h-4 w-4"/>Nuevo comprobante de cuota
@@ -152,11 +145,6 @@ export function VouchersCuotasPanel({destino='TODOS'}:{destino?:'TODOS'|'CUOTA'|
       item={revisando} decision={decision}
       onClose={()=>setRevisando(null)}
       onRevisado={()=>setRevision(n=>n+1)}
-    />}
-    {can('finance.create')&&<NuevoVoucherInicialModal
-      open={inicialAbierto}
-      onClose={()=>setInicialAbierto(false)}
-      onRegistrado={()=>setRevision(n=>n+1)}
     />}
     {can('finance.create')&&<NuevoVoucherCuotaModal
       open={nuevoAbierto}
