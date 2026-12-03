@@ -1,7 +1,6 @@
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState } from 'react';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, PlusIcon } from 'lucide-react';
-import { NuevoVoucherInicialModal } from './NuevoVoucherInicialModal';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
@@ -28,7 +27,6 @@ export function CobrosVentasPendientesPanel() {
   const { can } = useAuth();
   const filtros=useFiltrosSeparacion();
   const [tipoAbono,setTipoAbono]=useState('TODOS');
-  const [registrarInicial,setRegistrarInicial]=useState(false);
   const [busqueda,setBusqueda] = useState('');
   const [consulta,setConsulta] = useState('');
   const [pagina,setPagina] = useState(1);
@@ -279,7 +277,7 @@ export function CobrosVentasPendientesPanel() {
     <Card>
       <CardHeader title="Cobros de ventas pendientes"
         description="Aprueba y concilia iniciales y contado tras verificar el ingreso."
-        actions={can('finance.create')?<Button variant="primary" icon={PlusIcon} onClick={()=>setRegistrarInicial(true)}>Registrar inicial</Button>:undefined}
+
       />
       <div className="p-4">
         <FiltrosSeparacion f={filtros} fechaLabel="Venta" search={busqueda} onSearchChange={setBusqueda}
@@ -327,7 +325,6 @@ export function CobrosVentasPendientesPanel() {
 
     </Card>
 
-    {can('finance.create')&&<NuevoVoucherInicialModal open={registrarInicial} onClose={()=>setRegistrarInicial(false)} onRegistrado={()=>setRevision(n=>n+1)}/>}
 
     <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-xl"
       title="Detalle del cobro" description={detalleVenta?.codigoVenta}
