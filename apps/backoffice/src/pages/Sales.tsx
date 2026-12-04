@@ -239,7 +239,7 @@ export function Sales() {
   const [estadoDocumentos, setEstadoDocumentos] = useState<
     'cargando' | 'listo' | 'error'
   >('cargando');
-  const [, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [recuperacionPendiente,setRecuperacionPendiente]=useState<CrmCambioReserva|null>(null);
