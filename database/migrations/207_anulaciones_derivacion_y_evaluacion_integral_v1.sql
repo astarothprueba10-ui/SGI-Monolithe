@@ -1106,7 +1106,7 @@ BEGIN
    END IF;
 
    SELECT o.id,o.updated_at,o.metadata->>'mimetype',
-     CASE WHEN (o.metadata->>'size') ~ '^[0-9]+
+     CASE WHEN (o.metadata->>'size') ~ '^[0-9]+$'
           THEN (o.metadata->>'size')::bigint ELSE NULL END
    INTO v_storage,v_storage_updated,v_mime,v_tamano
    FROM storage.objects o
