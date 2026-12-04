@@ -22,3 +22,9 @@ Migraciones 211 y 212. Aplicar únicamente con autorización y después de 210.
 
 ## Pendientes de otro sprint
 Liquidación y pago de comisiones, sueldos y otros egresos; el historial ya admite categorías de egreso existentes. Conciliación histórica de movimientos de caja faltantes frente a pagos confirmados anteriores, sin backfill automático.
+
+## Ajuste de período global (213)
+- El resumen y los gráficos usan el período CRM (mes inicial), con fecha de confirmación para dinero confirmado y fecha de operación para estados no confirmados. Las tablas tienen filtros propios, muestran todas las monedas y no suman importes entre monedas. La moneda de resumen no altera la tabla.
+- Orden por día de operación en Lima y, para el mismo día, hora de confirmación/registro, ambos descendentes, antes de paginar. Se conserva la fecha de operación del comprobante.
+- La vista Ingresos incluye gráficos globales y tres tarjetas de navegación; no cambia los formularios de cobro ni de cuentas.
+- Aplicar 213 solo con autorización. La función v1 continúa disponible para versiones previas del backend.
