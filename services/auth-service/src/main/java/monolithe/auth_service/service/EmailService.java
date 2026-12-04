@@ -34,6 +34,58 @@ public class EmailService {
   @Value("${security.portal.cliente-url}")
   private String portalClienteUrl;
 
+  /** Aviso financiero transaccional; no incluye archivos ni tokens de acceso. */
+  public void enviarRechazoComprobantePortal(monolithe.auth_service.repository.PortalRejectionMailRepository.Aviso a) {
+    try {
+      String base=portalClienteUrl.strip().replaceAll("/+$","");
+      URI uri=URI.create(base);
+      boolean local="http".equalsIgnoreCase(uri.getScheme())&&("localhost".equalsIgnoreCase(uri.getHost())||"127.0.0.1".equals(uri.getHost()));
+      if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||(!"https".equalsIgnoreCase(uri.getScheme())&&!local))
+          throw new IllegalStateException("URL de portal no válida.");
+      String ruta=a.ruta()!=null&&a.ruta().matches("/portal/pagos[?]reintento=[0-9]+")?a.ruta():"/portal/pagos";
+      String enlace=base+ruta;
+      java.text.NumberFormat nf=java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-PE"));
+      nf.setCurrency(java.util.Currency.getInstance(a.moneda()));
+      String monto=nf.format(a.monto());
+      String fecha=a.fechaOperacion().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+      String nombre=a.nombre()==null||a.nombre().isBlank()?"Cliente":a.nombre();
+      String texto="Hola, "+nombre+". Tu comprobante de pago fue rechazado.\n\nMotivo: "+a.motivo()
+        +"\nCompra: "+a.codigoVenta()+"\nProyecto: "+a.proyecto()+"\nLote: "+a.lote()+"\nConcepto: "+a.concepto()
+        +"\nImporte presentado: "+monto+"\nFecha reportada: "+fecha
+        +"\n\nRegistra nuevamente el comprobante: "+enlace
+        +"\nSi ya transferiste el dinero, no realices otra transferencia. Corrige la evidencia. El saldo solo disminuye al confirmar y aplicar el pago.\nMONOLITHE";
+      String html="""
+        <!doctype html><html lang="es"><body style="margin:0;background:#f2f5f8;color:#142b43;font-family:Arial,sans-serif">
+        <table role="presentation" width="100%%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px">
+        <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#fff;border:1px solid #dbe4ee;border-radius:14px;overflow:hidden">
+        <tr><td style="padding:24px 28px;border-bottom:4px solid #4cbb17;background:#142b43;color:white"><strong style="font-size:22px;letter-spacing:1px">MONOLITHE</strong><br><span style="font-size:12px;color:#c7d6e5">Portal del cliente · Gestión de pagos</span></td></tr>
+        <tr><td style="padding:28px"><span style="font-size:11px;font-weight:bold;color:#b45309;letter-spacing:1px">ACCIÓN REQUERIDA</span>
+        <h1 style="font-size:24px;line-height:1.25;margin:12px 0">Tu comprobante de pago fue rechazado</h1>
+        <p style="font-size:14px;line-height:1.7">Hola, <strong>%s</strong>. Hemos revisado tu comprobante. Por favor, verifica la observación y presenta la información correcta desde tu cuenta.</p>
+        <div style="border:1px solid #f4d6db;border-left:4px solid #be123c;background:#fff5f6;border-radius:8px;padding:16px;margin:20px 0"><strong style="font-size:13px;color:#9f1239">Motivo del rechazo</strong><p style="font-size:14px;line-height:1.6;margin:8px 0 0;overflow-wrap:anywhere">%s</p></div>
+        <table role="presentation" width="100%%" cellpadding="8" cellspacing="0" style="font-size:13px;line-height:1.5;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px">
+        <tr><td style="color:#64748b">Compra</td><td><strong>%s</strong></td></tr>
+        <tr><td style="color:#64748b">Proyecto / lote</td><td>%s · %s</td></tr>
+        <tr><td style="color:#64748b">Concepto</td><td>%s</td></tr>
+        <tr><td style="color:#64748b">Importe presentado</td><td><strong>%s</strong></td></tr>
+        <tr><td style="color:#64748b">Fecha reportada</td><td>%s</td></tr></table>
+        <p style="font-size:14px;line-height:1.7;margin:24px 0 18px">Ingresa al portal con tu cuenta y registra nuevamente el comprobante.</p>
+        <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#142b43" style="border-radius:8px"><a href="%s" style="display:inline-block;padding:14px 20px;color:#fff;font-weight:bold;font-size:14px;text-decoration:none">Registrar nuevo comprobante</a></td></tr></table>
+        <p style="font-size:12px;line-height:1.7;color:#475569;margin:24px 0 0;border-top:1px solid #e2e8f0;padding-top:16px"><strong>Importante:</strong> si ya enviaste el dinero, no realices otra transferencia. Corrige los datos o la evidencia. El saldo solo disminuye al confirmar y aplicar el pago.</p></td></tr>
+        <tr><td style="padding:18px 24px;background:#f8fafc;text-align:center;color:#64748b;font-size:11px;line-height:1.6">Notificación automática de MONOLITHE<br>Nunca solicitamos contraseñas ni códigos de seguridad por correo.</td></tr>
+        </table></td></tr></table></body></html>
+        """.formatted(HtmlUtils.htmlEscape(nombre),HtmlUtils.htmlEscape(a.motivo()),HtmlUtils.htmlEscape(a.codigoVenta()),
+          HtmlUtils.htmlEscape(a.proyecto()),HtmlUtils.htmlEscape(a.lote()),HtmlUtils.htmlEscape(a.concepto()),HtmlUtils.htmlEscape(monto),HtmlUtils.htmlEscape(fecha),HtmlUtils.htmlEscape(enlace));
+      MimeMessage mensaje=mailSender.createMimeMessage();
+      MimeMessageHelper helper=new MimeMessageHelper(mensaje,true,"UTF-8");
+      helper.setFrom(remitente);
+      helper.setTo(monolithe.auth_service.validation.EmailAddressPolicy.normalizeRequired(a.destinatario()));
+      helper.setSubject("Tu comprobante de pago fue rechazado | MONOLITHE");
+      helper.setText(texto,html);
+      mailSender.send(mensaje);
+    }catch(MessagingException e){throw new MailException("No se pudo preparar el aviso de rechazo.",e){};}
+  }
+
   /**
    * Invitación de primera vinculación, enviada al correo principal verificado.
    * No contiene contraseña, semilla TOTP, URL con credenciales ni códigos de recuperación.
