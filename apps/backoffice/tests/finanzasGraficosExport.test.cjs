@@ -1,0 +1,4 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const read=p=>fs.readFileSync(path.resolve(__dirname,'../../..',p),'utf8');
+test('214 conserva las fórmulas del resumen y no modifica datos',()=>{const a=read('database/migrations/213_finanzas_periodo_global_v1.sql'),b=read('database/migrations/214_finanzas_graficos_v1.sql');const resumen=s=>s.slice(s.indexOf('), resumen AS ('),s.indexOf('), pagina AS ('));assert.equal(resumen(a),resumen(b));assert.match(b,/Pendiente de conciliación/);assert.doesNotMatch(b,/\b(?:INSERT INTO|UPDATE|DELETE FROM) public\./i);});
+test('exporta todas las páginas, secciones y monedas',()=>{const s=read('apps/backoffice/src/utils/finanzasExportExcel.ts');assert.match(s,/pagina>=r.paginas/);assert.match(s,/new Set\(monedas\)/);assert.match(s,/items.length!==base.total/);assert.match(s,/autoFilter/);});

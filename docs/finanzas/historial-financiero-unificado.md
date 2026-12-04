@@ -28,3 +28,6 @@ Liquidación y pago de comisiones, sueldos y otros egresos; el historial ya admi
 - Orden por día de operación en Lima y, para el mismo día, hora de confirmación/registro, ambos descendentes, antes de paginar. Se conserva la fecha de operación del comprobante.
 - La vista Ingresos incluye gráficos globales y tres tarjetas de navegación; no cambia los formularios de cobro ni de cuentas.
 - Aplicar 213 solo con autorización. La función v1 continúa disponible para versiones previas del backend.
+
+## 214 — Gráficos y exportación
+Se preservan todas las fórmulas del resumen de 213. El KPI Pagos anulados sigue pendiente de decisión. Los gráficos de cuentas usan movimientos confirmados asociados al pago y el faltante se muestra como pendiente de conciliación. Las ventas del gráfico incluyen cobros de inicial, contado y cuotas, sin duplicar separaciones. Las categorías futuras de comisiones y sueldos deben alinearse con el mapeo de fuentes. El Excel exporta el período global completo por sección y moneda, no la página visible ni los filtros de tabla; contiene índice con hipervínculos, resúmenes, evolución, desgloses y detalle filtrable. No incluye gráficos nativos editables. Aplicar 214 solo con autorización.

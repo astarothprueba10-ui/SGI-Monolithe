@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCwIcon, EyeIcon, FileTextIcon, ArrowDownLeft, ArrowUpRight, Wallet, Clock, XCircle, Receipt, House, CalendarDays, CheckCircle, ChevronRight } from 'lucide-react';
+import { RefreshCwIcon, EyeIcon, FileTextIcon, ArrowDownLeft, ArrowUpRight, Wallet, Clock, XCircle, Receipt, House, CalendarDays, CheckCircle, ChevronRight, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -16,6 +16,7 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { CrmPeriodoGlobal, type PeriodoCrmModo } from '../components/crm/CrmPeriodoGlobal';
 import { calcularRangoCrm } from '../utils/crmPeriodo';
+import { FinanzasGraficos } from '../components/finance/FinanzasGraficos';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { anulacionesBackend } from '../services/anulacionesBackend';
 import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from '../services/crmBackend';
@@ -62,7 +63,9 @@ export function Finance() {
   const [proyecto,setProyecto]=useState('');
   const [metodo,setMetodo]=useState('TODOS');
   const [cuenta,setCuenta]=useState('');
-  const [moneda,setMoneda]=useState('PEN'); // Solo indicadores y gráficos, nunca la tabla.
+  const moneda='PEN'; // Moneda operativa; API y exportación conservan multimoneda.
+  const [exportando,setExportando]=useState(false);
+  const [progresoExport,setProgresoExport]=useState('');
   const [periodoModo,setPeriodoModo]=useState<PeriodoCrmModo>('MES');
   const [fechaReferencia,setFechaReferencia]=useState(fechaHoy);
   const [fechaDesde,setFechaDesde]=useState(fechaHoy);
@@ -114,6 +117,13 @@ export function Finance() {
     }catch(e){toast.error('No se pudo abrir el comprobante',{description:e instanceof Error?e.message:'Revise el archivo.'});}
     finally{setLeyendo(false);}
   };
+  const exportar=async()=>{
+    if(!rango||exportando)return;
+    setExportando(true);setProgresoExport('Preparando…');
+    try{const {exportarFinanzas}=await import('../utils/finanzasExportExcel');await exportarFinanzas(tab==='ingresos'?'ingresos':tab==='egresos'?'egresos':'movimientos',rango.desde.slice(0,10),diaAnterior(rango.hastaExclusivo),catalogo.monedas,setProgresoExport);toast.success('Reporte Excel generado');}
+    catch(e){toast.error('No se pudo exportar',{description:e instanceof Error?e.message:'Error al generar Excel.'});}
+    finally{setExportando(false);setProgresoExport('');}
+  };
   const items=[
     {id:'movimientos',label:'Historial financiero'},
     ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'}]:[])
@@ -126,10 +136,10 @@ export function Finance() {
     <Tabs className="mb-5" active={tab} onChange={id=>{setTab(id);setDireccion('TODOS');limpiar();}} items={items}/>
     <section className="mb-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-sm font-semibold text-brand-900">{tab==='ingresos'?'Resumen de ingresos':tab==='egresos'?'Resumen de egresos':'Resumen financiero'}</h2><p className="mt-1 text-xs text-brand-400">Indicadores del período seleccionado. Cobros confirmados por fecha de confirmación.</p></div>
+        <div><h2 className="text-sm font-semibold text-brand-900">{tab==='ingresos'?'Resumen de ingresos':tab==='egresos'?'Resumen de egresos':'Resumen financiero'}</h2><p className="mt-1 text-xs text-brand-400">Indicadores en soles (PEN) del período seleccionado. Movimientos confirmados por fecha de confirmación.</p></div>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{periodoModo==='RANGO'?fechaDesde+' — '+fechaHasta:({HOY:'Día',SEMANA:'Semana',MES:'Mes',ANIO:'Año'}[periodoModo])+' · '+fechaReferencia}</span>
-          {catalogo.monedas.length>1&&<label className="flex items-center gap-2 text-xs text-brand-600">Moneda de resumen<Select className="w-[92px]" aria-label="Moneda de indicadores y gráficos" value={moneda} onChange={e=>setMoneda(e.target.value)}>{catalogo.monedas.map(m=><option key={m} value={m}>{m}</option>)}</Select></label>}
+          <Button icon={Download} disabled={exportando||!rango||cargandoGlobal||Boolean(errorGlobal)} onClick={()=>void exportar()}>{exportando?progresoExport:'Exportar Excel'}</Button>
         </div>
       </div>
       {!rango&&<p role="alert" className="mb-3 text-xs text-rose-700">Selecciona un período global válido.</p>}
@@ -142,7 +152,7 @@ export function Finance() {
           ...(tab!=='egresos'?[{nombre:'Cobros por revisar',valor:resumen?.registrado,icon:Clock,color:'bg-amber-50 text-amber-700',descripcion:'Importes registrados sin confirmar'}]:[]),
           ...(tab!=='ingresos'?[{nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,icon:Receipt,color:'bg-amber-50 text-amber-700',descripcion:'Desembolsos pendientes de confirmar'}]:[]),
           ...(tab!=='egresos'?[{nombre:'Pagos anulados',valor:resumen?.anulado,icon:XCircle,color:'bg-rose-50 text-rose-700',descripcion:'Cobros invalidados; no incluye devoluciones'}]:[]),
-          ...(tab==='egresos'?[{nombre:'Egresos anulados',valor:resumen?.egresosAnulados,icon:XCircle,color:'bg-violet-50 text-violet-700',descripcion:'Desembolsos invalidados'}]:[])
+          ...(tab==='egresos'?[{nombre:'Devoluciones por anulación',valor:resumen&&global?.graficos?global.graficos.filter(g=>g.grupo==='egresosFuente'&&g.nombre==='Anulaciones').reduce((n,g)=>n+g.monto,0):undefined,icon:RefreshCwIcon,color:'bg-violet-50 text-violet-700',descripcion:'Reintegros acreditados; incluidos en egresos confirmados'}]:[])
         ].map(a=>{const Icon=a.icon;return <div key={a.nombre} className="rounded-xl border border-brand-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
           <div className="mb-4 flex items-start justify-between gap-2"><span className="text-xs font-semibold text-brand-700">{a.nombre}</span><div className={'rounded-lg p-2 '+a.color}><Icon className="h-5 w-5" aria-hidden="true"/></div></div>
           <p className="text-2xl font-bold tabular-nums text-brand-950 sm:text-3xl">{a.valor===undefined?'—':money(a.valor,moneda)}</p>
@@ -156,16 +166,7 @@ export function Finance() {
           actions={<Button size="sm" aria-expanded={grafico} onClick={()=>setGrafico(v=>!v)}>{grafico?'Ocultar gráfico':'Ver gráfico'}</Button>}/>
         {grafico&&rango&&!cargandoGlobal&&global?.meses?.length?<div className="p-4"><TrendChart data={global.meses.map(m=>({mes:m.mes,confirmado:m.confirmado,egresos:m.egresos,neto:m.confirmado-m.egresos}))} series={tab==='egresos'?[{key:'egresos',label:'Egresos',type:'bar',color:'#dc5959'}]:tab==='ingresos'?[{key:'confirmado',label:'Ingresos',type:'bar',color:'#4cbb17'}]:[{key:'confirmado',label:'Ingresos',type:'bar',color:'#4cbb17'},{key:'egresos',label:'Egresos',type:'bar',color:'#dc5959'},{key:'neto',label:'Flujo neto',type:'line',color:'#4383b7'}]} height={180} valuePrefix={moneda==='PEN'?'S/ ':moneda+' '}/></div>:null}
       </Card>
-      {grafico&&rango&&!cargandoGlobal&&global?.categorias?<Card className="my-3">
-        <CardHeader title="Distribución por concepto" description="Movimientos confirmados dentro del período global."/>
-        <div className={'grid gap-4 p-4 '+(tab==='movimientos'?'sm:grid-cols-2':'grid-cols-1')}>{(['INGRESO','EGRESO'] as const).filter(d=>tab==='movimientos'||(tab==='egresos'?d==='EGRESO':d==='INGRESO')).map(d=>{
-          const grupos=global.categorias!.filter(c=>c.direccion===d);
-          const total=grupos.reduce((n,c)=>n+c.monto,0);
-          return <div key={d}><p className="mb-2 text-sm font-medium text-brand-900">{d==='INGRESO'?'Ingresos':'Egresos'}</p>
-            {grupos.length?grupos.map(c=><div key={c.concepto} className="mb-2"><div className="flex justify-between gap-2 text-xs"><span>{nombresConcepto[c.concepto]??catalogo.egresos.find(x=>x.codigo===c.concepto)?.nombre??c.concepto}</span><span>{money(c.monto,moneda)}</span></div><div className="mt-1 h-2 rounded bg-brand-100"><div className={'h-2 rounded '+(d==='INGRESO'?'bg-emerald-500':'bg-rose-500')} style={{width:(total>0?100*c.monto/total:0)+'%'}}/></div></div>):<p className="text-xs text-brand-500">Sin movimientos confirmados.</p>}
-          </div>;
-        })}</div>
-      </Card>:null}
+      {grafico&&rango&&!cargandoGlobal&&global&&<FinanzasGraficos datos={global} tab={tab} moneda={moneda}/>}
     </div>
     {(tab==='movimientos'||tab==='egresos')&&<>
       <Card>
