@@ -34,7 +34,7 @@ export interface PortalAlertaReal {
   nivel: NivelAlertaPortal;
   titulo: string;
   detalle: string;
-  ruta: '/portal/cronograma'|'/portal/pagos'|'/portal/documentos';
+  ruta: '/portal/cronograma'|'/portal/pagos'|'/portal/documentos'|`/portal/pagos?reintento=${number}`;
   accion: string;
 }
 export interface PortalAlertasResponse {

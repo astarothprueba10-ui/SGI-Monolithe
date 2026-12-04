@@ -170,7 +170,7 @@ export function Finance() {
     </div>
     {(tab==='movimientos'||tab==='egresos')&&<>
       <Card>
-        <CardHeader title={tab==='egresos'?'Historial de egresos':'Historial de movimientos'} description="Orden cronológico descendente por fecha de operación y hora de confirmación. Las tablas muestran todas las monedas y tienen sus propios filtros."
+        <CardHeader title={tab==='egresos'?'Historial de egresos':'Historial de movimientos'} description="Orden cronológico descendente por fecha de operación, confirmación o rechazo. Las tablas muestran todas las monedas y tienen sus propios filtros."
           />
         <div className="space-y-3 border-b border-brand-100 px-4 py-3">
           {tab==='movimientos'&&<div className="flex flex-wrap items-center gap-2">
@@ -202,7 +202,7 @@ export function Finance() {
           <Table showOverflowHint={false} columnWidths={[145,215,165,230,135,155,115,125,80]}
             head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
-              <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}<span className="block text-xs text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
+              <TD className="whitespace-nowrap">{fecha(item.estadoPresentacion==='RECHAZADO'?item.fechaOrdenHora??item.fechaOperacion:item.fechaOperacion)}<span className="block text-xs text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):item.estadoPresentacion==='RECHAZADO'?'Rechazo '+hora(item.fechaOrdenHora??item.fechaOperacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??(item.direccion==='EGRESO'?'Beneficiario no vinculado':'Cliente no vinculado')}</span></TD>
               <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.venta??item.reserva)&&<span className="block text-xs text-brand-500">{item.venta??item.reserva}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
@@ -229,7 +229,7 @@ export function Finance() {
             ...(detalle.reserva?[['Código de separación',detalle.reserva]]:[]),...(detalle.venta?[['Venta',detalle.venta]]:[]),
             ['Método de pago',detalle.metodoPago],[detalle.direccion==='EGRESO'?'Cuenta de origen':'Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
-            [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOrdenHora??detalle.fechaOperacion)],['Fecha de confirmación',detalle.fechaConfirmacion?fecha(detalle.fechaConfirmacion)+' '+hora(detalle.fechaConfirmacion):'—'],
+            [detalle.estadoPresentacion==='RECHAZADO'?'Fecha de rechazo':detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.estadoPresentacion==='RECHAZADO'?detalle.fechaOrdenHora??detalle.fechaOperacion:detalle.fechaOperacion)],['Fecha de confirmación',detalle.fechaConfirmacion?fecha(detalle.fechaConfirmacion)+' '+hora(detalle.fechaConfirmacion):'—'],
             ...(detalle.direccion==='EGRESO'?[]:[[detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante]]),
             ...(detalle.codigoVisible&&detalle.codigoVisible!==detalle.codigo?[['Código original del pago',detalle.codigo]]:[]),
             ...(detalle.comprobanteVisible&&detalle.comprobanteVisible!==detalle.comprobante?[['Código original del voucher',detalle.comprobante]]:[])
