@@ -18,7 +18,7 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
  const cerrado=Boolean(z?.cerrada)||(caso.estado==='EJECUTADA'&&!caducidad);
  const [decision,setDecision]=useState<Decision>('APROBAR'),[sustento,setSustento]=useState(''),[documentos,setDocumentos]=useState<EvidenciaLegal[]>([]);
  const [mecanismo,setMecanismo]=useState<MecanismoResolucion|''>(z?.mecanismo??(caducidad?'CADUCIDAD_SEPARACION':comercial||sinLiquidacion?'CANCELACION_COMERCIAL':''));
- const [liberar,setLiberar]=useState(z?.liberarLote??false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[voucher,setVoucher]=useState<File|null>(null),[revisionDocumentos,setRevisionDocumentos]=useState(0),[subiendoVoucher,setSubiendoVoucher]=useState(false),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[cargandoCuentas,setCargandoCuentas]=useState(false),[guardando,setGuardando]=useState(false);
+ const [liberar,setLiberar]=useState(z?.liberarLote??false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[revisionDocumentos,setRevisionDocumentos]=useState(0),[mutandoDocumentos,setMutandoDocumentos]=useState(false),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[cargandoCuentas,setCargandoCuentas]=useState(false),[guardando,setGuardando]=useState(false);
  const cuenta=cuentas.length===1?cuentas[0]:null;
  const minimoSustento=decision==='APROBAR'?20:40;
  const requiereEgreso=decision==='APROBAR'&&!z?.liquidada&&Number(l?.devolucion??0)>0;
@@ -35,20 +35,15 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
   if(requiereCierre&&!mecanismo)pendientes.push('Indica el mecanismo de cierre.');
   if(requiereCierre&&!cierre.length)pendientes.push(caso.requiereRevisionLegal?'Se requiere el sustento o acuerdo revisado por Legal.':'Adjunta un sustento de cierre comercial.');
   if(sinLiquidacion&&!liberar)pendientes.push('Confirma la disponibilidad del lote.');
-  if(requiereEgreso&&!pagos.length)pendientes.push('Adjunta y registra el voucher del egreso.');
+  if(requiereEgreso&&!pagos.length)pendientes.push('Registra el comprobante de devolución en la sección Voucher de devolución. El sustento de anulación no lo sustituye.');
   if(requiereEgreso&&!cuenta)pendientes.push('Se requiere una única cuenta receptora conciliada y activa.');
   if(requiereEgreso&&(!fecha||fecha>hoy||referencia.trim().length<3))pendientes.push('Completa la fecha y referencia del egreso.');
  }
- useEffect(()=>{if(!requiereEgreso||!gerencia)return;let activo=true;setError('');setCargandoCuentas(true);anulacionesBackend.cuentasEgreso(caso.idSolicitud).then(r=>{if(activo)setCuentas(r.cuentas)}).catch(e=>{if(activo)setError(e instanceof Error?e.message:'No se pudieron consultar las cuentas.')}).finally(()=>{if(activo)setCargandoCuentas(false)});return()=>{activo=false}},[requiereEgreso,gerencia,caso.idSolicitud]);
- const subirVoucher=async()=>{
-  if(!voucher||guardando||subiendoVoucher||!gerencia||cerrado||!requiereEgreso)return;
-  setSubiendoVoucher(true);onBusy(true);setDocumentos([]);
-  try{await anulacionesBackend.subirEvidencia(caso.idSolicitud,'COMPROBANTE_DEVOLUCION',voucher);setVoucher(null);toast.success('Voucher de egreso registrado en el expediente.');}
-  catch(err){toast.error(err instanceof Error?err.message:'No se pudo registrar el voucher.');}
-  finally{setSubiendoVoucher(false);onBusy(false);setRevisionDocumentos(v=>v+1);}
- };
+ useEffect(()=>{if(!requiereEgreso||!gerencia)return;let activo=true;setError('');setCuentas([]);setCargandoCuentas(true);anulacionesBackend.cuentasEgreso(caso.idSolicitud).then(r=>{if(activo)setCuentas(r.cuentas)}).catch(e=>{if(activo)setError(e instanceof Error?e.message:'No se pudieron consultar las cuentas.')}).finally(()=>{if(activo)setCargandoCuentas(false)});return()=>{activo=false}},[requiereEgreso,gerencia,caso.idSolicitud]);
+ const cambioDocumentos=()=>setRevisionDocumentos(v=>v+1);
+ const mutacionDocumentos=(activo:boolean)=>{setMutandoDocumentos(activo);onBusy(activo);if(activo)setDocumentos([]);};
  const enviar=async(e:FormEvent<HTMLFormElement>)=>{
-  e.preventDefault();if(guardando||subiendoVoucher||!gerencia||cerrado||pendientes.length)return;
+  e.preventDefault();if(guardando||mutandoDocumentos||!gerencia||cerrado||pendientes.length)return;
   setGuardando(true);onBusy(true);
   try{
    const r=decision==='APROBAR'?await anulacionesBackend.finalizar(caso.idSolicitud,{versionEsperada:caso.version,sustento:sustento.trim(),idEvidenciaCierre:cierre[0]?.idEvidencia??null,idEvidenciaPago:requiereEgreso?pagos[0]?.idEvidencia??null:null,idCuenta:requiereEgreso?cuenta?.idCuenta??null:null,fecha:requiereEgreso?fecha:null,referencia:requiereEgreso?referencia.trim():null,mecanismo:mecanismo||null,liberarLote:!caducidad&&liberar,confirmarEgreso:requiereEgreso&&confirmado}):
@@ -66,7 +61,7 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
    {z?.codigoEgreso&&<p className="mt-2 text-xs text-brand-700">Egreso registrado: {z.codigoEgreso}</p>}
    {!cerrado&&!sinLiquidacion&&!l?.vigente&&!z?.liquidada&&<p className="mt-2 text-sm text-amber-800">Falta una propuesta vigente. Finanzas debe revisar los importes antes del cierre.</p>}
   </Card>
-  {<ExpedienteLegalPanel idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!cerrado&&!z?.liquidada} tiposCarga={['SUSTENTO_CIERRE']} onEvidencias={setDocumentos} revisionExterna={revisionDocumentos} bloqueado={guardando||subiendoVoucher} sustentoComercial={comercial}/>}
+  {<ExpedienteLegalPanel idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!cerrado&&!z?.liquidada} tiposCarga={comercial||sinLiquidacion?['SUSTENTO_CIERRE']:['SUSTENTO_CIERRE','ACUERDO_RESOLUCION','INFORME_LEGAL','CARTA_NOTARIAL','OTRO_SUSTENTO']} onEvidencias={setDocumentos} revisionExterna={revisionDocumentos} bloqueado={guardando||mutandoDocumentos} sustentoComercial={comercial||sinLiquidacion} modo={requiereEgreso&&gerencia&&!cerrado?'sustento':'general'} onCambio={cambioDocumentos} onMutacion={mutacionDocumentos}/>}
   {gerencia&&!cerrado&&<form onSubmit={e=>void enviar(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
    <h3 className="text-sm font-semibold text-brand-900">Decisión definitiva de Gerencia</h3>
    <Select aria-label="Decisión" value={decision} disabled={guardando} onChange={e=>{setDecision(e.target.value as Decision);setConfirmado(false);setSustento('')}}><option value="APROBAR">Aprobar y ejecutar anulación</option>{!z?.liquidada&&<option value="OBSERVAR">Devolver a evaluación</option>}{puedeRechazar&&!z?.liquidada&&!caducidad&&caso.estado!=='APROBADA'&&<option value="RECHAZAR">Rechazar solicitud</option>}</Select>
@@ -81,20 +76,14 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
      {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
      {!cargandoCuentas&&!error&&!cuenta&&<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">No se identificó una única cuenta receptora activa y conciliada. Finanzas debe revisar la operación antes del cierre.</p>}
      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Fecha real de egreso<Input type="date" max={hoy} required value={fecha} onChange={e=>setFecha(e.target.value)} disabled={guardando}/></label><label className="text-xs font-medium">Referencia del egreso<Input maxLength={100} required value={referencia} onChange={e=>setReferencia(e.target.value)} disabled={guardando}/></label></div>
-     <div className="space-y-2 rounded-md border border-brand-100 bg-white p-3">
-      <p className="text-xs font-semibold text-brand-900">Voucher de operación del egreso *</p>
-      {pagos.length>0&&<p className="text-xs text-emerald-700">{pagos.length} comprobante(s) registrado(s) en Documentación del expediente.</p>}
-      <input type="file" aria-label="Voucher de egreso" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={guardando||subiendoVoucher} className="block w-full text-xs" onChange={e=>{setVoucher(e.target.files?.[0]??null);e.currentTarget.value='';}}/>
-      {voucher&&<p className="break-all text-xs text-brand-600">{voucher.name}</p>}
-      <p className="text-xs text-brand-500">PDF, JPG, PNG o WebP · hasta 10 MB. Se registra una sola vez en el expediente.</p>
-      <Button type="button" disabled={!voucher||guardando||subiendoVoucher} onClick={()=>void subirVoucher()}>{subiendoVoucher?'Registrando…':'Subir voucher de egreso'}</Button>
-     </div>
+     <ExpedienteLegalPanel idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!cerrado&&!z?.liquidada} tiposCarga={['COMPROBANTE_DEVOLUCION']} modo="voucher" revisionExterna={revisionDocumentos} bloqueado={guardando||mutandoDocumentos} onCambio={cambioDocumentos} onMutacion={mutacionDocumentos}/>
+
     </div>}
    </>}
    <label className="block text-xs font-medium">Motivo de {decision==='APROBAR'?'aprobación y cierre':decision==='OBSERVAR'?'observación':'rechazo'} ({minimoSustento}–2000 caracteres)<textarea required minLength={minimoSustento} maxLength={2000} rows={4} value={sustento} disabled={guardando} onChange={e=>setSustento(e.target.value)} className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm"/></label>
    <label className="flex gap-2 text-xs"><input type="checkbox" required checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} disabled={guardando}/>{decision==='APROBAR'?(requiereEgreso?'Confirmo el sustento, autorizo los importes y acredito que el reembolso indicado ya se efectuó.':'Confirmo la documentación y autorizo el cierre y la retención, si corresponde.'):'Confirmo la decisión y su sustento.'}</label>
    {pendientes.length>0&&<div className="rounded-md bg-brand-50 p-3 text-xs text-brand-700"><p className="font-semibold">Requisitos pendientes</p><ul className="mt-1 list-disc space-y-1 pl-4">{pendientes.map(x=><li key={x}>{x}</li>)}</ul></div>}
-   <div className="flex justify-end"><Button variant="primary" type="submit" disabled={guardando||subiendoVoucher||pendientes.length>0}>{guardando?'Procesando…':decision==='APROBAR'?'Aprobar y ejecutar anulación':decision==='OBSERVAR'?'Devolver a evaluación':'Rechazar solicitud'}</Button></div>
+   <div className="flex justify-end"><Button variant="primary" type="submit" disabled={guardando||mutandoDocumentos||pendientes.length>0}>{guardando?'Procesando…':decision==='APROBAR'?'Aprobar y ejecutar anulación':decision==='OBSERVAR'?'Devolver a evaluación':'Rechazar solicitud'}</Button></div>
   </form>}
  </div>
 }
