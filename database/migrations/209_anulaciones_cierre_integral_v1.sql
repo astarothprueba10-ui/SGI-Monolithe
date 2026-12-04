@@ -1659,6 +1659,9 @@ BEGIN
  IF NOT v_es_caducidad AND NOT s.requiere_revision_legal AND NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_liquidaciones WHERE id_solicitud=p_solicitud) AND (v_resumen->>'pagosHistoricos')::bigint=0 AND (v_resumen->>'vouchersHistoricos')::bigint=0 AND (v_resumen->>'comprobantesVenta')::bigint=0 AND (v_resumen->>'importeDeclarado')::numeric=0 AND (v_resumen->>'cuotasHistoricas')::bigint=0 THEN
    IF NOT coalesce(p_liberar,false) THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Confirme disponibilidad del lote para la cancelación simple.'; END IF;
    IF p_evidencia_pago IS NOT NULL OR p_cuenta IS NOT NULL OR p_fecha IS NOT NULL OR v_ref<>'' THEN RAISE EXCEPTION 'DATOS_INVALIDOS|No corresponde egreso.'; END IF;
+   IF NOT coalesce(sgi_finanzas_privado.fn_anulacion_evidencia_v1(p_solicitud,p_evidencia_cierre,'SUSTENTO_CIERRE'),false) THEN RAISE EXCEPTION 'EVIDENCIA_REQUERIDA|Adjunte sustento de cierre comercial.'; END IF;
+   INSERT INTO public.crm_anulaciones_historial(id_solicitud,tipo_operacion,id_venta,id_reserva,evento,origen,id_usuario_actor,motivo,detalles)
+   VALUES(p_solicitud,s.tipo_operacion,s.id_venta,s.id_reserva,'ANULACION_CIERRE_INTEGRAL','USUARIO',p_actor,v_motivo,jsonb_build_object('evidenciaCierre',p_evidencia_cierre,'sinAbonos',true));
    RETURN public.sp_crm_ejecutar_anulacion_sin_abonos_v1(p_actor,p_solicitud,s.version,v_motivo);
  END IF;
  IF s.tipo_operacion='VENTA' AND (v_estado NOT IN ('PENDIENTE','CONFIRMADA','CONTRATADA') OR v_contrato.id_contrato IS NULL OR (SELECT count(*) FROM public.ven_contratos WHERE id_venta=s.id_venta)<>1) THEN RAISE EXCEPTION 'OPERACION_NO_SOLICITABLE|Estado de venta o contrato requiere revisión especializada.'; END IF;
@@ -1673,6 +1676,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.pag_pagos p JOIN public.pag_vouchers vo USING(id_pago) JOIN public.cfg_estados_voucher e USING(id_estado_voucher) WHERE e.codigo='PENDIENTE' AND (p.id_venta=s.id_venta OR p.id_reserva=v_reserva.id_reserva OR EXISTS(SELECT 1 FROM public.pag_separaciones_grupo_distribucion_v1 g WHERE g.id_pago=p.id_pago AND g.id_reserva=v_reserva.id_reserva))) THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Quedan comprobantes por resolver.'; END IF;
 
  IF li.id_revisor=p_actor THEN RAISE EXCEPTION 'DENEGADO|El dictamen financiero debe ser independiente.'; END IF;
+ IF NOT v_es_caducidad AND s.tipo_operacion='SEPARACION' AND v_reserva.fecha_vencimiento<=now() THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|La separación venció; corresponde regularizar la caducidad.'; END IF;
  IF s.tipo_operacion='VENTA' AND s.requiere_revision_legal THEN
    SELECT * INTO v_revision FROM public.crm_anulaciones_revisiones WHERE id_solicitud=p_solicitud AND tipo_revision='LEGAL' ORDER BY fecha_revision DESC,id_revision DESC LIMIT 1;
    IF v_revision.resultado IS DISTINCT FROM 'CONFORME' OR v_revision.referencia_evidencia IS NULL OR v_revision.id_usuario_revisor=p_actor OR v_revision.id_usuario_revisor=li.id_revisor THEN RAISE EXCEPTION 'REVISION_LEGAL_OBLIGATORIA|Se requiere dictamen jurídico independiente.'; END IF;
