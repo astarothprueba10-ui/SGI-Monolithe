@@ -25,6 +25,7 @@ export type AccionRegularizacion='LEGAL'|'AUTORIZAR'|'LIQUIDAR'|'CERRAR'|'REABRI
 export type MecanismoResolucion='MUTUO_DISENSO'|'RESOLUCION_JUDICIAL'|'REQUERIMIENTO_NOTARIAL'|'CLAUSULA_RESOLUTORIA'|'CANCELACION_COMERCIAL'|'CADUCIDAD_SEPARACION';
 export interface RegularizacionAnulacion {legal:boolean;autorizada:boolean;liquidada:boolean;cerrada:boolean;mecanismo:MecanismoResolucion;liberarLote:boolean;fechaLegal:string|null;fechaAutorizacion:string|null;fechaLiquidacion:string|null;fechaCierre:string|null;codigoEgreso:string|null;vigente:boolean}
 export interface CuentaEgresoAnulacion {idCuenta:number;nombre:string;moneda:string;terminaEn:string}
+export interface FinalizarAnulacionInput {versionEsperada:number;sustento:string;idEvidenciaCierre?:number|null;idEvidenciaPago?:number|null;idCuenta?:number|null;fecha?:string|null;referencia?:string|null;mecanismo?:MecanismoResolucion|null;liberarLote:boolean;confirmarEgreso:boolean}
 export interface RegularizacionInput {versionEsperada:number;accion:AccionRegularizacion;sustento:string;idEvidencia?:number|null;idCuenta?:number|null;fecha?:string|null;referencia?:string|null;mecanismo?:MecanismoResolucion|null;liberarLote?:boolean}
 export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
@@ -189,6 +190,7 @@ export const anulacionesBackend = {
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/decision`, body),
 
   cuentasEgreso:(idSolicitud:number)=>coreApi.get<{cuentas:CuentaEgresoAnulacion[]}>(`${rutaBase}/solicitudes/${idSolicitud}/cuentas-egreso`),
+  finalizar:(idSolicitud:number,body:FinalizarAnulacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/finalizar`,body),
   regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,body),
   proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
 
