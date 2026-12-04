@@ -38,9 +38,9 @@ const opcionesIngresos=[
  {id:'cuotas',label:'Cuotas',description:'Cobros y vencimientos',icon:CalendarDays}
 ] as const;
 const esEfectivo=(metodo:string|null)=>metodo?.trim().toLocaleLowerCase('es-PE')==='efectivo';
-const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',ANULADO:'Anulado',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
+const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',RECHAZADO:'Rechazado',SIN_EFECTO:'Sin efecto',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
 const fecha=(v:string|null)=>v?new Date(v).toLocaleDateString('es-PE',{timeZone:'America/Lima'}):'—';
-const estadoVisible=(item:CrmHistorialCobro)=>item.direccion==='EGRESO'&&item.estado==='REGISTRADO'?'Pendiente':estados[item.estado]??item.estado;
+const estadoVisible=(item:CrmHistorialCobro)=>item.direccion==='EGRESO'&&item.estado==='REGISTRADO'?'Pendiente':estados[item.estadoPresentacion??item.estado]??(item.estado==='ANULADO'?'Sin efecto':item.estado);
 const tono=(e:string)=>e==='CONFIRMADO'?'bg-emerald-50 text-emerald-700 border-emerald-200':e==='ANULADO'?'bg-rose-50 text-rose-700 border-rose-200':e==='REGISTRADO'?'bg-amber-50 text-amber-800 border-amber-200':'';
 
 export function Finance() {
@@ -120,7 +120,7 @@ export function Finance() {
   const exportar=async()=>{
     if(!rango||exportando)return;
     setExportando(true);setProgresoExport('Preparando…');
-    try{const {exportarFinanzas}=await import('../utils/finanzasExportExcel');await exportarFinanzas(tab==='ingresos'?'ingresos':tab==='egresos'?'egresos':'movimientos',rango.desde.slice(0,10),diaAnterior(rango.hastaExclusivo),catalogo.monedas,setProgresoExport);toast.success('Reporte Excel generado');}
+    try{const {exportarFinanzas}=await import('../utils/finanzasExportExcel');await exportarFinanzas(tab==='ingresos'?'ingresos':tab==='egresos'?'egresos':'movimientos',rango.desde.slice(0,10),diaAnterior(rango.hastaExclusivo),['PEN'],setProgresoExport);toast.success('Reporte Excel generado');}
     catch(e){toast.error('No se pudo exportar',{description:e instanceof Error?e.message:'Error al generar Excel.'});}
     finally{setExportando(false);setProgresoExport('');}
   };
@@ -151,7 +151,7 @@ export function Finance() {
           ...(tab==='movimientos'?[{nombre:'Flujo neto',valor:resumen?.neto,icon:Wallet,color:'bg-blue-50 text-blue-700',descripcion:'Ingresos menos egresos del período'}]:[]),
           ...(tab!=='egresos'?[{nombre:'Cobros por revisar',valor:resumen?.registrado,icon:Clock,color:'bg-amber-50 text-amber-700',descripcion:'Importes registrados sin confirmar'}]:[]),
           ...(tab!=='ingresos'?[{nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,icon:Receipt,color:'bg-amber-50 text-amber-700',descripcion:'Desembolsos pendientes de confirmar'}]:[]),
-          ...(tab!=='egresos'?[{nombre:'Pagos anulados',valor:resumen?.anulado,icon:XCircle,color:'bg-rose-50 text-rose-700',descripcion:'Cobros invalidados; no incluye devoluciones'}]:[]),
+          ...(tab!=='egresos'?[{nombre:'Pagos rechazados',valor:resumen?.rechazado,icon:XCircle,color:'bg-rose-50 text-rose-700',descripcion:'Pagos con vouchers Rechazados por errores detectados; el dinero no ingresó'}]:[]),
           ...(tab==='egresos'?[{nombre:'Devoluciones por anulación',valor:resumen&&global?.graficos?global.graficos.filter(g=>g.grupo==='egresosFuente'&&g.nombre==='Anulaciones').reduce((n,g)=>n+g.monto,0):undefined,icon:RefreshCwIcon,color:'bg-violet-50 text-violet-700',descripcion:'Reintegros acreditados; incluidos en egresos confirmados'}]:[])
         ].map(a=>{const Icon=a.icon;return <div key={a.nombre} className="rounded-xl border border-brand-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
           <div className="mb-4 flex items-start justify-between gap-2"><span className="text-xs font-semibold text-brand-700">{a.nombre}</span><div className={'rounded-lg p-2 '+a.color}><Icon className="h-5 w-5" aria-hidden="true"/></div></div>

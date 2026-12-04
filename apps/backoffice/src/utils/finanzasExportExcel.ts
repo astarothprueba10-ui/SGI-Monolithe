@@ -5,7 +5,7 @@ const safe=(v:unknown)=>{const s=String(v??'');return /^[\s]*[=+\-@\t\r]/.test(s
 const fmt='#,##0.00;[Red](#,##0.00)';
 const fecha=(v:string|null|undefined)=>v?new Date(v).toLocaleString('es-PE',{timeZone:'America/Lima'}):'';
 const conceptos:Record<string,string>={SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',CONTADO:'Contado',FINANCIAMIENTO:'Financiamiento',VENTA:'Venta',DEVOLUCION_ANULACION:'Devolución por anulación'};
-const estados:Record<string,string>={CONFIRMADO:'Confirmado',REGISTRADO:'En revisión / pendiente',ANULADO:'Anulado',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
+const estados:Record<string,string>={CONFIRMADO:'Confirmado',REGISTRADO:'En revisión / pendiente',ANULADO:'Sin efecto',RECHAZADO:'Rechazado',SIN_EFECTO:'Sin efecto',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
 type Fila=(string|number)[];
 export async function exportarFinanzas(alcance:AlcanceFinanzas,desde:string,hasta:string,monedas:string[],progreso?:(s:string)=>void){
  const wb=new ExcelJS.Workbook();wb.creator='MONOLITHE | Finanzas';
@@ -35,7 +35,7 @@ export async function exportarFinanzas(alcance:AlcanceFinanzas,desde:string,hast
   if(!base||!base.resumen||items.length!==base.total)throw Error('No se obtuvo un reporte completo.');
   const s=base.resumen;
   const resumen:Fila[]=[];
-  if(dir!=='EGRESO')resumen.push(['Ingresos confirmados',s.confirmado],['Cobros por revisar',s.registrado],['Pagos anulados',s.anulado]);
+  if(dir!=='EGRESO')resumen.push(['Ingresos confirmados',s.confirmado],['Cobros por revisar',s.registrado],['Pagos rechazados',s.rechazado]);
   if(dir!=='INGRESO')resumen.push(['Egresos confirmados',s.egresos],['Egresos pendientes',s.egresosPendientes],['Devoluciones por anulación',(base.graficos??[]).filter(g=>g.grupo==='egresosFuente'&&g.nombre==='Anulaciones').reduce((n,g)=>n+g.monto,0)]);
   if(dir==='TODOS')resumen.push(['Flujo neto',s.neto]);
   hoja('Resumen '+moneda,['Indicador','Importe '+moneda],resumen,[44,23],[2]);
@@ -45,13 +45,13 @@ export async function exportarFinanzas(alcance:AlcanceFinanzas,desde:string,hast
   const nombres:Record<string,string>={ingresosProyecto:'Ingresos por proyecto',egresosFuente:'Egresos por fuente',ventasProyecto:'Ventas por proyecto',separacionesProyecto:'Separaciones por proyecto',ingresosCuenta:'Ingresos por cuenta',egresosCuenta:'Egresos por cuenta'};
   for(const g of grupos){const filas=(base.graficos??[]).filter(x=>x.grupo===g);const total=filas.reduce((n,x)=>n+x.monto,0);const ws=hoja(nombres[g]+' '+moneda,['Concepto','Importe '+moneda,'Participación'],filas.map(x=>[x.nombre,x.monto,total?x.monto/total:0]),[45,22,20],[2]);ws.getColumn(3).numFmt='0.0%';}
   const headers=['Fecha operación','Fecha confirmación','Código','Persona','Concepto','Proyecto','Lote','Referencia','Método','Cuenta financiera','Moneda','Importe','Estado','Liquidación','Expedientes','Voucher'];
-  const fila=(i:CrmHistorialCobro):Fila=>[fecha(i.fechaOperacion),fecha(i.fechaConfirmacion),i.codigoVisible??i.codigo??'',i.cliente??'',conceptos[i.concepto]??i.concepto,i.proyecto??'',i.lote??'',i.venta??i.reserva??'',i.metodoPago??'',i.cuentaReceptora??'',i.moneda,i.monto,estados[i.estado]??i.estado,estados[i.situacionLiquidacion??'']??'',[(i.idSolicitud?'ANU-'+String(i.idSolicitud).padStart(6,'0'):''),...(i.liquidaciones??[]).map(l=>'ANU-'+String(l.idSolicitud).padStart(6,'0'))].filter(Boolean).join(', '),i.comprobanteVisible??i.comprobante??''];
+  const fila=(i:CrmHistorialCobro):Fila=>[fecha(i.fechaOperacion),fecha(i.fechaConfirmacion),i.codigoVisible??i.codigo??'',i.cliente??'',conceptos[i.concepto]??i.concepto,i.proyecto??'',i.lote??'',i.venta??i.reserva??'',i.metodoPago??'',i.cuentaReceptora??'',i.moneda,i.monto,estados[i.estadoPresentacion??i.estado]??i.estado,estados[i.situacionLiquidacion??'']??'',[(i.idSolicitud?'ANU-'+String(i.idSolicitud).padStart(6,'0'):''),...(i.liquidaciones??[]).map(l=>'ANU-'+String(l.idSolicitud).padStart(6,'0'))].filter(Boolean).join(', '),i.comprobanteVisible??i.comprobante??''];
   const widths=[24,24,28,30,25,35,16,26,22,32,12,20,22,25,30,27];
   if(dir==='TODOS')hoja('Movimientos '+moneda,['Dirección',...headers],items.map(i=>[i.direccion??'',...fila(i)]),[16,...widths],[13]);
   if(dir!=='EGRESO'){const ingresos=items.filter(i=>i.direccion==='INGRESO');hoja('Ingresos '+moneda,headers,ingresos.map(fila),widths,[12]);for(const [nombre,cs] of [['Separaciones',['SEPARACION']],['Ventas',['INICIAL','CONTADO','VENTA']],['Cuotas',['CUOTA','FINANCIAMIENTO']]] as const)hoja(nombre+' '+moneda,headers,ingresos.filter(i=>(cs as readonly string[]).includes(i.concepto)).map(fila),widths,[12]);}
   if(dir!=='INGRESO')hoja('Egresos '+moneda,headers,items.filter(i=>i.direccion==='EGRESO').map(fila),widths,[12]);
  }
- indice.getCell('A1').value='MONOLITHE | '+titulo;indice.getCell('A1').font={size:18,bold:true};indice.getCell('A2').value=desde+' al '+hasta+' · hora Lima';indice.getCell('A3').value='Monedas separadas. El período global se aplica a todo el archivo, no a los filtros de la tabla.';indice.getCell('A4').value='Confirmados por fecha de confirmación; otros estados por fecha de operación.';
+ indice.getCell('A1').value='MONOLITHE | '+titulo;indice.getCell('A1').font={size:18,bold:true};indice.getCell('A2').value=desde+' al '+hasta+' · hora Lima';indice.getCell('A3').value='Moneda operativa: PEN. El período global se aplica a todo el archivo, no a los filtros de la tabla.';indice.getCell('A4').value='Confirmados por fecha de confirmación; otros estados por fecha de operación.';
  indice.getColumn(1).width=80;wb.worksheets.filter(w=>w!==indice).forEach((w,i)=>{const c=indice.getCell(i+6,1);c.value={text:w.name,hyperlink:"#'"+w.name+"'!A1"};c.font={color:{argb:'FF2563EB'},underline:true};});
  const b=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([b],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='Monolithe-'+alcance+'-'+desde+'-'+hasta+'.xlsx';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

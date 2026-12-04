@@ -31,3 +31,11 @@ Liquidación y pago de comisiones, sueldos y otros egresos; el historial ya admi
 
 ## 214 — Gráficos y exportación
 Se preservan todas las fórmulas del resumen de 213. El KPI Pagos anulados sigue pendiente de decisión. Los gráficos de cuentas usan movimientos confirmados asociados al pago y el faltante se muestra como pendiente de conciliación. Las ventas del gráfico incluyen cobros de inicial, contado y cuotas, sin duplicar separaciones. Las categorías futuras de comisiones y sueldos deben alinearse con el mapeo de fuentes. El Excel exporta el período global completo por sección y moneda, no la página visible ni los filtros de tabla; contiene índice con hipervínculos, resúmenes, evolución, desgloses y detalle filtrable. No incluye gráficos nativos editables. Aplicar 214 solo con autorización.
+
+## 215 — Rechazo documental y ajustes de presentación
+El estado técnico ANULADO se conserva. La presentación RECHAZADO exige voucher rechazado, pago no confirmado y ausencia de movimiento confirmado. Los demás estados técnicos anulados se muestran Sin efecto, sin alterar liquidaciones comerciales. El resumen incorpora rechazado sin modificar anulado, confirmado, registrado, egresos ni neto. El reporte se limita a PEN en UI, conservando función multimoneda. La torta utiliza porcentajes dentro de las porciones y leyenda completa. No se modifican procedimientos de rechazo.
+
+### Auditoría de flujos
+- Separación individual pendiente: rechazar cancela la reserva y libera el lote bajo bloqueos y sin venta en curso. Reserva vencida: no reactiva ni modifica lote. Separación agrupada: requiere revisión, no libera automáticamente.
+- Venta: revisión documental rechazada/observada mantiene venta, cobro pendiente y lote; el desglose pasa a OBSERVADO. Cancelar venta pendiente es una acción independiente con guardas de dinero confirmado y contrato. La venta con dinero requiere resolución financiera.
+- Inicial y cuota: rechazo invalida pago no confirmado, no aplica saldo ni libera lote. Cobro agrupado excluye pagos anulados de bloqueo de saldos. Pendiente de prueba funcional aislada de cada rama.

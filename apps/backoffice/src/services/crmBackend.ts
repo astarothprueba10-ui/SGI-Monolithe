@@ -764,14 +764,14 @@ export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPag
   concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
   reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
   moneda:string; idVoucher:number|null;
-  fechaOrdenDia?:string; fechaOrdenHora?:string; direccion?:'INGRESO'|'EGRESO'; idMovimiento?:number|null; idSolicitud?:number|null; idEvidencia?:number|null;
+  estadoPresentacion?:string; fechaOrdenDia?:string; fechaOrdenHora?:string; direccion?:'INGRESO'|'EGRESO'; idMovimiento?:number|null; idSolicitud?:number|null; idEvidencia?:number|null;
   situacionLiquidacion?:string|null; liquidaciones?:{idSolicitud:number;recibido:number;devolucion:number;retencion:number;moneda:string}[];
 }
 export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
   items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[]; cuentasFiltro?:{id:number;nombre:string}[];
 }
 export interface CrmHistorialFinanciero extends Omit<CrmHistorialCobros,'resumen'> {
-  resumen:(CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;egresosAnulados:number;neto:number})|null;
+  resumen:(CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;egresosAnulados:number;neto:number;rechazado:number})|null;
   meses:{mes:string;confirmado:number;egresos:number}[];
   graficos?:{grupo:string;nombre:string;monto:number}[];
   categorias?:{direccion:string;concepto:string;monto:number}[]; conceptosEgreso?:{codigo:string;nombre:string}[];
