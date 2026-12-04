@@ -17,7 +17,7 @@ const TITULOS: Record<TipoDocumentoLegal, string> = {
 };
 
 export function ExpedienteLegalPanel({
-  idSolicitud, puedeCargar, onEvidencias, tiposCarga, bloqueado=false, sustentoComercial=false, requisitoActual, revisionExterna=0
+  idSolicitud, puedeCargar, onEvidencias, tiposCarga, bloqueado=false, sustentoComercial=false, requisitoActual, revisionExterna=0, modo='general', onCambio, onMutacion
 }: {
   idSolicitud: number;
   puedeCargar: boolean;
@@ -26,10 +26,15 @@ export function ExpedienteLegalPanel({
   tiposCarga?:TipoDocumentoLegal[];
   sustentoComercial?:boolean;
   revisionExterna?:number;
+  modo?:'general'|'sustento'|'voucher';
+  onCambio?:()=>void;
+  onMutacion?:(activo:boolean)=>void;
   requisitoActual?:{tipo:TipoDocumentoLegal;idsValidos:number[];descripcion:string};
 }) {
   const tituloTipo=(t:TipoDocumentoLegal)=>t==='SUSTENTO_CIERRE'&&sustentoComercial?'Sustento de cierre comercial':TITULOS[t];
   const [items, setItems] = useState<EvidenciaLegal[]>([]);
+  const visibles=items.filter(d=>modo==='voucher'?d.tipoDocumento==='COMPROBANTE_DEVOLUCION':modo==='sustento'?d.tipoDocumento!=='COMPROBANTE_DEVOLUCION':true);
+  const voucherRegistrado=modo==='voucher'&&visibles.some(d=>d.archivoDisponible&&!d.eliminacionPendiente);
   const [revision, setRevision] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +72,7 @@ export function ExpedienteLegalPanel({
     if (!archivo || subiendo || bloqueado || borrando!==null) return;
     onEvidencias?.([]);
     setSubiendo(true);
+    onMutacion?.(true);
     try {
       await anulacionesBackend.subirEvidencia(idSolicitud, tipo, archivo);
       setArchivo(null);
@@ -76,6 +82,8 @@ export function ExpedienteLegalPanel({
     } finally {
       setSubiendo(false);
       setRevision(r=>r+1);
+      onCambio?.();
+      onMutacion?.(false);
     }
   };
 
@@ -83,13 +91,14 @@ export function ExpedienteLegalPanel({
     if(borrando!==null||subiendo||bloqueado||!item.puedeEliminar)return;
     onEvidencias?.([]);
     setBorrando(item.idEvidencia);
+    onMutacion?.(true);
     try {
       const r=await anulacionesBackend.eliminarEvidencia(idSolicitud,item.idEvidencia);
       if(!r.success)throw new Error(r.mensaje||'No se confirmó la eliminación.');
       setPorEliminar(null);
       toast.success('Documento eliminado definitivamente.');
     }catch(err){toast.error(err instanceof Error?err.message:'No se pudo eliminar el documento.');}
-    finally{setBorrando(null);setRevision(r=>r+1);}
+    finally{setBorrando(null);setRevision(r=>r+1);onCambio?.();onMutacion?.(false);}
   };
 
   const abrir = async (item: EvidenciaLegal) => {
@@ -116,19 +125,19 @@ export function ExpedienteLegalPanel({
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-900">
-          <FileText className="h-4 w-4" /> Documentación del expediente
+          <FileText className="h-4 w-4" /> {modo==='voucher'?'Voucher de devolución obligatorio':'Documentación del expediente'}
         </h3>
         <Button size="sm" icon={RefreshCw} disabled={cargando||bloqueado||subiendo||borrando!==null} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
       </div>
       <p className="mb-4 text-xs text-brand-600">
-        Adjunta los documentos reales que respaldan el expediente: informe de Legal, acuerdo o comunicación de resolución, sustento de cierre y, si se autorizó un reembolso, comprobante del egreso. Los archivos son privados y subirlos no equivale a aprobarlos.
+        {modo==='voucher'?'Adjunta el comprobante de la devolución efectivamente realizada. Se conserva en el mismo expediente.':sustentoComercial?'Adjunta el sustento del desistimiento o acuerdo de cancelación de la separación. No es necesario un informe legal para una separación sin revisión jurídica.': 'Adjunta los documentos que sustentan la procedencia de la anulación y, cuando corresponda, la resolución efectiva del contrato (acuerdo, informe legal o comunicación formal).'} {modo!=='voucher'&&'El voucher de devolución se registra en la sección de devolución. Los documentos son privados.'}
       </p>
       {requisitoActual&&!cargando&&!error&&<div className={`mb-3 rounded-lg border px-3 py-2.5 text-xs leading-relaxed ${requisitoActual.idsValidos.length?'border-emerald-100 bg-emerald-50 text-emerald-800':'border-blue-100 bg-blue-50 text-brand-700'}`}><p className="font-semibold">{requisitoActual.idsValidos.length?'Documentación requerida disponible':'Documento requerido para esta etapa'}: {tituloTipo(requisitoActual.tipo)}</p><p className="mt-1">{requisitoActual.idsValidos.length?`${requisitoActual.idsValidos.length} archivo(s) válido(s). No necesitas adjuntarlos nuevamente ni seleccionarlos.`:requisitoActual.descripcion}</p></div>}
       {cargando ? <p role="status" className="text-sm text-brand-500">Cargando evidencias…</p> :
         error ? <p role="alert" className="text-sm text-rose-700">{error}</p> :
-          items.length === 0 ? <p className="text-sm text-brand-600">Todavía no hay documentos registrados.</p> :
+          visibles.length === 0 ? <p className="text-sm text-brand-600">{modo==='voucher'?'Todavía no se ha registrado el comprobante del egreso.':'Todavía no hay documentos de sustento registrados.'}</p> :
             <ul className="space-y-2">
-              {items.map((item) => {
+              {visibles.map((item) => {
                 return <li key={item.idEvidencia} className="rounded-md border border-brand-100 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -152,13 +161,14 @@ export function ExpedienteLegalPanel({
                 </li>;
               })}
             </ul>}
-      {!puedeCargar&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Todos los documentos registrados forman parte del expediente. El sistema identifica automáticamente los respaldos válidos para cada etapa.</p>}
-      {puedeCargar && <div className="mt-4 space-y-3 border-t border-brand-100 pt-4">
-        <p className="text-sm font-semibold text-brand-800">Adjuntar documento</p>
-        <Select aria-label="Tipo de documento legal" value={tipo}
+      {voucherRegistrado&&!cargando&&!error&&<p className="mt-3 rounded-md bg-emerald-50 p-2 text-xs font-medium text-emerald-800">Comprobante registrado. No necesitas cargarlo nuevamente.</p>}
+      {!puedeCargar&&modo!=='voucher'&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Todos los documentos registrados forman parte del expediente. El sistema identifica automáticamente los respaldos válidos para cada etapa.</p>}
+      {puedeCargar && !voucherRegistrado && <div className="mt-4 space-y-3 border-t border-brand-100 pt-4">
+        <p className="text-sm font-semibold text-brand-800">{modo==='voucher'?'Adjuntar voucher de egreso':'Adjuntar documento'}</p>
+        {modo!=='voucher'&&<Select aria-label="Tipo de documento legal" value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo||bloqueado||borrando!==null}>
           {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{tituloTipo(k)}</option>)}
-        </Select>
+        </Select>}
         <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Documento del expediente"
           disabled={subiendo||bloqueado||borrando!==null} className="block w-full text-xs" onChange={(e) => {
             setArchivo(e.target.files?.[0] ?? null);
@@ -167,7 +177,7 @@ export function ExpedienteLegalPanel({
         <p className="text-xs text-brand-500">{tiposCarga?.length===1?`Adjunta un archivo de tipo ${tituloTipo(tipo)}.`:'Selecciona el tipo de documento correspondiente.'} PDF, JPG, PNG o WebP de hasta 10 MB. Al registrarlo, el sistema lo reconoce automáticamente cuando corresponde a la etapa.</p>
         {archivo && <p className="break-all text-xs text-brand-500">Seleccionado: {archivo.name}</p>}
         <Button icon={UploadCloud} variant="primary" disabled={!archivo || subiendo || bloqueado || borrando!==null}
-          onClick={() => void subir()}>{subiendo ? 'Registrando…' : 'Subir y registrar evidencia'}</Button>
+          onClick={() => void subir()}>{subiendo ? 'Registrando…' : modo==='voucher'?'Subir voucher de egreso':'Subir y registrar evidencia'}</Button>
       </div>}
     </Card>
     <div onCancel={event=>event.stopPropagation()} onClose={event=>event.stopPropagation()}>
