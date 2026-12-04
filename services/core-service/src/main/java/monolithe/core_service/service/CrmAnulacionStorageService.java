@@ -46,9 +46,19 @@ public class CrmAnulacionStorageService {
         this.secretKey = secretKey;
     }
 
+    public CrmContratoStorageService.EnlaceCargaPdf prepararCarga(Long actor, Long idSolicitud) {
+        return prepararCarga(actor,idSolicitud,"application/pdf");
+    }
+
     public CrmContratoStorageService.EnlaceCargaPdf prepararCarga(
-            Long actor,
-            Long idSolicitud) {
+            Long actor, Long idSolicitud, String mime) {
+        String extension = switch (mime == null ? "" : mime) {
+            case "application/pdf" -> ".pdf";
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Formato de documento no permitido.");
+        };
 
         if (idSolicitud == null || idSolicitud <= 0) {
             throw new ResponseStatusException(
@@ -110,7 +120,7 @@ public class CrmAnulacionStorageService {
                     "Servidor de Storage no autorizado.");
         }
 
-        String claveArchivo = prefijo + UUID.randomUUID() + ".pdf";
+        String claveArchivo = prefijo + UUID.randomUUID() + extension;
 
         String ruta = "/object/upload/sign/"
                 + BUCKET + "/" + claveArchivo;
@@ -164,7 +174,7 @@ public class CrmAnulacionStorageService {
                     BUCKET,
                     claveArchivo,
                     storageBase + rutaFirmada,
-                    "application/pdf",
+                    mime,
                     MAX_BYTES,
                     7200);
 
@@ -194,7 +204,7 @@ public class CrmAnulacionStorageService {
         String patron = "^"
                 + java.util.regex.Pattern.quote(prefijo)
                 + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
-                + "[0-9a-f]{4}-[0-9a-f]{12}\\.pdf$";
+                + "[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|jpeg|png|webp)$";
 
         if (!autorizacion.path("autorizado").asBoolean(false)
                 || !BUCKET.equals(
@@ -298,18 +308,9 @@ public class CrmAnulacionStorageService {
                     "Storage devolvió una respuesta inválida.", ex);
         }
 
-        if (documento == null
-                || documento.length < 5
-                || documento.length > MAX_BYTES
-                || documento[0] != '%'
-                || documento[1] != 'P'
-                || documento[2] != 'D'
-                || documento[3] != 'F'
-                || documento[4] != '-') {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "El archivo no tiene una cabecera PDF válida o supera 10 MB.");
+        if (!formatoValido(documento, claveArchivo) || !formatoValido(documento, nombreOriginal)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "El contenido no coincide con PDF, JPG, PNG o WebP, o supera 10 MB.");
         }
 
         String hashSha256;
@@ -347,7 +348,7 @@ public class CrmAnulacionStorageService {
 
         String patron = "^expedientes/" + idSolicitud
                 + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
-                + "[0-9a-f]{4}-[0-9a-f]{12}\\.pdf$";
+                + "[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|jpeg|png|webp)$";
 
         if (!permiso.path("autorizado").asBoolean(false)
                 || permiso.path("idSolicitud").asLong(0L) != idSolicitud
@@ -446,18 +447,8 @@ public class CrmAnulacionStorageService {
                     "Storage devolvió una respuesta inválida.", ex);
         }
 
-        if (documento == null
-                || documento.length != tamanioEsperado
-                || documento.length < 5
-                || documento[0] != '%'
-                || documento[1] != 'P'
-                || documento[2] != 'D'
-                || documento[3] != 'F'
-                || documento[4] != '-') {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "El PDF legal no coincide con el documento registrado.");
+        if (documento == null || documento.length != tamanioEsperado || !formatoValido(documento, clave)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"El archivo no coincide con el documento registrado.");
         }
 
         try {
@@ -485,6 +476,38 @@ public class CrmAnulacionStorageService {
                 permiso.path("nombreOriginal").asString(""),
                 storageBase + rutaFirmada,
                 120);
+    }
+
+    private static boolean formatoValido(byte[] d, String nombre) {
+        if(d==null || d.length<5 || d.length>MAX_BYTES || nombre==null) return false;
+        String n=nombre.toLowerCase(java.util.Locale.ROOT);
+        if(n.endsWith(".pdf")) return d[0]=='%'&&d[1]=='P'&&d[2]=='D'&&d[3]=='F'&&d[4]=='-';
+        if(n.endsWith(".jpg")||n.endsWith(".jpeg")) return d.length>=4&&(d[0]&255)==255&&(d[1]&255)==216&&(d[2]&255)==255;
+        if(n.endsWith(".png")) return d.length>=8&&(d[0]&255)==137&&d[1]=='P'&&d[2]=='N'&&d[3]=='G'&&d[4]==13&&d[5]==10&&d[6]==26&&d[7]==10;
+        return n.endsWith(".webp")&&d.length>=12&&d[0]=='R'&&d[1]=='I'&&d[2]=='F'&&d[3]=='F'&&d[8]=='W'&&d[9]=='E'&&d[10]=='B'&&d[11]=='P';
+    }
+
+    public JsonNode eliminarEvidencia(Long actor,Long idSolicitud,Long idEvidencia) {
+        if(supabaseUrl==null||supabaseUrl.isBlank()||secretKey==null||secretKey.isBlank())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Storage no está configurado.");
+        String base=supabaseUrl.trim().replaceAll("/+$","");
+        URI servidor=URI.create(base);
+        if(!"https".equalsIgnoreCase(servidor.getScheme())||servidor.getHost()==null||!servidor.getHost().endsWith(".supabase.co")||servidor.getUserInfo()!=null||servidor.getPort()!=-1||servidor.getRawQuery()!=null||servidor.getRawFragment()!=null||!servidor.getRawPath().isEmpty())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Servidor de Storage no autorizado.");
+        JsonNode permiso=ventaService.eliminarEvidenciaAnulacion(actor,idSolicitud,idEvidencia,false);
+        String clave=permiso.path("claveArchivo").asString("");
+        if(!permiso.path("autorizado").asBoolean(false)||!BUCKET.equals(permiso.path("bucket").asString(""))||
+           !clave.matches("^expedientes/"+idSolicitud+"/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(pdf|jpg|jpeg|png|webp)$"))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Eliminación no autorizada.");
+        try {
+            restClient.method(org.springframework.http.HttpMethod.DELETE)
+                .uri(base+"/storage/v1/object/"+BUCKET)
+                .header("apikey",secretKey).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("prefixes",java.util.List.of(clave))).retrieve().toBodilessEntity();
+        } catch(RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"No se completó la eliminación en Storage. Reintente con la papelera.",ex);
+        }
+        return ventaService.eliminarEvidenciaAnulacion(actor,idSolicitud,idEvidencia,true);
     }
 
     public record EnlaceLecturaEvidenciaLegal(
