@@ -1356,11 +1356,12 @@ public class CrmVentaController {
         @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.approve')")
         public ResponseEntity<CrmContratoStorageService.EnlaceCargaPdf> prepararCargaEvidenciaLegal(
                         @AuthenticationPrincipal Jwt jwt,
-                        @PathVariable Long idSolicitud) {
+                        @PathVariable Long idSolicitud,
+                        @RequestParam(defaultValue="application/pdf") String mime) {
 
                 var enlace = anulacionStorageService.prepararCarga(
                                 obtenerActor(jwt),
-                                idSolicitud);
+                                idSolicitud,mime);
 
                 return ResponseEntity.ok()
                                 .cacheControl(CacheControl.noStore())
@@ -1393,6 +1394,12 @@ public class CrmVentaController {
                         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 320) String claveArchivo,
 
                         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 240) String nombreOriginal) {
+        }
+
+        @PostMapping("/anulaciones/{idSolicitud}/evidencias-legales/{idEvidencia}/eliminar")
+        @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.approve')")
+        public ResponseEntity<JsonNode> eliminarEvidenciaAnulacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idSolicitud,@PathVariable Long idEvidencia) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(anulacionStorageService.eliminarEvidencia(obtenerActor(jwt),idSolicitud,idEvidencia));
         }
 
         @GetMapping("/anulaciones/{idSolicitud}/evidencias-legales")
