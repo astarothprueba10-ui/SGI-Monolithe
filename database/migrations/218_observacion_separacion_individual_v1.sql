@@ -362,7 +362,7 @@ IF (p_proyecto IS NOT NULL AND p_proyecto<=0) OR p_metodo IS NULL OR (p_metodo<>
       JOIN public.core_personas per ON per.id_persona=r.id_persona
       JOIN public.inm_lotes l ON l.id_lote=r.id_lote
       JOIN public.inm_proyectos pr ON pr.id_proyecto=l.id_proyecto
-     WHERE (v_estado='TODOS' OR ev.codigo=v_estado)
+     WHERE (v_estado='TODOS' OR (ev.codigo=v_estado AND v.activo))
  AND (p_proyecto IS NULL OR pr.id_proyecto=p_proyecto)
  AND (p_metodo='TODOS' OR mp.codigo=p_metodo) AND (p_cuenta IS NULL OR sgi_finanzas_privado.fn_fin_cuenta_pago_v3(p.id_pago)=p_cuenta)
  AND (p_desde IS NULL OR (v.fecha_carga AT TIME ZONE 'America/Lima')::date>=p_desde)
@@ -402,7 +402,7 @@ IF (p_proyecto IS NOT NULL AND p_proyecto<=0) OR p_metodo IS NULL OR (p_metodo<>
           JOIN public.core_personas per ON per.id_persona=r.id_persona
           JOIN public.inm_lotes l ON l.id_lote=r.id_lote
       JOIN public.inm_proyectos pr ON pr.id_proyecto=l.id_proyecto
-         WHERE (v_estado='TODOS' OR ev.codigo=v_estado)
+         WHERE (v_estado='TODOS' OR (ev.codigo=v_estado AND v.activo))
  AND (p_proyecto IS NULL OR pr.id_proyecto=p_proyecto)
  AND (p_metodo='TODOS' OR mp.codigo=p_metodo) AND (p_cuenta IS NULL OR sgi_finanzas_privado.fn_fin_cuenta_pago_v3(p.id_pago)=p_cuenta)
  AND (p_desde IS NULL OR (v.fecha_carga AT TIME ZONE 'America/Lima')::date>=p_desde)
@@ -605,4 +605,578 @@ BEGIN
  FROM (SELECT * FROM avisos ORDER BY fecha DESC,id LIMIT 100) x
  );
 END; $function$;
+
+-- Segregación de funciones: el subsanador no aprueba ni concilia su propio comprobante.
+CREATE OR REPLACE FUNCTION public.sp_fin_conciliar_cobro_venta_v1(p_actor bigint, p_venta bigint, p_cuenta bigint, p_fecha_operacion date, p_referencia character varying DEFAULT NULL::character varying, p_observaciones character varying DEFAULT NULL::character varying)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ v_m RECORD; v_comp RECORD; v_rev RECORD; v_cta RECORD;
+ v_plan RECORD; v_plan_id BIGINT; v_tipo VARCHAR; v_codigo_categoria VARCHAR; v_metodo VARCHAR;
+ v_est_pago INT;v_est_voucher INT;v_est_mov INT;v_categoria BIGINT;
+ v_pago BIGINT;v_voucher BIGINT;v_mov BIGINT;v_credito NUMERIC:=0;
+ v_ref TEXT:=nullif(btrim(p_referencia),'');
+ v_codigo VARCHAR; v_aplicacion JSONB;
+ v_inicial_previa numeric:=0; v_inicial_unificada boolean:=false;
+BEGIN
+ IF p_actor IS NULL OR NOT coalesce(
+   public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),FALSE)
+   OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.edit'::varchar),FALSE)
+ THEN RAISE EXCEPTION 'DENEGADO|Se requieren permisos de edición de Finanzas.'; END IF;
+ IF p_venta IS NULL OR p_venta<=0 OR p_cuenta IS NULL OR p_cuenta<=0
+   OR p_fecha_operacion IS NULL OR p_fecha_operacion>(now() AT TIME ZONE 'America/Lima')::date
+   OR p_fecha_operacion<DATE '2000-01-01'
+   OR length(COALESCE(p_referencia,''))>100
+   OR length(COALESCE(p_observaciones,''))>300
+ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Cuenta, fecha o referencia inválida.'; END IF;
+
+ SELECT m.id_venta,m.id_usuario_registro,m.estado_revision,m.id_metodo_pago,
+   m.monto_pendiente_revision,m.tipo_abono,m.numero_operacion,
+   v.id_reserva,v.id_moneda,v.precio_venta,v.fecha_venta,
+   ev.codigo AS estado_venta,mv.codigo AS modalidad
+ INTO v_m
+ FROM public.ven_ventas_medios_pago m
+ JOIN public.ven_ventas v ON v.id_venta=m.id_venta
+ JOIN public.cfg_estados_venta ev ON ev.id_estado_venta=v.id_estado_venta
+ JOIN public.cfg_modalidades_venta mv ON mv.id_modalidad_venta=v.id_modalidad_venta
+ WHERE m.id_venta=p_venta FOR UPDATE OF m;
+ IF EXISTS(SELECT 1 FROM public.ven_ventas_medios_pago m WHERE m.id_venta=p_venta AND m.id_cuenta_declarada IS NOT NULL AND m.id_cuenta_declarada<>p_cuenta) THEN RAISE EXCEPTION 'CUENTA_NO_APTA|La cuenta verificada debe coincidir con la declarada.'; END IF;
+ IF NOT FOUND OR v_m.estado_revision<>'APROBADO'
+   OR NOT sgi_finanzas_privado.fn_fin_venta_admite_revision_v1(p_venta) OR v_m.monto_pendiente_revision<=0
+   OR p_actor=v_m.id_usuario_registro THEN
+   RAISE EXCEPTION 'COBRO_NO_APTO|Requiere evidencia aprobada y segregación de funciones.';
+ END IF;
+
+ SELECT * INTO v_rev
+ FROM public.fin_revisiones_comprobantes_venta_v1 r
+ WHERE r.id_venta=p_venta AND r.decision='APROBADO'
+ FOR UPDATE;
+ IF NOT FOUND OR v_rev.id_pago IS NOT NULL
+ THEN RAISE EXCEPTION 'CONCILIACION_DUPLICADA|Revisión inexistente o ya contabilizada.'; END IF;
+
+ SELECT c.* INTO v_comp FROM public.ven_ventas_comprobantes c
+ WHERE c.id_venta=p_venta AND c.id_comprobante=v_rev.id_comprobante
+ FOR UPDATE;
+ IF NOT FOUND OR v_comp.estado_revision<>'APROBADO' OR (EXISTS(SELECT 1 FROM sgi_finanzas_privado.venta_subsanaciones_comerciales_v1 s WHERE s.id_venta=p_venta AND s.id_comprobante_resultado=v_rev.id_comprobante AND s.id_actor=p_actor AND s.finalizado_en IS NOT NULL))
+   OR (SELECT COUNT(*) FROM public.ven_ventas_comprobantes WHERE id_venta=p_venta)<>1
+   OR NOT EXISTS (
+      SELECT 1 FROM storage.objects o
+      WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v_comp.clave_archivo
+        AND o.archived_at IS NULL AND o.is_delete_marker=FALSE
+        AND lower(COALESCE(o.metadata->>'mimetype',''))=v_comp.tipo_mime
+        AND COALESCE((o.metadata->>'size')::BIGINT,0)=v_comp.tamanio_bytes
+   )
+ THEN RAISE EXCEPTION 'COMPROBANTE_NO_APTO|Evidencia aprobada no verificable o múltiple.'; END IF;
+
+ SELECT c.id_cuenta_financiera,c.codigo AS codigo_cuenta,c.id_moneda,
+   c.permite_ingresos,c.activo,c.fecha_cierre,t.codigo AS tipo
+ INTO v_cta
+ FROM public.fin_cuentas_financieras c
+ JOIN public.cfg_tipos_cuenta_financiera t ON t.id_tipo_cuenta_financiera=c.id_tipo_cuenta_financiera
+ WHERE c.id_cuenta_financiera=p_cuenta
+ FOR UPDATE OF c;
+ IF NOT FOUND OR NOT v_cta.activo OR NOT v_cta.permite_ingresos
+   OR v_cta.fecha_cierre IS NOT NULL OR v_cta.id_moneda<>v_m.id_moneda
+   OR v_cta.codigo_cuenta ILIKE 'DEMO-%'
+ THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Configure una cuenta receptora real y de la misma moneda.'; END IF;
+
+ SELECT codigo INTO v_metodo FROM public.cfg_metodos_pago WHERE id_metodo_pago=v_m.id_metodo_pago AND activo;
+ IF v_metodo IS NULL
+   OR (v_metodo IN ('TRANSFERENCIA','DEPOSITO') AND v_cta.tipo<>'BANCO')
+   OR (v_metodo='EFECTIVO' AND v_cta.tipo<>'CAJA')
+   OR (v_metodo='YAPE_PLIN' AND v_cta.tipo<>'BILLETERA_DIGITAL')
+   OR v_metodo='OTRO'
+ THEN RAISE EXCEPTION 'METODO_INCOMPATIBLE|El tipo de cuenta no corresponde al medio de cobro.'; END IF;
+ IF v_metodo<>'EFECTIVO' AND length(COALESCE(v_ref,''))<4
+ THEN RAISE EXCEPTION 'REFERENCIA_OBLIGATORIA|Introduzca referencia bancaria verificada.'; END IF;
+ -- Serializa referencias iguales entre operaciones diferentes: hasta tener cobros agrupados,
+ -- no atribuir una misma transferencia a ventas múltiples.
+ IF v_ref IS NOT NULL THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended(
+      'FIN_VENTA:'||v_m.id_moneda::text||':'||lower(v_ref),0));
+   IF EXISTS (
+     SELECT 1 FROM public.pag_pagos p
+     JOIN public.cfg_estados_pago e ON e.id_estado_pago=p.id_estado_pago
+     WHERE p.id_moneda=v_m.id_moneda AND lower(btrim(COALESCE(p.numero_operacion,'')))=lower(v_ref)
+       AND e.codigo='CONFIRMADO'
+   ) THEN RAISE EXCEPTION 'REFERENCIA_DUPLICADA|Transferencia ya registrada en otra operación.'; END IF;
+ END IF;
+
+ -- Los pagos de separación acreditados son independientes de los nuevos cobros.
+ IF v_m.modalidad='CONTADO' AND v_m.tipo_abono='CONTADO' THEN
+   IF v_m.id_reserva IS NOT NULL THEN
+     v_credito:=CASE WHEN v_m.estado_venta='PENDIENTE' THEN sgi_finanzas_privado.fn_fin_credito_previo_venta_v1(p_venta,v_m.id_reserva) ELSE public.fn_sep_credito_venta_confirmado_v1(p_venta,v_m.id_reserva) END;
+     IF v_credito IS NULL THEN RAISE EXCEPTION 'SEPARACION_NO_CONCILIADA|Concilie primero el crédito de separación en una cuenta real.'; END IF;
+   END IF;
+   IF v_m.monto_pendiente_revision<>ROUND(v_m.precio_venta-v_credito,2)
+   THEN RAISE EXCEPTION 'MONTO_INCONSISTENTE|Contado y separación no cuadran.'; END IF;
+ ELSIF v_m.modalidad='FINANCIADA' AND v_m.tipo_abono='INICIAL' THEN
+   IF v_m.estado_venta='PENDIENTE' AND sgi_finanzas_privado.fn_fin_credito_previo_venta_v1(p_venta,v_m.id_reserva) IS NULL
+   THEN RAISE EXCEPTION 'SEPARACION_NO_CONCILIADA|Concilie primero la separación.'; END IF;
+   SELECT pp.id_plan_pago,pp.monto_inicial,pp.id_moneda,pp.es_vigente
+   INTO v_plan FROM public.pag_planes_pago pp
+   WHERE pp.id_venta=p_venta AND pp.es_vigente FOR UPDATE;
+   IF NOT FOUND THEN
+      RAISE EXCEPTION 'INICIAL_INCONSISTENTE|Plan de financiamiento no encontrado.';
+   END IF;
+   v_plan_id:=v_plan.id_plan_pago;
+   v_inicial_unificada:=v_m.estado_venta='CONTRATADA' AND EXISTS(SELECT 1 FROM sgi_finanzas_privado.fin_iniciales_declaradas_venta_v2 x WHERE x.id_venta=p_venta);
+   IF v_inicial_unificada THEN
+     SELECT coalesce(sum(a.monto_aplicado),0) INTO v_inicial_previa FROM public.pag_aplicaciones_pago a JOIN public.cfg_tipos_aplicacion_pago t USING(id_tipo_aplicacion_pago) JOIN public.pag_pagos p ON p.id_pago=a.id_pago AND p.id_plan_pago=v_plan_id AND p.id_venta=p_venta JOIN public.cfg_estados_pago e USING(id_estado_pago) WHERE a.id_plan_pago=v_plan_id AND a.id_cuota IS NULL AND a.activo AND t.codigo='INICIAL' AND e.codigo='CONFIRMADO';
+   END IF;
+   IF NOT v_plan.es_vigente OR v_plan.id_moneda<>v_m.id_moneda
+     OR v_plan.monto_inicial-v_inicial_previa<>v_m.monto_pendiente_revision
+   THEN RAISE EXCEPTION 'INICIAL_INCONSISTENTE|El plan y la inicial no cuadran.'; END IF;
+   IF NOT v_inicial_unificada AND (EXISTS (
+     SELECT 1 FROM public.pag_cargas_voucher_inicial_v1 c
+     WHERE c.id_venta=p_venta AND c.id_pago IS NOT NULL
+   ) OR EXISTS (
+     SELECT 1 FROM public.pag_aplicaciones_pago a
+     JOIN public.cfg_tipos_aplicacion_pago t ON t.id_tipo_aplicacion_pago=a.id_tipo_aplicacion_pago
+     WHERE a.id_plan_pago=v_plan.id_plan_pago AND a.activo AND t.codigo='INICIAL'
+   )) THEN RAISE EXCEPTION 'INICIAL_DUPLICADA|Ya hay pagos de inicial por otra vía.'; END IF;
+ ELSE
+   RAISE EXCEPTION 'MODALIDAD_INCONSISTENTE|Tipo de abono no corresponde con la venta.';
+ END IF;
+
+ IF EXISTS (
+   SELECT 1 FROM public.pag_pagos p JOIN public.cfg_estados_pago e ON e.id_estado_pago=p.id_estado_pago
+   WHERE p.id_venta=p_venta AND p.id_reserva IS NULL AND e.codigo<>'ANULADO'
+     AND NOT EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota c WHERE c.id_pago=p.id_pago)
+ ) THEN
+   RAISE EXCEPTION 'PAGO_PREEXISTENTE|Existe cobro no relacionado a cuotas. Conciliar manualmente.';
+ END IF;
+
+ v_codigo_categoria:=CASE WHEN v_m.tipo_abono='CONTADO'
+   THEN 'INGRESO_VENTA_LOTE' ELSE 'INGRESO_INICIAL_VENTA' END;
+ SELECT cat.id_categoria INTO v_categoria FROM public.fin_categorias cat
+ JOIN public.cfg_tipos_movimiento_financiero t ON t.id_tipo_movimiento_financiero=cat.id_tipo_movimiento_financiero
+ WHERE cat.codigo=v_codigo_categoria AND cat.activo AND t.codigo='INGRESO';
+ IF v_categoria IS NULL THEN RAISE EXCEPTION 'CATEGORIA_NO_APTA|Categoría de ingreso inexistente.'; END IF;
+ SELECT id_estado_pago INTO STRICT v_est_pago FROM public.cfg_estados_pago WHERE codigo='CONFIRMADO' AND activo;
+ SELECT id_estado_voucher INTO STRICT v_est_voucher FROM public.cfg_estados_voucher WHERE codigo='APROBADO' AND activo;
+ SELECT id_estado_movimiento_financiero INTO STRICT v_est_mov
+   FROM public.cfg_estados_movimiento_financiero WHERE codigo='CONFIRMADO' AND activo;
+
+ v_codigo:='PAG-VTA-'||p_venta;
+ INSERT INTO public.pag_pagos(
+   id_reserva,id_venta,id_plan_pago,id_estado_pago,id_metodo_pago,id_moneda,
+   codigo,monto,fecha_operacion,numero_operacion,observaciones,id_usuario_registro,
+   id_usuario_confirmacion,fecha_confirmacion
+ ) VALUES(
+   NULL,p_venta,v_plan_id,
+   v_est_pago,v_m.id_metodo_pago,v_m.id_moneda,
+   v_codigo,v_m.monto_pendiente_revision,
+   (p_fecha_operacion::TIMESTAMP AT TIME ZONE 'America/Lima'),v_ref,
+   left(COALESCE(p_observaciones,'Cobro de venta validado por Finanzas'),255),
+   v_m.id_usuario_registro,p_actor,now()
+ ) RETURNING id_pago INTO v_pago;
+
+ INSERT INTO public.pag_vouchers(
+   id_pago,id_estado_voucher,codigo,numero_version,nombre_archivo_original,
+   clave_archivo,tipo_mime,tamanio_bytes,fecha_carga,id_usuario_carga,
+   fecha_validacion,id_usuario_validacion,observaciones_validacion,activo
+ ) VALUES(
+   v_pago,v_est_voucher,'VOU-VTA-'||p_venta,1,v_comp.nombre_archivo,
+   v_comp.clave_archivo,v_comp.tipo_mime,v_comp.tamanio_bytes,v_comp.fecha_carga,
+   v_m.id_usuario_registro,now(),p_actor,
+   'Comprobante original revisado bajo expediente de venta '||p_venta,TRUE
+ ) RETURNING id_voucher INTO v_voucher;
+
+ INSERT INTO public.fin_movimientos(
+   id_categoria,id_cuenta_financiera,id_estado_movimiento_financiero,id_pago,
+   codigo,monto,fecha_movimiento,numero_operacion,concepto,descripcion,
+   id_usuario_registro,id_usuario_confirmacion,fecha_confirmacion
+ ) VALUES(
+   v_categoria,p_cuenta,v_est_mov,v_pago,
+   'FIN-VTA-'||p_venta,v_m.monto_pendiente_revision,
+   (p_fecha_operacion::TIMESTAMP AT TIME ZONE 'America/Lima'),v_ref,
+   CASE WHEN v_m.tipo_abono='INICIAL' THEN 'Inicial de lote ' ELSE 'Venta de lote ' END||p_venta,
+   left(COALESCE(p_observaciones,'Conciliación de pago aprobado'),500),
+   p_actor,p_actor,now()
+ ) RETURNING id_movimiento INTO v_mov;
+
+ IF v_m.tipo_abono='INICIAL' THEN
+   IF v_m.estado_venta='PENDIENTE' THEN
+     v_aplicacion:=sgi_finanzas_privado.sp_fin_aplicar_inicial_precontrato_v1(
+     p_actor,gen_random_uuid(),v_pago,'INICIAL',NULL,
+     v_m.monto_pendiente_revision,'Aplicación de inicial aprobada y conciliada');
+   ELSE
+     v_aplicacion:=public.sp_fin_aplicar_pago_confirmado_v1(
+     p_actor,gen_random_uuid(),v_pago,'INICIAL',NULL,
+     v_m.monto_pendiente_revision,'Aplicación de inicial aprobada y conciliada');
+   END IF;
+ END IF;
+
+ UPDATE public.fin_revisiones_comprobantes_venta_v1 SET
+   id_pago=v_pago,id_movimiento=v_mov,
+   id_usuario_conciliacion=p_actor,fecha_conciliacion=now()
+ WHERE id_revision=v_rev.id_revision;
+
+ RETURN jsonb_build_object('estado','CONCILIADO','idVenta',p_venta,
+   'idPago',v_pago,'idVoucher',v_voucher,'idMovimiento',v_mov,
+   'idAplicacionInicial',v_aplicacion->'idAplicacion','monto',v_m.monto_pendiente_revision,
+   'codigoCategoria',v_codigo_categoria);
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.sp_fin_conciliar_desglose_venta_v1(p_actor bigint, p_desglose bigint, p_cuenta bigint, p_fecha date, p_observaciones character varying DEFAULT NULL::character varying)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ v_d RECORD;v_m RECORD;v_doc RECORD;v_cuenta RECORD;v_plan RECORD;
+ v_plan_id BIGINT;v_ref TEXT;v_metodo VARCHAR;v_categoria BIGINT;
+ v_est_pago INT;v_est_voucher INT;v_est_mov INT;
+ v_pago BIGINT;v_voucher BIGINT;v_mov BIGINT;v_aplicacion JSONB;
+ v_codigo_categoria VARCHAR;v_saldo INTEGER;v_count INTEGER;
+ v_reserva NUMERIC:=0;v_inicial NUMERIC:=0;
+BEGIN
+ IF p_actor IS NULL
+   OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),FALSE)
+   OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.edit'::varchar),FALSE)
+ THEN RAISE EXCEPTION 'DENEGADO|Se requiere finance.edit para conciliar.'; END IF;
+ IF p_desglose IS NULL OR p_desglose<=0 OR p_cuenta IS NULL OR p_cuenta<=0
+   OR p_fecha IS NULL OR p_fecha<DATE '2000-01-01'
+   OR p_fecha>(now() AT TIME ZONE 'America/Lima')::DATE
+   OR length(coalesce(p_observaciones,''))>300
+ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Fecha o cuenta receptora inválidas.'; END IF;
+
+ -- Mantener el mismo orden de bloqueos que el procedimiento de desglose.
+ SELECT d.id_venta INTO v_d FROM public.fin_ventas_desglose_comprobantes_v1 d
+ WHERE d.id_desglose=p_desglose;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DESGLOSE_NO_APTO|Comprobante no disponible.'; END IF;
+ SELECT m.id_venta,m.id_usuario_registro,m.estado_revision,m.id_metodo_pago,
+    m.monto_pendiente_revision,m.tipo_abono,
+    v.id_reserva,v.id_moneda,v.precio_venta,ev.codigo AS estado_venta,
+    mv.codigo AS modalidad
+ INTO v_m FROM public.ven_ventas_medios_pago m
+ JOIN public.ven_ventas v ON v.id_venta=m.id_venta
+ JOIN public.cfg_estados_venta ev ON ev.id_estado_venta=v.id_estado_venta
+ JOIN public.cfg_modalidades_venta mv ON mv.id_modalidad_venta=v.id_modalidad_venta
+ WHERE m.id_venta=v_d.id_venta FOR UPDATE OF m;
+ IF EXISTS(SELECT 1 FROM public.ven_ventas_medios_pago m WHERE m.id_venta=v_d.id_venta AND m.id_cuenta_declarada IS NOT NULL AND m.id_cuenta_declarada<>p_cuenta) THEN RAISE EXCEPTION 'CUENTA_NO_APTA|La cuenta verificada debe coincidir con la declarada.'; END IF;
+ IF NOT FOUND OR v_m.estado_revision<>'PENDIENTE'
+   OR NOT sgi_finanzas_privado.fn_fin_venta_admite_revision_v1(v_m.id_venta)
+   OR p_actor=v_m.id_usuario_registro
+ THEN RAISE EXCEPTION 'VENTA_NO_APTA|Requiere venta contratada y revisión aprobada.'; END IF;
+ SELECT d.* INTO v_d FROM public.fin_ventas_desglose_comprobantes_v1 d
+ WHERE d.id_desglose=p_desglose AND d.id_venta=v_m.id_venta FOR UPDATE;
+ IF NOT FOUND OR v_d.estado<>'APROBADO' OR v_d.id_pago IS NOT NULL
+ THEN RAISE EXCEPTION 'DESGLOSE_NO_APTO|Soporte sin aprobar, ya conciliado o no disponible.'; END IF;
+ IF EXISTS(
+   SELECT 1 FROM public.fin_ventas_desglose_comprobantes_v1 d
+   WHERE d.id_venta=v_m.id_venta AND d.estado='OBSERVADO')
+ THEN RAISE EXCEPTION 'DESGLOSE_OBSERVADO|Resuelva los soportes observados antes de conciliar.'; END IF;
+ IF (SELECT count(*) FROM public.ven_ventas_comprobantes c WHERE c.id_venta=v_m.id_venta)
+      <>(SELECT count(*) FROM public.fin_ventas_desglose_comprobantes_v1 d WHERE d.id_venta=v_m.id_venta)
+   OR (SELECT sum(d.monto) FROM public.fin_ventas_desglose_comprobantes_v1 d
+       WHERE d.id_venta=v_m.id_venta)<>v_m.monto_pendiente_revision
+ THEN RAISE EXCEPTION 'DESGLOSE_INCOMPLETO|La distribución no cubre todos los comprobantes o el total.'; END IF;
+ SELECT c.* INTO v_doc FROM public.ven_ventas_comprobantes c
+ WHERE c.id_comprobante=v_d.id_comprobante AND c.id_venta=v_d.id_venta FOR UPDATE;
+ IF NOT FOUND OR v_doc.estado_revision<>'APROBADO' OR (EXISTS(SELECT 1 FROM sgi_finanzas_privado.venta_subsanaciones_comerciales_v1 s WHERE s.id_venta=v_d.id_venta AND s.id_comprobante_resultado=v_d.id_comprobante AND s.id_actor=p_actor AND s.finalizado_en IS NOT NULL))
+ OR NOT EXISTS(
+   SELECT 1 FROM storage.objects o
+   WHERE o.bucket_id='vouchers-ventas-private' AND o.name=v_doc.clave_archivo
+     AND o.archived_at IS NULL AND o.is_delete_marker=FALSE
+     AND lower(coalesce(o.metadata->>'mimetype',''))=v_doc.tipo_mime
+     AND coalesce((o.metadata->>'size')::BIGINT,0)=v_doc.tamanio_bytes
+ )
+ THEN RAISE EXCEPTION 'ARCHIVO_NO_VERIFICABLE|El archivo aprobado no está disponible.'; END IF;
+
+ SELECT c.id_cuenta_financiera,c.codigo,c.id_moneda,c.permite_ingresos,
+   c.activo,c.fecha_cierre,t.codigo AS tipo
+ INTO v_cuenta
+ FROM public.fin_cuentas_financieras c
+ JOIN public.cfg_tipos_cuenta_financiera t ON t.id_tipo_cuenta_financiera=c.id_tipo_cuenta_financiera
+ WHERE c.id_cuenta_financiera=p_cuenta FOR UPDATE OF c;
+ IF NOT FOUND OR NOT v_cuenta.activo OR NOT v_cuenta.permite_ingresos
+   OR v_cuenta.fecha_cierre IS NOT NULL OR v_cuenta.codigo ILIKE 'DEMO-%'
+   OR v_cuenta.id_moneda<>v_m.id_moneda
+ THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Elija una cuenta receptora real y en la moneda correcta.'; END IF;
+ SELECT codigo INTO v_metodo FROM public.cfg_metodos_pago
+ WHERE id_metodo_pago=v_m.id_metodo_pago AND activo;
+ IF v_metodo NOT IN('TRANSFERENCIA','DEPOSITO','YAPE_PLIN','EFECTIVO')
+   OR (v_metodo IN('TRANSFERENCIA','DEPOSITO') AND v_cuenta.tipo<>'BANCO')
+   OR (v_metodo='YAPE_PLIN' AND v_cuenta.tipo<>'BILLETERA_DIGITAL')
+   OR (v_metodo='EFECTIVO' AND v_cuenta.tipo<>'CAJA')
+ THEN RAISE EXCEPTION 'METODO_INCOMPATIBLE|Medio de pago incompatible con la cuenta.'; END IF;
+ v_ref:=NULLIF(btrim(v_d.numero_operacion),'');
+ IF v_metodo<>'EFECTIVO' AND length(coalesce(v_ref,''))<4
+ THEN RAISE EXCEPTION 'REFERENCIA_OBLIGATORIA|No se identificó el abono bancario.'; END IF;
+ IF v_ref IS NOT NULL THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended(
+     'FIN_VENTA:'||v_m.id_moneda::TEXT||':'||lower(v_ref),0));
+   IF EXISTS(
+     SELECT 1 FROM public.pag_pagos p JOIN public.cfg_estados_pago ep USING(id_estado_pago)
+     WHERE p.id_moneda=v_m.id_moneda AND ep.codigo='CONFIRMADO'
+       AND lower(btrim(coalesce(p.numero_operacion,'')))=lower(v_ref)
+   ) THEN RAISE EXCEPTION 'REFERENCIA_DUPLICADA|Abono ya registrado en una operación.'; END IF;
+ END IF;
+
+ IF v_m.modalidad='CONTADO' AND v_m.tipo_abono='CONTADO' THEN
+   IF v_m.id_reserva IS NOT NULL THEN
+     v_reserva:=CASE WHEN v_m.estado_venta='PENDIENTE' THEN sgi_finanzas_privado.fn_fin_credito_previo_venta_v1(v_m.id_venta,v_m.id_reserva) ELSE public.fn_sep_credito_venta_confirmado_v1(v_m.id_venta,v_m.id_reserva) END;
+     IF v_reserva IS NULL THEN RAISE EXCEPTION 'SEPARACION_NO_CONCILIADA|Concilie primero el crédito de separación en una cuenta real.'; END IF;
+   END IF;
+   IF v_m.monto_pendiente_revision<>round(v_m.precio_venta-v_reserva,2)
+   THEN RAISE EXCEPTION 'MONTO_INCONSISTENTE|El saldo al contado no cuadra con la separación.'; END IF;
+ ELSIF v_m.modalidad='FINANCIADA' AND v_m.tipo_abono='INICIAL' THEN
+   IF v_m.estado_venta='PENDIENTE' AND sgi_finanzas_privado.fn_fin_credito_previo_venta_v1(v_m.id_venta,v_m.id_reserva) IS NULL
+   THEN RAISE EXCEPTION 'SEPARACION_NO_CONCILIADA|Concilie primero la separación.'; END IF;
+   SELECT pp.id_plan_pago,pp.monto_inicial,pp.id_moneda,pp.es_vigente,e.codigo AS estado_plan
+   INTO v_plan FROM public.pag_planes_pago pp
+   JOIN public.cfg_estados_plan_pago e ON e.id_estado_plan_pago=pp.id_estado_plan_pago
+   WHERE pp.id_venta=v_m.id_venta AND pp.es_vigente FOR UPDATE OF pp;
+   IF NOT FOUND OR NOT v_plan.es_vigente OR v_plan.estado_plan<>(CASE WHEN v_m.estado_venta='PENDIENTE' THEN 'PENDIENTE' ELSE 'ACTIVO' END)
+     OR v_plan.id_moneda<>v_m.id_moneda
+     OR v_plan.monto_inicial<>v_m.monto_pendiente_revision
+   THEN RAISE EXCEPTION 'INICIAL_INCONSISTENTE|El cronograma no coincide con la inicial.'; END IF;
+   v_plan_id:=v_plan.id_plan_pago;
+   -- Nunca utilizar abonos de otras vías como si fueran parte de esta distribución.
+   IF EXISTS(
+     SELECT 1 FROM public.pag_aplicaciones_pago a
+     JOIN public.cfg_tipos_aplicacion_pago t ON t.id_tipo_aplicacion_pago=a.id_tipo_aplicacion_pago
+     WHERE a.id_plan_pago=v_plan_id AND a.activo AND t.codigo='INICIAL'
+       AND NOT EXISTS(
+         SELECT 1 FROM public.fin_ventas_desglose_comprobantes_v1 d
+         WHERE d.id_pago=a.id_pago AND d.id_venta=v_m.id_venta AND d.estado='CONCILIADO')
+   ) THEN RAISE EXCEPTION 'INICIAL_PREEXISTENTE|Otra vía ya registró una inicial: conciliar manualmente.'; END IF;
+ ELSE RAISE EXCEPTION 'MODALIDAD_INCONSISTENTE|El comprobante no coincide con modalidad de venta.'; END IF;
+
+ IF EXISTS(
+   SELECT 1 FROM public.pag_pagos p
+   JOIN public.cfg_estados_pago ep ON ep.id_estado_pago=p.id_estado_pago
+   WHERE p.id_venta=v_m.id_venta AND p.id_reserva IS NULL AND ep.codigo<>'ANULADO'
+     AND NOT EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota c WHERE c.id_pago=p.id_pago)
+     AND NOT EXISTS(SELECT 1 FROM public.fin_ventas_desglose_comprobantes_v1 d
+       WHERE d.id_pago=p.id_pago AND d.id_venta=v_m.id_venta AND d.estado='CONCILIADO')
+ ) THEN RAISE EXCEPTION 'PAGO_PREEXISTENTE|Existe un abono adicional no conciliado con el desglose.'; END IF;
+
+ v_codigo_categoria:=CASE WHEN v_m.tipo_abono='INICIAL'
+   THEN 'INGRESO_INICIAL_VENTA' ELSE 'INGRESO_VENTA_LOTE' END;
+ SELECT cat.id_categoria INTO v_categoria FROM public.fin_categorias cat
+ JOIN public.cfg_tipos_movimiento_financiero t ON t.id_tipo_movimiento_financiero=cat.id_tipo_movimiento_financiero
+ WHERE cat.codigo=v_codigo_categoria AND cat.activo AND t.codigo='INGRESO';
+ IF v_categoria IS NULL THEN RAISE EXCEPTION 'CATEGORIA_NO_APTA|No existe categoría contable adecuada.'; END IF;
+ SELECT id_estado_pago INTO STRICT v_est_pago FROM public.cfg_estados_pago
+ WHERE codigo='CONFIRMADO' AND activo;
+ SELECT id_estado_voucher INTO STRICT v_est_voucher FROM public.cfg_estados_voucher
+ WHERE codigo='APROBADO' AND activo;
+ SELECT id_estado_movimiento_financiero INTO STRICT v_est_mov FROM public.cfg_estados_movimiento_financiero
+ WHERE codigo='CONFIRMADO' AND activo;
+
+ INSERT INTO public.pag_pagos(
+   id_reserva,id_venta,id_plan_pago,id_estado_pago,id_metodo_pago,id_moneda,
+   codigo,monto,fecha_operacion,numero_operacion,observaciones,id_usuario_registro,
+   id_usuario_confirmacion,fecha_confirmacion
+ ) VALUES(
+   NULL,v_m.id_venta,v_plan_id,v_est_pago,v_m.id_metodo_pago,v_m.id_moneda,
+   'PAG-VTD-'||v_d.id_desglose,v_d.monto,
+   p_fecha::TIMESTAMP AT TIME ZONE 'America/Lima',v_ref,
+   left(coalesce(p_observaciones,'Conciliación del comprobante de venta'),255),
+   v_m.id_usuario_registro,p_actor,now()
+ ) RETURNING id_pago INTO v_pago;
+
+ INSERT INTO public.pag_vouchers(
+   id_pago,id_estado_voucher,codigo,numero_version,nombre_archivo_original,
+   clave_archivo,tipo_mime,tamanio_bytes,fecha_carga,id_usuario_carga,
+   fecha_validacion,id_usuario_validacion,observaciones_validacion,activo
+ ) VALUES(
+   v_pago,v_est_voucher,'VOU-VTD-'||v_d.id_desglose,1,v_doc.nombre_archivo,
+   v_doc.clave_archivo,v_doc.tipo_mime,v_doc.tamanio_bytes,v_doc.fecha_carga,
+   v_m.id_usuario_registro,now(),p_actor,
+   'Evidencia individual revisada del desglose de venta',TRUE
+ ) RETURNING id_voucher INTO v_voucher;
+
+ INSERT INTO public.fin_movimientos(
+   id_categoria,id_cuenta_financiera,id_estado_movimiento_financiero,id_pago,
+   codigo,monto,fecha_movimiento,numero_operacion,concepto,descripcion,
+   id_usuario_registro,id_usuario_confirmacion,fecha_confirmacion
+ ) VALUES(
+   v_categoria,p_cuenta,v_est_mov,v_pago,
+   'FIN-VTD-'||v_d.id_desglose,v_d.monto,
+   p_fecha::TIMESTAMP AT TIME ZONE 'America/Lima',v_ref,
+   CASE WHEN v_m.tipo_abono='INICIAL' THEN 'Inicial de venta ' ELSE 'Cobro de venta ' END||v_m.id_venta,
+   left(coalesce(p_observaciones,'Conciliación bancaria por evidencia'),500),
+   p_actor,p_actor,now()
+ ) RETURNING id_movimiento INTO v_mov;
+
+ IF v_m.tipo_abono='INICIAL' THEN
+   IF v_m.estado_venta='PENDIENTE' THEN
+     v_aplicacion:=sgi_finanzas_privado.sp_fin_aplicar_inicial_precontrato_v1(
+     p_actor,gen_random_uuid(),v_pago,'INICIAL',NULL,v_d.monto,
+     'Inicial conciliada por comprobante individual');
+   ELSE
+     v_aplicacion:=public.sp_fin_aplicar_pago_confirmado_v1(
+     p_actor,gen_random_uuid(),v_pago,'INICIAL',NULL,v_d.monto,
+     'Inicial conciliada por comprobante individual');
+   END IF;
+ END IF;
+
+ UPDATE public.fin_ventas_desglose_comprobantes_v1 SET
+   estado='CONCILIADO',id_pago=v_pago,id_movimiento=v_mov,
+   id_cuenta_financiera=p_cuenta,id_conciliador=p_actor,fecha_conciliacion=now()
+ WHERE id_desglose=v_d.id_desglose;
+ INSERT INTO public.fin_ventas_desglose_eventos_v1(
+   id_venta,id_comprobante,id_actor,accion,datos
+ ) VALUES(v_d.id_venta,v_d.id_comprobante,p_actor,'CONCILIAR_EVIDENCIA',
+   jsonb_build_object('idDesglose',v_d.id_desglose,'idPago',v_pago,'idMovimiento',v_mov,
+    'monto',v_d.monto,'numeroOperacion',v_ref,'idCuenta',p_cuenta));
+
+ SELECT count(*) INTO v_count
+ FROM public.fin_ventas_desglose_comprobantes_v1
+ WHERE id_venta=v_m.id_venta AND estado<>'CONCILIADO';
+ IF v_count=0 THEN
+   UPDATE public.ven_ventas_medios_pago SET estado_revision='APROBADO'
+     WHERE id_venta=v_m.id_venta;
+ END IF;
+ RETURN jsonb_build_object(
+   'estado','CONCILIADO','idVenta',v_d.id_venta,'idDesglose',v_d.id_desglose,
+   'idPago',v_pago,'idVoucher',v_voucher,'idMovimiento',v_mov,
+   'idAplicacionInicial',v_aplicacion->'idAplicacion','monto',v_d.monto,
+   'comprobantesRestantes',v_count,'dineroConfirmado',TRUE
+ );
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.sp_fin_revisar_comprobante_venta_v1(p_actor bigint, p_venta bigint, p_comprobante bigint, p_aprobar boolean, p_motivo character varying DEFAULT NULL::character varying)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ v_m RECORD; v_c RECORD; v_revision BIGINT;
+ v_motivo TEXT:=nullif(btrim(p_motivo),'');
+BEGIN
+ IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),false)
+    OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.edit'::varchar),false)
+ THEN RAISE EXCEPTION 'DENEGADO|Se requieren permisos de Finanzas para revisar evidencias.'; END IF;
+ IF p_venta IS NULL OR p_venta<=0 OR p_comprobante IS NULL OR p_comprobante<=0
+    OR p_aprobar IS NULL OR length(COALESCE(p_motivo,''))>500
+    OR (p_aprobar AND v_motivo IS NOT NULL)
+    OR (NOT p_aprobar AND length(COALESCE(v_motivo,''))<10)
+ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Indique la decisión, comprobante y motivo de observación.'; END IF;
+
+ SELECT m.id_venta,m.estado_revision,m.id_usuario_registro,m.monto_pendiente_revision,
+   v.id_lote,v.id_reserva,ev.codigo AS estado_venta
+ INTO v_m FROM public.ven_ventas_medios_pago m
+ JOIN public.ven_ventas v ON v.id_venta=m.id_venta
+ JOIN public.cfg_estados_venta ev ON ev.id_estado_venta=v.id_estado_venta
+ WHERE m.id_venta=p_venta
+ FOR UPDATE OF m;
+ IF NOT FOUND OR v_m.estado_revision<>'PENDIENTE' THEN
+    RAISE EXCEPTION 'REVISION_CERRADA|Cobro no pendiente o inexistente.';
+ END IF;
+ IF p_actor=v_m.id_usuario_registro THEN
+    RAISE EXCEPTION 'AUTOAPROBACION_DENEGADA|El registrador no puede validar su comprobante.';
+ END IF;
+ SELECT c.* INTO v_c
+ FROM public.ven_ventas_comprobantes c
+ WHERE c.id_venta=p_venta AND c.id_comprobante=p_comprobante
+ FOR UPDATE OF c;
+ IF NOT FOUND OR v_c.estado_revision<>'PENDIENTE' OR (p_aprobar AND EXISTS(SELECT 1 FROM sgi_finanzas_privado.venta_subsanaciones_comerciales_v1 s WHERE s.id_venta=p_venta AND s.id_comprobante_resultado=p_comprobante AND s.id_actor=p_actor AND s.finalizado_en IS NOT NULL)) THEN
+    RAISE EXCEPTION 'COMPROBANTE_NO_APTO|La evidencia no pertenece a la venta o ya fue revisada.';
+ END IF;
+ IF p_aprobar THEN
+   IF NOT sgi_finanzas_privado.fn_fin_venta_admite_revision_v1(p_venta)
+       OR v_m.monto_pendiente_revision<=0
+   THEN RAISE EXCEPTION 'VENTA_NO_APTA|La solicitud no está disponible para revisión financiera.'; END IF;
+   IF (SELECT count(*) FROM public.ven_ventas_comprobantes WHERE id_venta=p_venta)<>1
+   THEN RAISE EXCEPTION 'EVIDENCIA_NO_DESGLOSADA|Varios comprobantes requieren desglose por importe antes de aprobar.'; END IF;
+   IF NOT EXISTS(
+     SELECT 1 FROM storage.objects o WHERE o.bucket_id='vouchers-ventas-private'
+       AND o.name=v_c.clave_archivo AND o.archived_at IS NULL AND o.is_delete_marker=false
+       AND lower(coalesce(o.metadata->>'mimetype',''))=v_c.tipo_mime
+       AND coalesce((o.metadata->>'size')::bigint,0)=v_c.tamanio_bytes
+       AND v_c.tamanio_bytes BETWEEN 1 AND 5242880
+   ) THEN RAISE EXCEPTION 'ARCHIVO_NO_VERIFICABLE|Comprobante privado no disponible o distinto.'; END IF;
+   UPDATE public.ven_ventas_comprobantes
+     SET estado_revision='APROBADO' WHERE id_comprobante=p_comprobante;
+   UPDATE public.ven_ventas_medios_pago
+     SET estado_revision='APROBADO' WHERE id_venta=p_venta;
+ END IF;
+ INSERT INTO public.fin_revisiones_comprobantes_venta_v1(
+   id_venta,id_comprobante,id_revisor,decision,motivo
+ ) VALUES (p_venta,p_comprobante,p_actor,CASE WHEN p_aprobar THEN 'APROBADO' ELSE 'OBSERVADO' END,v_motivo)
+ RETURNING id_revision INTO v_revision;
+ RETURN jsonb_build_object(
+   'idRevision',v_revision,'idVenta',p_venta,'idComprobante',p_comprobante,
+   'decision',CASE WHEN p_aprobar THEN 'APROBADO' ELSE 'OBSERVADO' END,
+   'estadoCobro',CASE WHEN p_aprobar THEN 'APROBADO' ELSE 'PENDIENTE' END,
+   'dineroConfirmado',FALSE,'requiereConciliacion',p_aprobar
+ );
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.sp_fin_revisar_desglose_venta_v1(p_actor bigint, p_desglose bigint, p_aprobar boolean, p_motivo character varying DEFAULT NULL::character varying)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE v_d RECORD;v_m RECORD;v_c RECORD;v_venta BIGINT;
+ v_motivo TEXT:=nullif(btrim(p_motivo),'');
+BEGIN
+ IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.view'::varchar),FALSE)
+   OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'finance.edit'::varchar),FALSE)
+ THEN RAISE EXCEPTION 'DENEGADO|Se requiere finance.edit para revisar un desglose.'; END IF;
+ IF p_desglose IS NULL OR p_desglose<=0 OR p_aprobar IS NULL
+   OR length(COALESCE(p_motivo,''))>500
+   OR (p_aprobar AND v_motivo IS NOT NULL)
+   OR (NOT p_aprobar AND length(COALESCE(v_motivo,''))<10)
+ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Decisión o motivo de revisión inválidos.'; END IF;
+ SELECT d.id_venta INTO v_venta FROM public.fin_ventas_desglose_comprobantes_v1 d
+ WHERE d.id_desglose=p_desglose;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DESGLOSE_NO_APTO|El comprobante no existe.'; END IF;
+ -- Orden de bloqueo idéntico a configuración y conciliación: primero medio de venta.
+ PERFORM 1 FROM public.ven_ventas_medios_pago m WHERE m.id_venta=v_venta FOR UPDATE;
+ SELECT d.* INTO v_d FROM public.fin_ventas_desglose_comprobantes_v1 d
+ WHERE d.id_desglose=p_desglose FOR UPDATE;
+ IF NOT FOUND OR v_d.estado<>'PENDIENTE'
+ THEN RAISE EXCEPTION 'DESGLOSE_NO_APTO|El comprobante no está pendiente.'; END IF;
+ SELECT m.id_usuario_registro,m.estado_revision,v.id_moneda,ev.codigo AS estado_venta
+ INTO v_m FROM public.ven_ventas_medios_pago m
+ JOIN public.ven_ventas v ON v.id_venta=m.id_venta
+ JOIN public.cfg_estados_venta ev ON ev.id_estado_venta=v.id_estado_venta
+ WHERE m.id_venta=v_d.id_venta FOR UPDATE OF m;
+ IF NOT FOUND OR v_m.estado_revision<>'PENDIENTE'
+   OR NOT sgi_finanzas_privado.fn_fin_venta_admite_revision_v1(v_d.id_venta)
+ THEN RAISE EXCEPTION 'VENTA_NO_APTA|Contrato no vigente o cobro no disponible.'; END IF;
+ IF p_actor=v_m.id_usuario_registro OR p_actor=v_d.id_registrador
+ THEN RAISE EXCEPTION 'AUTOAPROBACION_DENEGADA|Debe revisar un usuario distinto del vendedor y del configurador.'; END IF;
+ SELECT c.* INTO v_c FROM public.ven_ventas_comprobantes c
+ WHERE c.id_comprobante=v_d.id_comprobante AND c.id_venta=v_d.id_venta FOR UPDATE;
+ IF NOT FOUND OR v_c.estado_revision<>'PENDIENTE' OR (p_aprobar AND EXISTS(SELECT 1 FROM sgi_finanzas_privado.venta_subsanaciones_comerciales_v1 s WHERE s.id_venta=v_d.id_venta AND s.id_comprobante_resultado=v_d.id_comprobante AND s.id_actor=p_actor AND s.finalizado_en IS NOT NULL))
+ THEN RAISE EXCEPTION 'DOCUMENTO_NO_APTO|Comprobante no disponible o ya revisado.'; END IF;
+ IF p_aprobar THEN
+   IF NOT EXISTS(
+      SELECT 1 FROM storage.objects o
+      WHERE o.bucket_id='vouchers-ventas-private'
+        AND o.name=v_c.clave_archivo AND o.archived_at IS NULL AND o.is_delete_marker=FALSE
+        AND lower(coalesce(o.metadata->>'mimetype',''))=v_c.tipo_mime
+        AND coalesce((o.metadata->>'size')::BIGINT,0)=v_c.tamanio_bytes
+    ) THEN RAISE EXCEPTION 'ARCHIVO_NO_VERIFICABLE|No existe el archivo original.'; END IF;
+ END IF;
+ UPDATE public.fin_ventas_desglose_comprobantes_v1
+ SET estado=CASE WHEN p_aprobar THEN 'APROBADO' ELSE 'OBSERVADO' END,
+   id_revisor=p_actor,fecha_revision=now(),motivo=v_motivo
+ WHERE id_desglose=p_desglose;
+ IF p_aprobar THEN UPDATE public.ven_ventas_comprobantes
+   SET estado_revision='APROBADO' WHERE id_comprobante=v_c.id_comprobante; END IF;
+ INSERT INTO public.fin_ventas_desglose_eventos_v1(
+   id_venta,id_comprobante,id_actor,accion,datos
+ ) VALUES(v_d.id_venta,v_d.id_comprobante,p_actor,
+   CASE WHEN p_aprobar THEN 'APROBAR_EVIDENCIA' ELSE 'OBSERVAR_EVIDENCIA' END,
+   jsonb_build_object('idDesglose',p_desglose,'monto',v_d.monto,
+    'referencia',v_d.numero_operacion,'motivo',v_motivo));
+ RETURN jsonb_build_object('idVenta',v_d.id_venta,'idDesglose',p_desglose,
+  'estado',CASE WHEN p_aprobar THEN 'APROBADO' ELSE 'OBSERVADO' END,
+  'dineroConfirmado',FALSE);
+END $function$;
+
 COMMIT;
