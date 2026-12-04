@@ -17,7 +17,7 @@ const TITULOS: Record<TipoDocumentoLegal, string> = {
 };
 
 export function ExpedienteLegalPanel({
-  idSolicitud, puedeCargar, onEvidencias, tiposCarga, bloqueado=false, sustentoComercial=false, requisitoActual
+  idSolicitud, puedeCargar, onEvidencias, tiposCarga, bloqueado=false, sustentoComercial=false, requisitoActual, revisionExterna=0
 }: {
   idSolicitud: number;
   puedeCargar: boolean;
@@ -25,6 +25,7 @@ export function ExpedienteLegalPanel({
   bloqueado?: boolean;
   tiposCarga?:TipoDocumentoLegal[];
   sustentoComercial?:boolean;
+  revisionExterna?:number;
   requisitoActual?:{tipo:TipoDocumentoLegal;idsValidos:number[];descripcion:string};
 }) {
   const tituloTipo=(t:TipoDocumentoLegal)=>t==='SUSTENTO_CIERRE'&&sustentoComercial?'Sustento de cierre comercial':TITULOS[t];
@@ -60,7 +61,7 @@ export function ExpedienteLegalPanel({
       })
       .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
-  }, [idSolicitud, revision, onEvidencias]);
+  }, [idSolicitud, revision, revisionExterna, onEvidencias]);
 
   const subir = async () => {
     if (!archivo || subiendo || bloqueado || borrando!==null) return;
@@ -136,6 +137,7 @@ export function ExpedienteLegalPanel({
                         {tituloTipo(item.tipoDocumento)} · {(item.tamanoBytes / 1024 / 1024).toFixed(2)} MB
                         {' · '}{item.eliminacionPendiente?'Eliminación pendiente':item.archivoDisponible ? 'Archivo disponible' : 'No disponible / modificado'}
                       </p>
+                      {puedeCargar&&!item.puedeEliminar&&<p className="mt-1 text-xs text-brand-500">Protegido: respalda una revisión o liquidación ya registrada.</p>}
                       {requisitoActual&&<p className={`mt-1 text-xs ${requisitoActual.idsValidos.includes(item.idEvidencia)?'text-emerald-700':'text-brand-500'}`}>{requisitoActual.idsValidos.includes(item.idEvidencia)?'Válido para la acción actual':item.tipoDocumento!==requisitoActual.tipo?'Conservado en el expediente · corresponde a otro tipo de documento':'No cumple los requisitos de esta etapa'}</p>}
                     </div>
                     <div className="flex items-center gap-2">
@@ -152,7 +154,7 @@ export function ExpedienteLegalPanel({
             </ul>}
       {!puedeCargar&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Todos los documentos registrados forman parte del expediente. El sistema identifica automáticamente los respaldos válidos para cada etapa.</p>}
       {puedeCargar && <div className="mt-4 space-y-3 border-t border-brand-100 pt-4">
-        <p className="text-sm font-semibold text-brand-800">Adjuntar documento (Gerencia)</p>
+        <p className="text-sm font-semibold text-brand-800">Adjuntar documento</p>
         <Select aria-label="Tipo de documento legal" value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo||bloqueado||borrando!==null}>
           {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{tituloTipo(k)}</option>)}
