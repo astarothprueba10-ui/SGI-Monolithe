@@ -19,6 +19,24 @@ CREATE FUNCTION sgi_finanzas_privado.fn_anulacion_evidencia_eliminable_v1(p_acto
  AND NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_revisiones r WHERE r.id_solicitud=p_solicitud AND r.tipo_revision='LEGAL' AND (r.referencia_evidencia=p_evidencia::text OR r.detalle_revision->>'idEvidencia'=p_evidencia::text))
  AND NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_historial h WHERE h.id_solicitud=p_solicitud AND h.evento IN ('REGULARIZACION_LEGAL_ACREDITADA','REGULARIZACION_COMERCIAL_ACREDITADA','LIQUIDACION_VERIFICADA') AND h.detalles->>'evidencia'=p_evidencia::text));
 $$;
+
+-- Solo permite marcar una evidencia no usada y eliminarla tras retirar el objeto.
+CREATE FUNCTION sgi_finanzas_privado.trg_anulacion_evidencia_control_v1() RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF current_user <> pg_get_userbyid((SELECT relowner FROM pg_class WHERE oid='public.crm_anulaciones_evidencias_legales'::regclass)) THEN
+  RAISE EXCEPTION 'DENEGADO|Documento protegido.';
+ END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (to_jsonb(NEW)-'detalles') IS DISTINCT FROM (to_jsonb(OLD)-'detalles') OR NEW.detalles IS DISTINCT FROM (OLD.detalles||jsonb_build_object('eliminacionPendiente',true)) THEN RAISE EXCEPTION 'DENEGADO|Documento inmutable.'; END IF;
+  RETURN NEW;
+ END IF;
+ IF NOT (OLD.detalles ? 'eliminacionPendiente') OR EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id=OLD.bucket AND name=OLD.clave_archivo) THEN RAISE EXCEPTION 'DENEGADO|Documento inmutable o archivo todavía presente.'; END IF;
+ RETURN OLD;
+END $$;
+DROP TRIGGER trg_crm_evidencias_legales_inmutable ON public.crm_anulaciones_evidencias_legales;
+CREATE TRIGGER trg_crm_evidencias_legales_inmutable BEFORE UPDATE OR DELETE ON public.crm_anulaciones_evidencias_legales FOR EACH ROW EXECUTE FUNCTION sgi_finanzas_privado.trg_anulacion_evidencia_control_v1();
+REVOKE ALL ON FUNCTION sgi_finanzas_privado.trg_anulacion_evidencia_control_v1() FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user;
+
 CREATE FUNCTION public.sp_crm_eliminar_evidencia_anulacion_v1(p_actor bigint,p_solicitud bigint,p_evidencia bigint,p_confirmar boolean) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $$
 DECLARE s public.crm_solicitudes_anulacion%ROWTYPE;e public.crm_anulaciones_evidencias_legales%ROWTYPE;
 BEGIN
@@ -873,6 +891,7 @@ BEGIN
     v_financiero:=v_s.requiere_revision_financiera OR v_financiero_actual OR (v_s.tipo_operacion='VENTA' AND EXISTS(SELECT 1 FROM public.ven_ventas_medios_pago WHERE id_venta=v_s.id_venta AND monto_pendiente_revision>0)) OR (v_s.tipo_operacion='VENTA' AND EXISTS(SELECT 1 FROM public.ven_ventas_comprobantes WHERE id_venta=v_s.id_venta));
     v_legal:=v_s.requiere_revision_legal OR v_legal_actual OR (v_s.tipo_operacion='VENTA' AND v_financiero);
 
+    IF EXISTS(SELECT 1 FROM public.crm_anulaciones_evidencias_legales e WHERE e.id_solicitud=p_solicitud AND e.detalles ? 'eliminacionPendiente') THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Complete la eliminación pendiente de documentos antes de continuar.'; END IF;
     IF v_accion='INICIAR_REVISION' THEN
         IF v_s.estado<>'SOLICITADA' THEN
             RAISE EXCEPTION 'TRANSICION_INVALIDA|Solo una solicitud nueva puede iniciarse en revision.';
@@ -1104,4 +1123,59 @@ BEGIN
     );
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.sp_crm_ejecutar_anulacion_sin_abonos_v1(p_actor bigint, p_solicitud bigint, p_version integer, p_motivo text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE s public.crm_solicitudes_anulacion%ROWTYPE; lote bigint; estado_lote integer; estado_op text; disponible integer; resumen jsonb; resultado jsonb; estado_contrato text; contrato bigint; motivo text:=btrim(coalesce(p_motivo,''));
+BEGIN
+ IF p_actor IS NULL OR p_actor<=0 OR p_solicitud IS NULL OR p_solicitud<=0 OR p_version IS NULL OR p_version<=0 OR length(motivo) NOT BETWEEN 20 AND 2000 THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Solicitud, version y sustento obligatorios.'; END IF;
+ IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.approve'::varchar),false) THEN RAISE EXCEPTION 'DENEGADO|Se requiere permiso de Gerencia.'; END IF;
+ SELECT * INTO s FROM public.crm_solicitudes_anulacion WHERE id_solicitud=p_solicitud;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SOLICITUD_NO_EXISTE|No existe el expediente.'; END IF;
+ IF NOT coalesce(public.fn_crm_puede_consultar_operacion_anulacion_v1(p_actor,s.tipo_operacion,coalesce(s.id_venta,s.id_reserva)),false) THEN RAISE EXCEPTION 'DENEGADO|Fuera de alcance.'; END IF;
+ IF s.tipo_operacion='VENTA' THEN SELECT id_lote INTO lote FROM public.ven_ventas WHERE id_venta=s.id_venta; ELSE SELECT id_lote INTO lote FROM public.ven_reservas WHERE id_reserva=s.id_reserva; END IF;
+ IF lote IS NULL THEN RAISE EXCEPTION 'OPERACION_NO_EXISTE|No existe la operación.'; END IF;
+ SELECT id_estado_lote INTO estado_lote FROM public.inm_lotes WHERE id_lote=lote FOR UPDATE;
+ SELECT * INTO s FROM public.crm_solicitudes_anulacion WHERE id_solicitud=p_solicitud FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM public.crm_anulaciones_evidencias_legales e WHERE e.id_solicitud=p_solicitud AND e.detalles ? 'eliminacionPendiente') THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Complete la eliminación pendiente de documentos antes de continuar.'; END IF;
+ IF s.estado<>'APROBADA' OR s.version<>p_version THEN RAISE EXCEPTION 'VERSION_DESACTUALIZADA|Solo se ejecuta una aprobación vigente.'; END IF;
+ -- La Gerencia autorizada puede ejecutar su propia solicitud simple aprobada.
+ IF s.requiere_revision_legal THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|La resolución contractual requiere una ejecución jurídica específica.'; END IF;
+ IF s.tipo_operacion='VENTA' THEN
+   PERFORM 1 FROM public.ven_ventas WHERE id_venta=s.id_venta FOR UPDATE;
+   PERFORM 1 FROM public.ven_ventas_medios_pago WHERE id_venta=s.id_venta FOR UPDATE;
+   PERFORM 1 FROM public.ven_contratos WHERE id_venta=s.id_venta FOR UPDATE;
+   PERFORM 1 FROM public.pag_planes_pago WHERE id_venta=s.id_venta FOR UPDATE;
+   SELECT e.codigo INTO estado_op FROM public.ven_ventas v JOIN public.cfg_estados_venta e USING(id_estado_venta) WHERE v.id_venta=s.id_venta;
+   SELECT c.id_contrato,e.codigo INTO contrato,estado_contrato FROM public.ven_contratos c JOIN public.cfg_estados_contrato e USING(id_estado_contrato) WHERE c.id_venta=s.id_venta ORDER BY c.id_contrato DESC LIMIT 1;
+   IF estado_op<>'PENDIENTE' OR estado_contrato IS DISTINCT FROM 'PENDIENTE_FIRMA' OR EXISTS(SELECT 1 FROM public.ven_contratos c WHERE c.id_venta=s.id_venta AND c.fecha_firma IS NOT NULL) OR EXISTS(SELECT 1 FROM public.ven_contratos_aprobaciones a JOIN public.ven_contratos c USING(id_contrato) WHERE c.id_venta=s.id_venta AND a.firma_revisada) THEN RAISE EXCEPTION 'OPERACION_NO_SOLICITABLE|La venta o contrato requieren resolución especializada.'; END IF;
+ ELSE
+   PERFORM 1 FROM public.ven_reservas WHERE id_reserva=s.id_reserva FOR UPDATE;
+   SELECT e.codigo INTO estado_op FROM public.ven_reservas r JOIN public.cfg_estados_reserva e USING(id_estado_reserva) WHERE r.id_reserva=s.id_reserva;
+   IF estado_op NOT IN ('PENDIENTE','VIGENTE') OR EXISTS(SELECT 1 FROM public.ven_reservas WHERE id_reserva=s.id_reserva AND fecha_vencimiento<=now()) OR EXISTS(SELECT 1 FROM public.ven_separaciones_grupo_lotes_v1 WHERE id_reserva=s.id_reserva) OR EXISTS(SELECT 1 FROM public.ven_ventas v JOIN public.cfg_estados_venta e USING(id_estado_venta) WHERE v.id_lote=lote AND e.codigo<>'ANULADA') OR EXISTS(SELECT 1 FROM public.ven_reservas r JOIN public.cfg_estados_reserva e USING(id_estado_reserva) WHERE r.id_lote=lote AND r.id_reserva<>s.id_reserva AND e.codigo IN ('PENDIENTE','VIGENTE')) THEN RAISE EXCEPTION 'OPERACION_NO_SOLICITABLE|La separación requiere gestión integral o vencimiento automático.'; END IF;
+ END IF;
+ resumen:=public.fn_crm_resumen_financiero_anulacion_v1(s.tipo_operacion,coalesce(s.id_venta,s.id_reserva));
+ IF (resumen->>'pagosHistoricos')::bigint>0 OR (resumen->>'vouchersHistoricos')::bigint>0 OR (resumen->>'comprobantesVenta')::bigint>0 OR (resumen->>'importeDeclarado')::numeric>0 OR (resumen->>'cuotasHistoricas')::bigint>0 THEN
+   RAISE EXCEPTION 'REVISION_OBLIGATORIA|Hay dinero, comprobantes o financiación; no se puede liberar el lote sin liquidación.';
+ END IF;
+ IF s.requiere_revision_financiera AND NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_revisiones r WHERE r.id_revision=(SELECT max(r2.id_revision) FROM public.crm_anulaciones_revisiones r2 WHERE r2.id_solicitud=s.id_solicitud AND r2.tipo_revision='FINANCIERA') AND r.resultado='CONFORME' AND r.detalle_revision->>'huella'=resumen->>'huella' AND r.id_usuario_revisor<>p_actor AND public.fn_usuario_tiene_permiso_seguridad(r.id_usuario_revisor,'annulments.review_finance'::varchar)) THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|El dictamen financiero no está vigente.'; END IF;
+ IF s.tipo_operacion='VENTA' THEN
+  resultado:=public.sp_crm_cancelar_venta_pendiente_v6(p_actor,s.id_venta,left(motivo,250)::varchar);
+  IF NOT coalesce((resultado->>'success')::boolean,false) THEN RAISE EXCEPTION 'OPERACION_INVALIDA|No se pudo ejecutar la cancelación.'; END IF;
+ ELSE
+  SELECT id_estado_lote INTO STRICT disponible FROM public.cfg_estados_lote WHERE codigo='DISPONIBLE' AND activo;
+  IF NOT EXISTS(SELECT 1 FROM public.cfg_estados_lote WHERE id_estado_lote=estado_lote AND codigo='RESERVADO') THEN RAISE EXCEPTION 'OPERACION_INVALIDA|El lote ya no está reservado.'; END IF;
+  UPDATE public.ven_reservas SET id_estado_reserva=(SELECT id_estado_reserva FROM public.cfg_estados_reserva WHERE codigo='CANCELADA' AND activo),fecha_actualizacion=now() WHERE id_reserva=s.id_reserva;
+  UPDATE public.inm_lotes SET id_estado_lote=disponible,fecha_actualizacion=now() WHERE id_lote=lote;
+  INSERT INTO public.inm_lotes_historial_estado(id_lote,id_estado_anterior,id_estado_nuevo,motivo,fecha_cambio,id_usuario) VALUES(lote,estado_lote,disponible,left(motivo,255),now(),p_actor);
+  resultado:=jsonb_build_object('estadoReserva','CANCELADA','estadoLote','DISPONIBLE');
+ END IF;
+ UPDATE public.crm_solicitudes_anulacion SET estado='EJECUTADA',id_usuario_ejecucion=p_actor,fecha_ejecucion=now(),fecha_actualizacion=now(),version=version+1 WHERE id_solicitud=s.id_solicitud;
+ INSERT INTO public.crm_anulaciones_historial(id_solicitud,tipo_operacion,id_reserva,id_venta,id_contrato,evento,origen,id_usuario_actor,motivo,estado_anterior_operacion,estado_nuevo_operacion,estados_antes,estados_despues,impacto_financiero,detalles)
+ VALUES(s.id_solicitud,s.tipo_operacion,s.id_reserva,s.id_venta,contrato,'ANULACION_EJECUTADA','USUARIO',p_actor,motivo,estado_op,CASE WHEN s.tipo_operacion='VENTA' THEN 'ANULADA' ELSE 'CANCELADA' END,jsonb_build_object('solicitud','APROBADA','operacion',estado_op),resultado||jsonb_build_object('solicitud','EJECUTADA'),resumen-'huella',jsonb_build_object('sinAbonos',true));
+ RETURN jsonb_build_object('success',true,'idSolicitud',s.id_solicitud,'estadoSolicitud','EJECUTADA','version',s.version+1,'mensaje','Anulación comercial ejecutada sin afectar movimientos financieros.');
+END $function$;
 COMMIT;
