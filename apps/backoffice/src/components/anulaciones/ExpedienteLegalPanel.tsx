@@ -4,6 +4,7 @@ import { FileText, RefreshCw, UploadCloud, ExternalLink, Trash2 } from 'lucide-r
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Select } from '../ui/Field';
+import { Modal } from '../ui/Modal';
 import { anulacionesBackend, type EvidenciaLegal, type TipoDocumentoLegal } from '../../services/anulacionesBackend';
 
 const TITULOS: Record<TipoDocumentoLegal, string> = {
@@ -16,13 +17,12 @@ const TITULOS: Record<TipoDocumentoLegal, string> = {
 };
 
 export function ExpedienteLegalPanel({
-  idSolicitud, puedeCargar, seleccion, onSeleccionar, tiposSeleccionables, tiposCarga
+  idSolicitud, puedeCargar, onEvidencias, tiposCarga, bloqueado=false
 }: {
   idSolicitud: number;
   puedeCargar: boolean;
-  seleccion?: number | null;
-  onSeleccionar?: (id: number | null) => void;
-  tiposSeleccionables?: TipoDocumentoLegal[];
+  onEvidencias?: (items: EvidenciaLegal[]) => void;
+  bloqueado?: boolean;
   tiposCarga?:TipoDocumentoLegal[];
 }) {
   const [items, setItems] = useState<EvidenciaLegal[]>([]);
@@ -34,11 +34,13 @@ export function ExpedienteLegalPanel({
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [borrando,setBorrando]=useState<number|null>(null);
+  const [porEliminar,setPorEliminar]=useState<EvidenciaLegal|null>(null);
   const [abriendo, setAbriendo] = useState<number | null>(null);
 
   useEffect(() => {
     let vigente = true;
     setCargando(true);
+    onEvidencias?.([]);
     setError(null);
     anulacionesBackend.evidencias(idSolicitud)
       .then((r) => {
@@ -47,6 +49,7 @@ export function ExpedienteLegalPanel({
             throw new Error('Respuesta de expediente inconsistente.');
           }
           setItems(r.items);
+          onEvidencias?.(r.items);
         }
       })
       .catch((err: unknown) => {
@@ -54,31 +57,32 @@ export function ExpedienteLegalPanel({
       })
       .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
-  }, [idSolicitud, revision]);
+  }, [idSolicitud, revision, onEvidencias]);
 
   const subir = async () => {
-    if (!archivo || subiendo) return;
+    if (!archivo || subiendo || bloqueado || borrando!==null) return;
+    onEvidencias?.([]);
     setSubiendo(true);
     try {
       await anulacionesBackend.subirEvidencia(idSolicitud, tipo, archivo);
       setArchivo(null);
       toast.success('Documento incorporado al expediente. Pendiente de verificación según su tipo.');
-      setRevision((r) => r + 1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo registrar el documento.');
     } finally {
       setSubiendo(false);
+      setRevision(r=>r+1);
     }
   };
 
   const eliminar=async(item:EvidenciaLegal)=>{
-    if(borrando!==null||!item.puedeEliminar)return;
-    if(!window.confirm('¿Eliminar definitivamente este documento del expediente y del almacenamiento privado?'))return;
+    if(borrando!==null||subiendo||bloqueado||!item.puedeEliminar)return;
+    onEvidencias?.([]);
     setBorrando(item.idEvidencia);
     try {
       const r=await anulacionesBackend.eliminarEvidencia(idSolicitud,item.idEvidencia);
       if(!r.success)throw new Error(r.mensaje||'No se confirmó la eliminación.');
-      if(seleccion===item.idEvidencia)onSeleccionar?.(null);
+      setPorEliminar(null);
       toast.success('Documento eliminado definitivamente.');
     }catch(err){toast.error(err instanceof Error?err.message:'No se pudo eliminar el documento.');}
     finally{setBorrando(null);setRevision(r=>r+1);}
@@ -104,12 +108,13 @@ export function ExpedienteLegalPanel({
   };
 
   return (
+    <>
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-900">
           <FileText className="h-4 w-4" /> Documentación del expediente
         </h3>
-        <Button size="sm" icon={RefreshCw} disabled={cargando} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
+        <Button size="sm" icon={RefreshCw} disabled={cargando||bloqueado||subiendo||borrando!==null} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
       </div>
       <p className="mb-4 text-xs text-brand-600">
         Adjunta los documentos reales que respaldan el expediente: informe de Legal, acuerdo o comunicación de resolución, sustento de cierre y, si se autorizó un reembolso, comprobante del egreso. Los archivos son privados y subirlos no equivale a aprobarlos.
@@ -119,8 +124,6 @@ export function ExpedienteLegalPanel({
           items.length === 0 ? <p className="text-sm text-brand-600">Todavía no hay documentos registrados.</p> :
             <ul className="space-y-2">
               {items.map((item) => {
-                const sirveParaConforme = item.archivoDisponible &&
-                  (tiposSeleccionables??['INFORME_LEGAL','ACUERDO_RESOLUCION']).includes(item.tipoDocumento);
                 return <li key={item.idEvidencia} className="rounded-md border border-brand-100 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -131,40 +134,39 @@ export function ExpedienteLegalPanel({
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {onSeleccionar && sirveParaConforme && <label className="flex items-center gap-1 text-xs">
-                        <input type="radio" name={`dictamen-pdf-${idSolicitud}`}
-                          checked={seleccion === item.idEvidencia}
-                          onChange={() => onSeleccionar(item.idEvidencia)} />
-                        Seleccionar evidencia
-                      </label>}
                       <Button size="sm" icon={ExternalLink}
                         disabled={!item.archivoDisponible || abriendo !== null}
                         onClick={() => void abrir(item)}>
                         {abriendo === item.idEvidencia ? 'Abriendo…' : 'Ver archivo'}
                       </Button>
-                      {item.puedeEliminar&&<button type="button" title={item.eliminacionPendiente?'Reintentar eliminación':'Eliminar documento'} aria-label={`Eliminar ${item.nombreOriginal}`} disabled={borrando!==null||subiendo} onClick={()=>void eliminar(item)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-rose-100 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4"/></button>}
+                      {item.puedeEliminar&&<button type="button" title={item.eliminacionPendiente?'Reintentar eliminación':'Eliminar documento'} aria-label={`Eliminar ${item.nombreOriginal}`} disabled={borrando!==null||subiendo||bloqueado||cargando} onClick={()=>setPorEliminar(item)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-rose-100 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4"/></button>}
                     </div>
                   </div>
                 </li>;
               })}
             </ul>}
-      {!puedeCargar&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Los revisores pueden consultarlos y seleccionar la evidencia correspondiente.</p>}
+      {!puedeCargar&&<p className="mt-3 text-xs text-brand-500">Gerencia carga los documentos desde este expediente cuando la etapa lo permite. Todos los documentos registrados forman parte del expediente. El sistema identifica automáticamente los respaldos válidos para cada etapa.</p>}
       {puedeCargar && <div className="mt-4 space-y-3 border-t border-brand-100 pt-4">
         <p className="text-sm font-semibold text-brand-800">Adjuntar documento (Gerencia)</p>
         <Select aria-label="Tipo de documento legal" value={tipo}
-          onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo}>
+          onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo||bloqueado||borrando!==null}>
           {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{TITULOS[k]}</option>)}
         </Select>
         <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Documento del expediente"
-          disabled={subiendo} className="block w-full text-xs" onChange={(e) => {
+          disabled={subiendo||bloqueado||borrando!==null} className="block w-full text-xs" onChange={(e) => {
             setArchivo(e.target.files?.[0] ?? null);
             e.currentTarget.value = '';
           }} />
         <p className="text-xs text-brand-500">Selecciona el tipo de documento y un PDF, JPG, PNG o WebP de hasta 10 MB desde tu equipo. No se generan estos documentos automáticamente.</p>
         {archivo && <p className="break-all text-xs text-brand-500">Seleccionado: {archivo.name}</p>}
-        <Button icon={UploadCloud} variant="primary" disabled={!archivo || subiendo}
+        <Button icon={UploadCloud} variant="primary" disabled={!archivo || subiendo || bloqueado || borrando!==null}
           onClick={() => void subir()}>{subiendo ? 'Registrando…' : 'Subir y registrar evidencia'}</Button>
       </div>}
     </Card>
+    <Modal open={porEliminar!==null} onClose={()=>{if(borrando===null)setPorEliminar(null)}} title="Eliminar documento" description="Esta acción no se puede deshacer." width="max-w-md" footer={<><Button disabled={borrando!==null} onClick={()=>setPorEliminar(null)}>Cancelar</Button><Button variant="danger" icon={Trash2} disabled={borrando!==null||bloqueado||!porEliminar} onClick={()=>{if(porEliminar)void eliminar(porEliminar)}}>{borrando!==null?'Eliminando…':'Eliminar definitivamente'}</Button></>}>
+      <p className="text-sm leading-relaxed text-brand-700">Se eliminará el archivo del expediente y del almacenamiento privado. Se conservará el registro de auditoría de esta acción.</p>
+      <p className="mt-3 break-all rounded-md border border-brand-100 bg-brand-50 p-3 text-sm font-medium text-brand-900">{porEliminar?.nombreOriginal}</p>
+    </Modal>
+    </>
   );
 }
