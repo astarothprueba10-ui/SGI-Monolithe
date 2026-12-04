@@ -43,7 +43,10 @@ BEGIN
  SELECT * INTO s FROM public.crm_solicitudes_anulacion WHERE id_solicitud=p_solicitud FOR UPDATE;
  IF NOT FOUND OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.approve'::varchar),false) OR NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.view'::varchar),false) OR NOT coalesce(public.fn_crm_puede_consultar_operacion_anulacion_v1(p_actor,s.tipo_operacion,coalesce(s.id_venta,s.id_reserva)),false) THEN RAISE EXCEPTION 'DENEGADO|Expediente fuera de alcance.'; END IF;
  SELECT * INTO e FROM public.crm_anulaciones_evidencias_legales WHERE id_solicitud=p_solicitud AND id_evidencia=p_evidencia FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'EVIDENCIA_NO_EXISTE|Documento no disponible.'; END IF;
+ IF NOT FOUND THEN
+  IF p_confirmar AND EXISTS(SELECT 1 FROM public.crm_anulaciones_historial h WHERE h.id_solicitud=p_solicitud AND h.evento='EVIDENCIA_ELIMINADA' AND h.detalles->>'idEvidencia'=p_evidencia::text) THEN RETURN jsonb_build_object('success',true,'mensaje','Documento ya eliminado.'); END IF;
+  RAISE EXCEPTION 'EVIDENCIA_NO_EXISTE|Documento no disponible.';
+ END IF;
  IF NOT sgi_finanzas_privado.fn_anulacion_evidencia_eliminable_v1(p_actor,p_solicitud,p_evidencia) THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|El documento respalda una actuación registrada o el expediente está cerrado.'; END IF;
  IF p_confirmar THEN
   IF NOT (e.detalles ? 'eliminacionPendiente') OR EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id=e.bucket AND o.name=e.clave_archivo) THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|El archivo todavía no se ha eliminado del almacenamiento.'; END IF;
@@ -688,6 +691,7 @@ BEGIN
    IF li.devolucion>0 THEN
     IF NOT sgi_finanzas_privado.fn_anulacion_evidencia_v1(p_solicitud,p_evidencia,'COMPROBANTE_DEVOLUCION') OR p_cuenta IS NULL OR p_fecha IS NULL OR p_fecha>v_fecha OR p_fecha<(z.fecha_autorizacion AT TIME ZONE 'America/Lima')::date OR length(v_ref) NOT BETWEEN 3 AND 100 THEN RAISE EXCEPTION 'EVIDENCIA_REQUERIDA|Acredite el reembolso realizado después de la autorización, con cuenta, fecha y referencia.'; END IF;
     SELECT e.hash_sha256,e.id_usuario_registro INTO v_hash,v_doc_actor FROM public.crm_anulaciones_evidencias_legales e WHERE e.id_evidencia=p_evidencia;
+    IF NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_evidencias_legales e WHERE e.id_evidencia=p_evidencia AND e.fecha_registro>=z.fecha_autorizacion) THEN RAISE EXCEPTION 'EVIDENCIA_REQUERIDA|Adjunte el comprobante real después de autorizar la devolución.'; END IF;
     IF v_doc_actor=p_actor THEN RAISE EXCEPTION 'DENEGADO|La comprobación del egreso exige un segundo usuario.'; END IF;
     PERFORM 1 FROM public.fin_cuentas_financieras c JOIN public.cfg_monedas m USING(id_moneda) WHERE c.id_cuenta_financiera=p_cuenta AND c.activo AND c.permite_egresos AND c.fecha_cierre IS NULL AND m.codigo=li.moneda AND c.codigo NOT ILIKE 'DEMO-%' FOR UPDATE OF c;
     IF NOT FOUND THEN RAISE EXCEPTION 'CUENTA_NO_APTA|Cuenta de egreso no habilitada o moneda incorrecta.'; END IF;
