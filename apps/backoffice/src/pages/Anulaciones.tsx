@@ -14,7 +14,7 @@ import { crmBackend, type CrmOperacionItem } from '../services/crmBackend';
 import { RegularizacionPanel } from '../components/anulaciones/RegularizacionPanel';
 import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalPanel';
 import {
-  anulacionesBackend, type AccionGerencia, type RegularizacionAnulacion,
+  anulacionesBackend, evidenciasValidas, type EvidenciaLegal, type AccionGerencia, type RegularizacionAnulacion,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
   type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion, type PropuestaLiquidacionAnulacion
 } from '../services/anulacionesBackend';
@@ -116,7 +116,8 @@ export function Anulaciones() {
   const [revision, setRevision] = useState(0);
   const [seleccion, setSeleccion] = useState<Expediente | null>(null);
   const [historial, setHistorial] = useState<EventoAnulacion[]>([]);
-  const [idEvidencia, setIdEvidencia] = useState<number | null>(null);
+  const [documentosLegales, setDocumentosLegales] = useState<EvidenciaLegal[]>([]);
+  const idEvidencia=seleccion?evidenciasValidas(documentosLegales,seleccion.idSolicitud,['INFORME_LEGAL','ACUERDO_RESOLUCION'])[0]?.idEvidencia??null:null;
   const [accion, setAccion] = useState<AccionGerencia>('INICIAR_REVISION');
   const [resultado, setResultado] = useState<ResultadoRevision>('OBSERVADA');
   const [sustento, setSustento] = useState('');
@@ -224,7 +225,7 @@ export function Anulaciones() {
     setAccion(opciones.some(a => a.codigo === preferida) ? preferida : opciones[0]?.codigo ?? 'RECHAZAR');
     setResultado('CONFORME');
     setSustento('');
-    setIdEvidencia(null);
+    setDocumentosLegales([]);
     setModoRetencion('MONTO'); setRetencion(e.liquidacion ? String(e.liquidacion.retencion) : e.resumenFinanciero?.importeConfirmado === 0 ? '0' : ''); setSustentoLiquidacion(e.liquidacion?.sustento ?? '');
   };
 
@@ -301,7 +302,7 @@ export function Anulaciones() {
       return;
     }
     if (tab === 'legal' && resultado === 'CONFORME' && !idEvidencia) {
-      toast.error('Para un dictamen conforme selecciona un informe o acuerdo legal registrado.');
+      toast.error('Para un dictamen conforme adjunta un informe o acuerdo legal válido.');
       return;
     }
     if((tab==='legal'&&!legal)||(tab==='finanzas'&&!finanzas)){toast.error('Esta bandeja es de consulta para Gerencia.');return;}
@@ -708,8 +709,8 @@ export function Anulaciones() {
           <ExpedienteLegalPanel key={seleccion.idSolicitud}
             idSolicitud={seleccion.idSolicitud}
             puedeCargar={gerencia && can('annulments.approve') && seleccion.estado === 'PENDIENTE_LEGAL'}
-            seleccion={idEvidencia}
-            onSeleccionar={tab === 'legal' ? setIdEvidencia : undefined} />}
+            bloqueado={guardando}
+            onEvidencias={setDocumentosLegales} />}
 
         {tab==='regularizacion'&&seleccion.estado==='APROBADA'&&gerencia&&esEjecucionSimple(seleccion)?<Card className="p-4"><p className="text-sm text-brand-700">Esta operación no requiere liquidación. Ejecuta el cierre desde Anulaciones comerciales.</p><Button className="mt-3" onClick={()=>{setTab('solicitudes');setAccion('EJECUTAR');}}>Ir a ejecutar anulación</Button></Card>:tab === 'regularizacion' && <RegularizacionPanel key={seleccion.idSolicitud + '-' + seleccion.version} caso={seleccion} puedeAdjuntar={gerencia && can('annulments.approve')} gerencia={gerencia && can('annulments.approve')} finanzas={finanzas && Number(user.id)!==seleccion.idUsuarioSolicitante} legal={legal && Number(user.id)!==seleccion.idUsuarioSolicitante} onBusy={setGuardando} onDone={() => { setSeleccion(null); setRevision(x => x + 1); window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas')); }} />}
         {historial.length > 0 && <Card className="p-4">
@@ -745,8 +746,7 @@ export function Anulaciones() {
                 className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm" />
             </label>
             {tab === 'legal' && resultado === 'CONFORME' && <p className="text-xs text-amber-800">
-              Selecciona arriba el PDF de informe legal o acuerdo de resolución. Sin documento verificable
-              no se admite conformidad.
+              Adjunta arriba un informe legal o acuerdo de resolución válido. El sistema reconoce automáticamente los respaldos disponibles. Sin documento verificable no se admite conformidad.
             </p>}
             <div className="flex justify-end">
               <Button type="submit" variant="primary"
