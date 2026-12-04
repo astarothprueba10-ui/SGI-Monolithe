@@ -34,7 +34,7 @@ export function RegularizacionPanel({caso,gerencia,finanzas,legal,puedeAdjuntar=
  const pendientes:string[]=[];
  if(documentos.some(d=>d.eliminacionPendiente))pendientes.push('Completa la eliminación pendiente de documentos antes de continuar.');
  if(accion==='LEGAL'&&!mecanismo)pendientes.push('Indica el mecanismo de cierre.');
- if(accion==='LEGAL'&&!evidencia)pendientes.push('Adjunta un sustento de cierre válido.');
+ if(accion==='LEGAL'&&!evidencia)pendientes.push(documentos.some(d=>d.tipoDocumento==='COMPROBANTE_DEVOLUCION')?'En Documentación del expediente falta un sustento de cierre. El comprobante de devolución no sustituye ese documento.':`En Documentación del expediente, adjunta un ${comercial?'sustento de cierre comercial':'sustento jurídico de cierre'} válido.`);
  if(requiereEgreso&&!evidencia)pendientes.push('Adjunta el comprobante real posterior a la autorización.');
  if(requiereEgreso&&(!cuenta||!fecha||referencia.trim().length<3))pendientes.push('Completa cuenta, fecha y referencia del egreso.');
  if(sustento.trim().length<40)pendientes.push('Escribe un sustento de al menos 40 caracteres.');
@@ -65,7 +65,7 @@ export function RegularizacionPanel({caso,gerencia,finanzas,legal,puedeAdjuntar=
    {z?.autorizada&&!z.liquidada&&<p className="mt-3 text-sm text-brand-700">{Number(l?.devolucion??0)>0?'Tras realizar el reembolso autorizado, Gerencia adjunta el comprobante y Finanzas verifica el egreso.':'Finanzas verifica la liquidación sin egreso.'}</p>}
    {z?.cerrada&&<p className="mt-3 text-sm font-semibold text-emerald-700">Expediente regularizado y cerrado.</p>}
   </Card>
-  <ExpedienteLegalPanel key={caso.idSolicitud+'-regularizacion'} idSolicitud={caso.idSolicitud} puedeCargar={puedeAdjuntar&&!z?.cerrada&&(!z?.autorizada||(!z.liquidada&&Number(l?.devolucion??0)>0))} tiposCarga={z?.autorizada&&!z.liquidada&&Number(l?.devolucion??0)>0?['COMPROBANTE_DEVOLUCION']:['SUSTENTO_CIERRE']} onEvidencias={setDocumentos} bloqueado={guardando}/>
+  <ExpedienteLegalPanel key={caso.idSolicitud+'-regularizacion'} idSolicitud={caso.idSolicitud} puedeCargar={puedeAdjuntar&&!z?.cerrada&&(!z?.autorizada||(!z.liquidada&&Number(l?.devolucion??0)>0))} tiposCarga={z?.autorizada&&!z.liquidada&&Number(l?.devolucion??0)>0?['COMPROBANTE_DEVOLUCION']:['SUSTENTO_CIERRE']} onEvidencias={setDocumentos} bloqueado={guardando} sustentoComercial={comercial} requisitoActual={accion==='LEGAL'?{tipo:'SUSTENTO_CIERRE',idsValidos:respaldos.map(d=>d.idEvidencia),descripcion:comercial?'Adjunta aquí el documento que respalda la cancelación o desistimiento de la separación. Un comprobante de devolución corresponde a una etapa posterior.':'Adjunta aquí el documento que acredita el cierre jurídico.'}:requiereEgreso?{tipo:'COMPROBANTE_DEVOLUCION',idsValidos:respaldos.map(d=>d.idEvidencia),descripcion:'Adjunta aquí el comprobante del egreso real, registrado después de la autorización de Gerencia.'}:undefined}/>
   {accion&&<form onSubmit={e=>void enviar(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
     <h3 className="text-sm font-semibold text-brand-900">Siguiente acción</h3>
     <Select aria-label="Acción de regularización" value={accion} disabled={guardando} onChange={e=>{setElegida(e.target.value as AccionRegularizacion);setConfirmado(false);setSustento('')}}>{acciones.map(a=><option key={a} value={a}>{etiquetaAccion(a)}</option>)}</Select>
