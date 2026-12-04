@@ -540,6 +540,13 @@ public class CrmVentaController {
                                 .body(enlace);
         }
 
+        @PostMapping("/separaciones/vouchers/{idVoucher}/observar")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
+        public JsonNode observarSeparacionIndividual(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+                @Valid @RequestBody CancelarVentaPendienteRequest request) {
+            return service.observarSeparacionIndividual(obtenerActor(jwt),idVoucher,request);
+        }
+
         @PutMapping("/separaciones/vouchers/{idVoucher}/decision")
         @PreAuthorize("hasAuthority('finance.edit')")
         public JsonNode revisarVoucherSeparacion(

@@ -56,7 +56,8 @@ export function ComprobanteSeparacionPreview({idReserva,puedeSubsanar=false,vist
           <div className="text-right"><p className="font-semibold text-sm">{formatSoles(v.montoAbono)}</p>{datos.agrupada&&!vistaGrupo&&<p className="text-xs text-brand-500">Asignado a este lote: {formatSoles(v.montoLote)}</p>}</div>
         </div>
         <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-brand-800 underline disabled:opacity-50" disabled={abriendo!==null} onClick={()=>void abrir(v.idVoucher)}>{abriendo===v.idVoucher?'Abriendo…':'Ver archivo original'}<ExternalLinkIcon className="h-3 w-3"/></button>
-        {puedeSubsanar&&datos.agrupada&&v.estado==='RECHAZADO'&&<div className="border-t border-brand-100 pt-2">
+        {v.motivo&&<p className="rounded bg-amber-50 p-2 text-xs text-amber-900">Motivo: {v.motivo}</p>}
+         {puedeSubsanar&&((datos.agrupada&&v.estado==='RECHAZADO')||v.estado==='OBSERVADO')&&<div className="border-t border-brand-100 pt-2">
           {subsanando===v.idVoucher?<div className="space-y-2">
             <p className="text-xs text-brand-600">Reemplaza únicamente el comprobante de este abono. Se conserva su importe y referencia, y Finanzas debe aprobarlo nuevamente.</p>
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={guardando} onChange={e=>setArchivo(e.target.files?.[0]??null)} className="block w-full text-xs"/>

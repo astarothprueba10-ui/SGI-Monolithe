@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircleIcon, XCircleIcon, EyeIcon } from 'lucide-react';
+import { CheckCircleIcon, XCircleIcon, EyeIcon, AlertTriangleIcon } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
 import { Select, Input } from '../ui/Field';
@@ -35,6 +35,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   const [rejectMotive, setRejectMotive] = useState('');
   const [rejectNotes, setRejectNotes] = useState('');
   const [processingAction, setProcessingAction] = useState(false);
+  const [observando,setObservando]=useState(false);
 
   // Modal Confirmar Aprobacion
   const [approvingItem, setApprovingItem] = useState<CrmSeparacionVoucherItem | null>(null);
@@ -126,12 +127,18 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
 
   const handleReject = async () => {
     if (!rejectingItem) return;
-    if (!rejectMotive.trim() || rejectMotive.trim().length < 5) {
+    if (processingAction || !rejectMotive.trim() || rejectMotive.trim().length < (observando?10:5)) {
       toast.error('Debe indicar un motivo claro de rechazo (minimo 5 caracteres).');
       return;
     }
     setProcessingAction(true);
     try {
+      if(observando&&!rejectingItem.id_grupo){
+        await crmBackend.observarSeparacionIndividual(rejectingItem.id_voucher,rejectMotive);
+        toast.success('Separación observada; se conserva la reserva.');
+        setRejectingItem(null);setRejectMotive('');setRejectNotes('');setRevision(n=>n+1);onCambio?.();
+        window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));return;
+      }
       const resultado=await crmBackend.revisarVoucherSeparacion(rejectingItem.id_voucher, {
         aprobar: false,
         motivo: rejectMotive.trim(),
@@ -206,15 +213,16 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         title="Detalle del cobro de separación" description={detalle?.codigo_voucher}
         footer={<div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="secondary" onClick={()=>setDetalle(null)}>Cerrar</Button>
-          {detalle?.estado_voucher==='PENDIENTE'&&<Gate permission="finance.edit">
-            <Button variant="danger" icon={XCircleIcon} onClick={()=>{setRejectingItem(detalle);setRejectMotive('');setRejectNotes('');setDetalle(null);}}>Rechazar</Button>
-            <Button variant="primary" icon={CheckCircleIcon} onClick={()=>{setApprovingItem(detalle);setDetalle(null);}}>Confirmar cobro</Button>
+          {detalle?.estado_voucher==='PENDIENTE'&&detalle.activo!==false&&<Gate permission="finance.edit">
+            {!detalle.id_grupo&&!detalle.observado&&<Button variant="secondary" icon={AlertTriangleIcon} onClick={()=>{setObservando(true);setRejectingItem(detalle);setRejectMotive('');setRejectNotes('');setDetalle(null);}}>Observar</Button>}
+            <Button variant="danger" icon={XCircleIcon} onClick={()=>{setObservando(false);setRejectingItem(detalle);setRejectMotive('');setRejectNotes('');setDetalle(null);}}>{detalle.id_grupo?'Observar abono':'Rechazar'}</Button>
+            {!detalle.observado&&<Button variant="primary" icon={CheckCircleIcon} onClick={()=>{setApprovingItem(detalle);setDetalle(null);}}>Confirmar cobro</Button>}
           </Gate>}
         </div>}>
         {detalle&&<div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto)}</p>
-            <StatusBadge status={detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={detalle.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/>
+            <StatusBadge status={detalle.activo===false?'Histórico':detalle.observado?'Observado':detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='APROBADO'?'Aprobado':'Rechazado'} className={detalle.estado_voucher==='PENDIENTE'?'bg-amber-50 text-amber-800 border-amber-200':''}/>
           </div>
           <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div><dt className="text-xs text-brand-500">Cliente</dt><dd className="font-medium text-brand-900">{detalle.nombre_cliente}</dd></div>
@@ -274,8 +282,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       <Modal
         open={rejectingItem !== null}
         onClose={() => setRejectingItem(null)}
-        title="Rechazar Comprobante de Separacion"
-        description={rejectingItem?.id_grupo?'Se rechaza este abono. Los lotes quedarán retenidos para revisión de la operación completa.':'Se anulará el pago y cancelará la separación, según las reglas vigentes.'}
+        title={observando?'Observar comprobante de separación':rejectingItem?.id_grupo?'Observar abono de separación':'Rechazar comprobante de separación'}
+        description={observando?'El lote conserva la reserva y su plazo original; Comercial debe subsanar.':rejectingItem?.id_grupo?'Se rechaza este abono. Los lotes quedarán retenidos para revisión de la operación completa.':'Se anulará el pago y cancelará la separación, según las reglas vigentes.'}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRejectingItem(null)}>
@@ -283,10 +291,10 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             </Button>
             <Button
               variant="danger"
-              disabled={processingAction || !rejectMotive.trim() || rejectMotive.trim().length < 5}
+              disabled={processingAction || !rejectMotive.trim() || rejectMotive.trim().length < (observando?10:5)}
               onClick={handleReject}
             >
-              {processingAction ? 'Procesando...' : 'Confirmar Rechazo'}
+              {processingAction ? 'Procesando...' : observando||rejectingItem?.id_grupo?'Registrar observación':'Confirmar rechazo'}
             </Button>
           </div>
         }
@@ -295,7 +303,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
           <div className="space-y-3 text-xs">
             <div>
               <label className="mb-1 block font-medium text-brand-700">
-                Motivo del Rechazo * (Minimo 5 caracteres)
+                {observando?'Motivo de observación (mínimo 10 caracteres)':'Motivo de la decisión (mínimo 5 caracteres)'}
               </label>
               <Input
                 type="text"
@@ -316,7 +324,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
               />
             </div>
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-900">
-              {rejectingItem.id_grupo?'El voucher pasará a RECHAZADO y este pago a ANULADO. No se liberarán automáticamente los lotes ni se anularán los demás abonos.':'El voucher pasa a RECHAZADO, el pago a ANULADO y la separación a CANCELADA.'}
+              {observando?'La observación no invalida el pago ni reconoce dinero. Se conserva el plazo de la reserva.':rejectingItem.id_grupo?'El voucher pasará a RECHAZADO y este pago a ANULADO. No se liberarán automáticamente los lotes ni se anularán los demás abonos.':'El voucher pasa a RECHAZADO, el pago a ANULADO y la separación a CANCELADA.'}
             </div>
           </div>
         )}

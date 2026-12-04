@@ -356,6 +356,7 @@ export interface CrmSeparacionUpload {
 }
 
 export interface CrmSeparacionVoucherItem {
+  activo?:boolean; observado?:boolean; motivo_observacion?:string|null;
   id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
   proyecto?:string;
   id_grupo?:string|null;
@@ -906,7 +907,7 @@ export interface CrmSeparacionVouchersResponse {
 
 export interface CrmAbonosSeparacion {
   agrupada:boolean;
-  items:{idVoucher:number;nombreArchivo:string;tipoMime:string;montoAbono:number;montoLote:number;metodo:string;estado:string}[];
+  items:{idVoucher:number;nombreArchivo:string;tipoMime:string;montoAbono:number;montoLote:number;metodo:string;estado:string;motivo?:string|null}[];
 }
 export interface CrmObservacionCobroVenta {
   idObservacion:string;idComprobante:number|null;idDesglose:number|null;motivo:string;fecha:string;nombreArchivo:string|null;
@@ -2562,6 +2563,7 @@ export const crmBackend = {
     );
   },
 
+  observarSeparacionIndividual:(idVoucher:number,motivo:string)=>coreApi.post<{success:boolean;estado:string}>(`/crm/separaciones/vouchers/${idVoucher}/observar`,{motivo:motivo.trim()}),
   revisarVoucherSeparacion: (idVoucher: number, body: CrmRevisarVoucherInput) =>
     coreApi.put<any>(
       `/crm/separaciones/vouchers/${idVoucher}/decision`,

@@ -935,6 +935,14 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode observarSeparacionIndividual(Long actor,Long voucher,CancelarVentaPendienteRequest request) {
+        validarActor(actor);
+        if(voucher==null||voucher<=0||request==null||request.motivo()==null||request.motivo().trim().length()<10||request.motivo().trim().length()>250)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Motivo de 10 a 250 caracteres requerido.");
+        return ejecutar("SELECT public.sp_fin_observar_separacion_individual_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,voucher,request.motivo().trim());
+    }
+
+    @Transactional
     public JsonNode revisarVoucherSeparacion(
             Long actor, Long idVoucher, RevisarVoucherSeparacionRequest request) {
         validarActor(actor);
