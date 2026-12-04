@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCwIcon, EyeIcon, FileTextIcon, ArrowDownLeft, ArrowUpRight, Wallet, Clock, XCircle, Receipt, House, CalendarDays, CheckCircle, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -51,6 +51,7 @@ export function Finance() {
   const [consulta,setConsulta]=useState('');
   const [pagina,setPagina]=useState(1);
   const [revision,setRevision]=useState(0);
+  const actualizarResumen=useCallback(()=>setRevision(n=>n+1),[]);
   const [datos,setDatos]=useState<CrmHistorialFinanciero|null>(null);
   const [cargando,setCargando]=useState(true);
   const [error,setError]=useState<string|null>(null);
@@ -157,7 +158,7 @@ export function Finance() {
       </Card>
       {grafico&&rango&&!cargandoGlobal&&global?.categorias?<Card className="my-3">
         <CardHeader title="Distribución por concepto" description="Movimientos confirmados dentro del período global."/>
-        <div className="grid gap-4 p-4 sm:grid-cols-2">{(['INGRESO','EGRESO'] as const).filter(d=>tab==='movimientos'||(tab==='egresos'?d==='EGRESO':d==='INGRESO')).map(d=>{
+        <div className={'grid gap-4 p-4 '+(tab==='movimientos'?'sm:grid-cols-2':'grid-cols-1')}>{(['INGRESO','EGRESO'] as const).filter(d=>tab==='movimientos'||(tab==='egresos'?d==='EGRESO':d==='INGRESO')).map(d=>{
           const grupos=global.categorias!.filter(c=>c.direccion===d);
           const total=grupos.reduce((n,c)=>n+c.monto,0);
           return <div key={d}><p className="mb-2 text-sm font-medium text-brand-900">{d==='INGRESO'?'Ingresos':'Egresos'}</p>
@@ -197,7 +198,7 @@ export function Finance() {
         {!invalido&&cargando&&<p className="p-5 text-sm text-brand-500">Consultando movimientos…</p>}
         {!invalido&&!cargando&&!error&&datos?.total===0&&<EmptyState title="Sin movimientos" description="No hay movimientos registrados para los filtros seleccionados."/>}
         {!invalido&&!cargando&&!error&&Boolean(datos?.total)&&
-          <Table showOverflowHint={false} columnWidths={[105,215,165,230,135,155,115,125,80]}
+          <Table showOverflowHint={false} columnWidths={[145,215,165,230,135,155,115,125,80]}
             head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}<span className="block text-xs text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
@@ -245,7 +246,7 @@ export function Finance() {
           </button>})}
         </div>
       </div>
-      {subtab==='separaciones'&&<SeparacionesFinanzasPanel/>}{subtab==='ventas'&&<VentasFinanzasPanel/>}{subtab==='cuotas'&&<CuotasFinanzasPanel/>}
+      {subtab==='separaciones'&&<SeparacionesFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='ventas'&&<VentasFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='cuotas'&&<CuotasFinanzasPanel onCambio={actualizarResumen}/>}
     </Gate>}
 
   </div>;

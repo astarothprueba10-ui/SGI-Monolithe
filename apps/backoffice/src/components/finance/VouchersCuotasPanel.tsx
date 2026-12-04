@@ -25,7 +25,7 @@ const fecha=(valor:string)=>{
 };
 
 const PAGE_SIZE=15;
-export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
+export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA';onCambio?:()=>void}={}) {
   const {can}=useAuth();
   const filtros=useFiltrosSeparacion();
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
@@ -146,12 +146,12 @@ export function VouchersCuotasPanel({destino='CUOTA'}:{destino?:'CUOTA'}={}) {
     {can('finance.edit')&&<RevisarVoucherCuotaModal
       item={revisando} decision={decision}
       onClose={()=>setRevisando(null)}
-      onRevisado={()=>setRevision(n=>n+1)}
+      onRevisado={()=>{setRevision(n=>n+1);onCambio?.();}}
     />}
     {can('finance.create')&&<NuevoVoucherCuotaModal
       open={nuevoAbierto}
       onClose={()=>setNuevoAbierto(false)}
-      onRegistrado={()=>setRevision(n=>n+1)}
+      onRegistrado={()=>{setRevision(n=>n+1);onCambio?.();}}
     />}
   </section>;
 }

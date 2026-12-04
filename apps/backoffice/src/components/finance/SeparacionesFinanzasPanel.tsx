@@ -14,7 +14,7 @@ const vistas = [
 type Vista = typeof vistas[number]['id'];
 
 /** Un punto de entrada para las operaciones de separación, sin alterar sus permisos ni sus reglas SQL. */
-export function SeparacionesFinanzasPanel() {
+export function SeparacionesFinanzasPanel({onCambio}:{onCambio?:()=>void}={}) {
   const [vista, setVista] = useState<Vista>('comprobantes');
   const activa = vistas.find(v => v.id === vista)!;
   return <div className="min-w-0 space-y-4">
@@ -33,10 +33,10 @@ export function SeparacionesFinanzasPanel() {
         {vista !== 'vencidas' && <p className="text-xs text-brand-500">Confirma el cobro una vez verificado el ingreso. Por conciliar conserva los pagos anteriores todavía sin movimiento. Una separación vencida no se reactiva al conciliar.</p>}
       </div>
     </Card>
-    {vista === 'por_revisar' && <SeparacionVouchersPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}
-    {vista === 'comprobantes' && <SeparacionVouchersPanel key={vista} estadoInicial="TODOS" />}
-    {vista === 'por_conciliar' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="PENDIENTE" fijarEstado />}
-    {vista === 'conciliadas' && <ConciliacionesSeparacionPanel key={vista} estadoInicial="CONCILIADO" fijarEstado />}
+    {vista === 'por_revisar' && <SeparacionVouchersPanel onCambio={onCambio} key={vista} estadoInicial="PENDIENTE" fijarEstado />}
+    {vista === 'comprobantes' && <SeparacionVouchersPanel onCambio={onCambio} key={vista} estadoInicial="TODOS" />}
+    {vista === 'por_conciliar' && <ConciliacionesSeparacionPanel onCambio={onCambio} key={vista} estadoInicial="PENDIENTE" fijarEstado />}
+    {vista === 'conciliadas' && <ConciliacionesSeparacionPanel onCambio={onCambio} key={vista} estadoInicial="CONCILIADO" fijarEstado />}
     {vista === 'vencidas' && <ReservasVencidasPanel />}
   </div>;
 }

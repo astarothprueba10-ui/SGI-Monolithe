@@ -18,7 +18,7 @@ import { moneySeparacion, fechaSeparacion } from './separacionesFinanceFormat';
 type Estado = 'TODOS' | 'PENDIENTE' | 'CONCILIADO' | 'REQUIERE_REVISION';
 
 const PAGE_SIZE = 15;
-export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEstado = false }: { estadoInicial?: Estado; fijarEstado?: boolean } = {}) {
+export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEstado = false,onCambio }: { estadoInicial?: Estado; fijarEstado?: boolean;onCambio?:()=>void } = {}) {
     const filtros=useFiltrosSeparacion();
     const mostrarAccion=!(fijarEstado&&estadoInicial==='CONCILIADO');
     const [items, setItems] = useState<CrmConciliacionSeparacion[]>([]);
@@ -150,7 +150,7 @@ export function ConciliacionesSeparacionPanel({ estadoInicial = 'TODOS', fijarEs
                     categorias={categorias}
                     onClose={() => setPagoSeleccionado(null)}
                     onConciliado={() => {
-                        setRevision((valor) => valor + 1);
+                        setRevision((valor) => valor + 1);onCambio?.();
                     }}
                 />
             )}

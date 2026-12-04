@@ -23,7 +23,7 @@ const fecha = (value: string) =>
   new Date(value).toLocaleDateString('es-PE',{timeZone:'America/Lima'});
 const mensajeError = (e:unknown) => e instanceof Error ? e.message : 'Error de comunicación con Finanzas.';
 
-export function CobrosVentasPendientesPanel() {
+export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) {
   const { can } = useAuth();
   const filtros=useFiltrosSeparacion();
   const [tipoAbono,setTipoAbono]=useState('TODOS');
@@ -174,7 +174,7 @@ export function CobrosVentasPendientesPanel() {
         description:'Cada comprobante se aprobará y conciliará en una sola operación. Guardar la distribución todavía no confirma dinero.'
       });
       setArchivosAbiertos(null);
-      setRevision(n=>n+1);
+      setRevision(n=>n+1);onCambio?.();
     }catch(e){toast.error('No se pudo guardar el desglose',{description:mensajeError(e)});}
     finally{setProcesando(false);}
   };
@@ -213,7 +213,7 @@ export function CobrosVentasPendientesPanel() {
         await crmBackend.observarCobroVenta(venta.idVenta,desglose.idComprobante,desglose.idDesglose,motivo,evidenciaObservacion);
         toast.success('Observación registrada',{description:'El cobro continúa pendiente; no se confirmó dinero.'});
       }
-      setDetalleDocumento(null);setRevision(n=>n+1);
+      setDetalleDocumento(null);setRevision(n=>n+1);onCambio?.();
     }catch(e){toast.error('No se completó la decisión financiera',{description:mensajeError(e)});}
     finally{setProcesando(false);}
   };
@@ -229,7 +229,7 @@ export function CobrosVentasPendientesPanel() {
         description:'El evento quedó auditado. No se anularon ingresos ni contratos.'
       });
       setReinicio(null);setArchivosAbiertos(null);
-      setMotivoReinicio('');setRevision(x=>x+1);
+      setMotivoReinicio('');setRevision(x=>x+1);onCambio?.();
     }catch(e){
       toast.error('No se pudo reiniciar el desglose',{description:mensajeError(e)});
     }finally{setProcesando(false);}
@@ -268,7 +268,7 @@ export function CobrosVentasPendientesPanel() {
         toast.success('Observación registrada: el cobro continúa pendiente');
       }
       setSeleccion(null);
-      setRevision(n=>n+1);
+      setRevision(n=>n+1);onCambio?.();
     }catch(e){toast.error('No se pudo completar la operación',{description:mensajeError(e)});}
     finally{setProcesando(false);}
   };

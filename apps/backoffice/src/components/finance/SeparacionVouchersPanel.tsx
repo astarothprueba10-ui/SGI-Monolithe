@@ -16,7 +16,7 @@ import { crmBackend, type CrmSeparacionVoucherItem, type CrmCuentasVenta } from 
 
 type EstadoVoucher = 'TODOS' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
 const PAGE_SIZE = 15;
-export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEstado = false }: { estadoInicial?: EstadoVoucher; fijarEstado?: boolean } = {}) {
+export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEstado = false,onCambio }: { estadoInicial?: EstadoVoucher; fijarEstado?: boolean;onCambio?:()=>void } = {}) {
   const filtros=useFiltrosSeparacion();
   const [items, setItems] = useState<CrmSeparacionVoucherItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -115,7 +115,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         description: resultado?.message || 'Abono confirmado.'
       });
       setApprovingItem(null);
-      setRevision(n => n + 1);
+      setRevision(n => n + 1);onCambio?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al aprobar comprobante.';
       toast.error('Error al aprobar', { description: msg });
@@ -143,7 +143,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
       setRejectingItem(null);
       setRejectMotive('');
       setRejectNotes('');
-      setRevision(n => n + 1);
+      setRevision(n => n + 1);onCambio?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al rechazar comprobante.';
       toast.error('Error al rechazar', { description: msg });
