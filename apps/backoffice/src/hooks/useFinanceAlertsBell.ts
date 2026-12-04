@@ -99,16 +99,11 @@ export function useFinanceAlertsBell() {
           paso='LEGAL';title='Anulación en revisión legal';description='Revisa el expediente y emite el dictamen.';
         }else if(gerente&&s.estado==='PENDIENTE_LEGAL'){
           paso='DOCUMENTOS_LEGAL';title='Expediente en revisión legal';description='Comprueba que Legal disponga de los documentos necesarios.';importance='Acción requerida';
-        }else if(gerente&&['SOLICITADA','EN_REVISION'].includes(s.estado)){
-          paso='GERENCIA';title=s.estado==='SOLICITADA'?'Nueva solicitud de anulación':'Anulación pendiente de aprobación';description=s.estado==='SOLICITADA'?'Revisa la clasificación y decide o deriva.':'Revisa los dictámenes y aprueba, observa o rechaza.';importance='Acción requerida';
-        }else if((s.estado==='APROBADA'||(s.estado==='EJECUTADA'&&s.categoriaMotivo==='PLAZO_VENCIDO'))&&!z?.cerrada){
-          if(!l?.vigente&&s.estado==='EJECUTADA'&&revisorFinanzas&&!z?.autorizada){paso='PROPONER';title='Liquidación de separación vencida';description='Concilia los ingresos y propone la liquidación.';}
-          else if(!l?.vigente&&s.estado==='APROBADA'&&gerente){paso='CIERRE_SIMPLE';title='Anulación aprobada';description='Comprueba si procede la ejecución o si requiere regularización.';importance='Acción requerida';}
-          else if(l?.vigente&&!z?.legal&&gerente){paso='DOCUMENTOS_CIERRE';title='Documentación de cierre pendiente';description=s.tipoOperacion==='SEPARACION'&&!s.requiereRevisionLegal?'Adjunta y acredita el sustento de cierre comercial.':'Adjunta el sustento de cierre para revisión jurídica.';importance='Acción requerida';}
-          else if(l?.vigente&&!z?.legal&&revisorLegal&&(s.tipoOperacion!=='SEPARACION'||s.requiereRevisionLegal)&&s.idUsuarioSolicitante!==Number(user.id)){paso='ACREDITAR';title='Sustento jurídico de cierre';description='Verifica la documentación y acredita la resolución.';}
-          else if(z?.legal&&z.vigente&&!z.autorizada&&gerente){paso='AUTORIZAR';title=Number(l?.devolucion??0)>0?'Devolución por autorizar':'Liquidación por autorizar';description='Revisa el importe y registra tu decisión.';importance='Acción requerida';}
-          else if(z?.autorizada&&z.vigente&&!z.liquidada&&revisorFinanzas&&s.idUsuarioSolicitante!==Number(user.id)){paso='LIQUIDAR';title='Liquidación autorizada';description='Acredita el egreso real si corresponde.';importance='Acción requerida';}
-          else if(z?.liquidada&&z.vigente&&gerente){paso='CERRAR';title='Anulación lista para cierre';description='Verifica los respaldos y ejecuta el cierre.';importance='Acción requerida';}
+        }else if(gerente&&['SOLICITADA','EN_REVISION','APROBADA'].includes(s.estado)){
+          paso='GERENCIA';title=s.estado==='SOLICITADA'&&(s.requiereRevisionFinanciera||s.requiereRevisionLegal)?'Nueva solicitud de anulación':'Anulación pendiente de aprobación y cierre';description=s.estado==='SOLICITADA'&&(s.requiereRevisionFinanciera||s.requiereRevisionLegal)?'Revisa la clasificación y deriva.':'Revisa los dictámenes y documentos, autoriza la liquidación y ejecuta el cierre.';importance='Acción requerida';
+        }else if(s.estado==='EJECUTADA'&&s.categoriaMotivo==='PLAZO_VENCIDO'&&!z?.cerrada){
+          if(!l?.vigente&&revisorFinanzas&&!z?.autorizada){paso='PROPONER';title='Liquidación de separación vencida';description='Concilia los ingresos y propone la liquidación.';}
+          else if(l?.vigente&&gerente){paso='GERENCIA';title='Liquidación pendiente de aprobación y cierre';description='Revisa la propuesta y registra la decisión definitiva.';importance='Acción requerida';}
         }
         if(!paso)continue;
         const codigo='ANU-'+String(s.idSolicitud).padStart(6,'0');
