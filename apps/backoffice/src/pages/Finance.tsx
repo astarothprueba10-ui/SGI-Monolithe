@@ -15,6 +15,7 @@ import { StatusBadge } from '../components/ui/Badge';
 import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { TrendChart } from '../components/dashboard/TrendChart';
+import { anulacionesBackend } from '../services/anulacionesBackend';
 import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
@@ -25,13 +26,15 @@ const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',I
 const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar'};
 const TAMANO_PAGINA=15;
 const esEfectivo=(metodo:string|null)=>metodo?.trim().toLocaleLowerCase('es-PE')==='efectivo';
-const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',ANULADO:'Anulado'};
+const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',ANULADO:'Anulado',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
 const fecha=(v:string|null)=>v?new Date(v).toLocaleDateString('es-PE',{timeZone:'America/Lima'}):'—';
 const tono=(e:string)=>e==='CONFIRMADO'?'bg-emerald-50 text-emerald-700 border-emerald-200':e==='ANULADO'?'bg-rose-50 text-rose-700 border-rose-200':e==='REGISTRADO'?'bg-amber-50 text-amber-800 border-amber-200':'';
 
 export function Finance() {
   const {can}=useAuth();
   const [tab,setTab]=useState('movimientos');
+  const [subtab,setSubtab]=useState('separaciones');
+  const [direccion,setDireccion]=useState('TODOS');
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
   const [pagina,setPagina]=useState(1);
@@ -46,74 +49,79 @@ export function Finance() {
   const [proyecto,setProyecto]=useState('');
   const [metodo,setMetodo]=useState('TODOS');
   const [cuenta,setCuenta]=useState('');
-  const moneda='PEN'; // Alcance comercial actual; el API conserva soporte multimoneda.
+  const [moneda,setMoneda]=useState('PEN');
   const [detalle,setDetalle]=useState<CrmHistorialCobro|null>(null);
   const [leyendo,setLeyendo]=useState(false);
   const [grafico,setGrafico]=useState(true);
-  const [catalogo,setCatalogo]=useState<{proyectos:string[];monedas:string[];cuentas:{id:number;nombre:string}[]}>({proyectos:[],monedas:['PEN'],cuentas:[]});
+  const [catalogo,setCatalogo]=useState<{proyectos:string[];monedas:string[];cuentas:{id:number;nombre:string}[];egresos:{codigo:string;nombre:string}[]}>({proyectos:[],monedas:['PEN'],cuentas:[],egresos:[]});
   const invalido=Boolean(desde&&hasta&&desde>hasta);
   useEffect(()=>{
     const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar.trim().slice(0,120));},350);
     return ()=>window.clearTimeout(timer);
   },[buscar]);
   useEffect(()=>{
-    if(tab!=='movimientos'||invalido)return;
+    if((tab!=='movimientos'&&tab!=='egresos')||invalido)return;
     let vigente=true;
     setCargando(true);setError(null);
-    void crmBackend.listarHistorialCobros({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined})
-      .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas,cuentas:r.cuentasFiltro??[]});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
+    void crmBackend.listarHistorialCobros({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined,direccion:tab==='egresos'?'EGRESO':direccion})
+      .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas,cuentas:r.cuentasFiltro??[],egresos:r.conceptosEgreso??[]});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
       .catch(e=>{if(vigente){setDatos(null);setError(e instanceof Error?e.message:'No se pudo cargar Finanzas.');}})
       .finally(()=>{if(vigente)setCargando(false);});
     return ()=>{vigente=false;};
-  },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido,metodo,cuenta]);
+  },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido,metodo,cuenta,direccion]);
   const resumen=!cargando&&!invalido?datos?.resumen:null;
   const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
-    if(!item.idVoucher||leyendo)return;
+    if(leyendo||(!item.idVoucher&&!(item.idSolicitud&&item.idEvidencia)))return;
     setLeyendo(true);
     try{
-      const enlace=item.tipo==='SEPARACION'?await crmBackend.prepararLecturaVoucherSeparacion(item.idVoucher):await crmBackend.prepararLecturaVoucherCuota(item.idVoucher);
-      if(!enlace?.urlDescarga)throw new Error('No hay archivo autorizado disponible.');
-      const url=new URL(enlace.urlDescarga);
+      const descarga=item.direccion==='EGRESO'&&item.idSolicitud&&item.idEvidencia?(await anulacionesBackend.prepararLectura(item.idSolicitud,item.idEvidencia)).urlLectura:item.idVoucher?(item.tipo==='SEPARACION'?await crmBackend.prepararLecturaVoucherSeparacion(item.idVoucher):await crmBackend.prepararLecturaVoucherCuota(item.idVoucher))?.urlDescarga:null;
+      if(!descarga)throw new Error('No hay archivo autorizado disponible.');
+      const url=new URL(descarga);
       if(url.protocol!=='https:')throw new Error('El enlace no es seguro.');
       window.open(url.href,'_blank','noopener,noreferrer');
     }catch(e){toast.error('No se pudo abrir el comprobante',{description:e instanceof Error?e.message:'Revise el archivo.'});}
     finally{setLeyendo(false);}
   };
   const items=[
-    {id:'movimientos',label:'Historial de cobros',count:datos?.total??null},
-    ...(can('finance.view')?[
-      {id:'separaciones',label:'Separaciones'},
-      {id:'ventas',label:'Ventas'},
-      {id:'cuotas',label:'Cuotas'}
-    ]:[])
+    {id:'movimientos',label:'Historial financiero'},
+    ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'}]:[])
   ];
   return <div>
-    <PageHeader title="Finanzas" description="Cobros, revisión financiera, aplicación de pagos y conciliación. Los saldos por cobrar se consultan en Financiamiento y pagos."/>
-    <Tabs className="mb-5 mt-4" active={tab} onChange={setTab} items={items}/>
-    {tab==='movimientos'&&<>
+    <PageHeader title="Finanzas" description="Historial financiero, gestión de ingresos y egresos. Los saldos por cobrar se consultan en Financiamiento y pagos."/>
+    <Tabs className="mb-5 mt-4" active={tab} onChange={id=>{setTab(id);setDireccion('TODOS');limpiar();}} items={items}/>
+    {(tab==='movimientos'||tab==='egresos')&&<>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          {nombre:'Operaciones registradas',valor:resumen?datos?.total:undefined,color:'text-brand-900',cantidad:true},
-          {nombre:'Pagos confirmados',valor:resumen?.confirmado,color:'text-emerald-700'},
-          {nombre:'Pagos en revisión',valor:resumen?.registrado,color:'text-amber-800'},
-          {nombre:'Pagos anulados',valor:resumen?.anulado,color:'text-rose-700'}
+          ...(tab==='egresos'?[
+          {nombre:'Egresos confirmados',valor:resumen?.egresos,color:'text-rose-700'},
+          {nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,color:'text-amber-800'}
+          ]:[{nombre:'Ingresos confirmados',valor:resumen?.confirmado,color:'text-emerald-700'},
+          {nombre:'Egresos confirmados',valor:resumen?.egresos,color:'text-rose-700'},
+          {nombre:'Flujo neto',valor:resumen?.neto,color:'text-brand-900'},
+          {nombre:'Cobros por revisar',valor:resumen?.registrado,color:'text-amber-800'},
+          {nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,color:'text-amber-800'},
+          {nombre:'Pagos anulados',valor:resumen?.anulado,color:'text-brand-500'}])
         ].map(a=><Card key={a.nombre} className="p-3">
           <p className="text-xs text-brand-500">{a.nombre}</p>
-          <p className={'mt-1 text-xl font-semibold tabular-nums '+a.color}>{a.valor===undefined?'—':a.cantidad?new Intl.NumberFormat('es-PE').format(a.valor):money(a.valor,moneda)}</p>
+          <p className={'mt-1 text-xl font-semibold tabular-nums '+a.color}>{a.valor===undefined?'—':money(a.valor,moneda)}</p>
         </Card>)}
       </div>
       <Card className="my-3">
-        <CardHeader title="Pagos confirmados por mes" description="Últimos seis meses según fecha de confirmación y filtros actuales."
+        <CardHeader title="Ingresos y egresos confirmados por mes" description="Últimos seis meses según fecha de confirmación y filtros actuales."
           actions={<Button size="sm" aria-expanded={grafico} onClick={()=>setGrafico(v=>!v)}>{grafico?'Ocultar gráfico':'Ver gráfico'}</Button>}/>
-        {grafico&&!invalido&&!cargando&&datos?.meses?.length?<div className="p-4"><TrendChart data={datos.meses} series={[{key:'confirmado',label:'Pagos confirmados',type:'bar',color:'#4cbb17'}]} height={180} valuePrefix={moneda==='PEN'?'S/ ':moneda+' '}/></div>:null}
+        {grafico&&!invalido&&!cargando&&datos?.meses?.length?<div className="p-4"><TrendChart data={datos.meses.map(m=>({mes:m.mes,confirmado:m.confirmado,egresos:m.egresos,neto:m.confirmado-m.egresos}))} series={tab==='egresos'?[{key:'egresos',label:'Egresos',type:'bar',color:'#dc5959'}]:[{key:'confirmado',label:'Ingresos',type:'bar',color:'#4cbb17'},{key:'egresos',label:'Egresos',type:'bar',color:'#dc5959'},{key:'neto',label:'Flujo neto',type:'line',color:'#4383b7'}]} height={180} valuePrefix={moneda==='PEN'?'S/ ':moneda+' '}/></div>:null}
       </Card>
       <Card>
-        <CardHeader title="Historial de cobros" description="Separaciones, iniciales, cuotas y contado. Los importes declarados de ventas aún no conciliados figuran en revisión."
+        <CardHeader title={tab==='egresos'?'Historial de egresos':'Historial de movimientos'} description="Los cobros confirmados se conservan como ingresos; las devoluciones son egresos independientes. Los importes declarados aún no conciliados figuran en revisión."
           />
         <div className="space-y-3 border-b border-brand-100 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {tab==='movimientos'&&<Select aria-label="Tipo de movimiento" value={direccion} onChange={e=>{setDireccion(e.target.value);setConcepto('TODOS');setMetodo('TODOS');setEstado('TODOS');setPagina(1);}}><option value="TODOS">Todos los movimientos</option><option value="INGRESO">Ingresos</option><option value="EGRESO">Egresos</option></Select>}
+            <Select aria-label="Moneda" value={moneda} onChange={e=>{setMoneda(e.target.value);setPagina(1);}}>{catalogo.monedas.map(m=><option key={m} value={m}>{m}</option>)}</Select>
+          </div>
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(conceptos).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
+            {Object.entries({...((tab==='egresos'||direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((tab==='egresos'||direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
               onClick={()=>{setConcepto(key);setPagina(1);}}
               className={'rounded-md border px-3 py-1.5 text-xs font-medium '+(concepto===key?'border-brand-800 bg-brand-800 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{label}</button>)}
           </div>
@@ -121,8 +129,8 @@ export function Finance() {
             <SearchInput className="w-full sm:min-w-[180px] sm:flex-1" label="Buscar movimiento" value={buscar} onValueChange={setBuscar} placeholder="Cliente, lote, código o referencia…"/>
             <Select className="w-full sm:w-[160px]" aria-label="Estado" value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>{Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</Select>
             <Select className="w-full sm:w-[190px]" aria-label="Proyecto" value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}><option value="">Todos los proyectos</option>{catalogo.proyectos.map(p=><option key={p} value={p}>{p}</option>)}</Select>
-            <Select className="w-full sm:w-[185px]" aria-label="Método de pago" value={metodo} onChange={e=>{setMetodo(e.target.value);setPagina(1);}}>{metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}</Select>
-            <Select className="w-full sm:w-[190px]" aria-label="Cuenta receptora" value={cuenta} onChange={e=>{setCuenta(e.target.value);setPagina(1);}}><option value="">Todas las cuentas</option>{catalogo.cuentas.map(c=><option key={c.id} value={String(c.id)}>{c.nombre}</option>)}</Select>
+            <Select className="w-full sm:w-[185px]" aria-label="Método de pago" disabled={tab==='egresos'||direccion==='EGRESO'} value={metodo} onChange={e=>{setMetodo(e.target.value);setPagina(1);}}>{metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}</Select>
+            <Select className="w-full sm:w-[190px]" aria-label="Cuenta financiera" value={cuenta} onChange={e=>{setCuenta(e.target.value);setPagina(1);}}><option value="">Todas las cuentas</option>{catalogo.cuentas.map(c=><option key={c.id} value={String(c.id)}>{c.nombre}</option>)}</Select>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-brand-600 sm:flex-none">Desde<Input className="min-w-0 sm:w-[150px]" type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1);}}/></label>
@@ -136,15 +144,15 @@ export function Finance() {
         {!invalido&&!cargando&&!error&&datos?.total===0&&<EmptyState title="Sin cobros" description="No hay pagos registrados para los filtros seleccionados."/>}
         {!invalido&&!cargando&&!error&&Boolean(datos?.total)&&
           <Table showOverflowHint={false} columnWidths={[105,215,165,230,135,155,115,125,80]}
-            head={<><TH>Fecha</TH><TH>Pago / cliente</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
+            head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}{item.origen==='DECLARADO_VENTA'&&<span className="block text-xs text-brand-500">Registro</span>}</TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
-              <TD><span className="block">{nombresConcepto[item.concepto]??item.concepto}</span>{(item.tipo==='SEPARACION'?item.reserva:item.venta)&&<span className="block text-xs text-brand-500">{item.tipo==='SEPARACION'?item.reserva:item.venta}</span>}</TD>
+              <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.tipo==='SEPARACION'?item.reserva:item.venta)&&<span className="block text-xs text-brand-500">{item.tipo==='SEPARACION'?item.reserva:item.venta}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
               <TD>{item.metodoPago??'—'}</TD><TD>{item.cuentaReceptora??'Sin cuenta registrada'}</TD>
-              <TD align="right" className="font-medium tabular-nums whitespace-nowrap">{money(item.monto,item.moneda)}</TD>
-              <TD><StatusBadge status={estados[item.estado]??item.estado} className={tono(item.estado)}/></TD>
+              <TD align="right" className="font-medium tabular-nums whitespace-nowrap"><span className={item.direccion==='EGRESO'?'text-rose-700':'text-emerald-700'}>{item.direccion==='EGRESO'?'− ':item.estado==='CONFIRMADO'?'+ ':''}{money(item.monto,item.moneda)}</span></TD>
+              <TD><StatusBadge status={estados[item.estado]??item.estado} className={tono(item.estado)}/>{item.situacionLiquidacion&&<span className="mt-1 block text-xs text-amber-800">{estados[item.situacionLiquidacion]??item.situacionLiquidacion}</span>}{item.idSolicitud&&<span className="block text-xs text-brand-500">ANU-{String(item.idSolicitud).padStart(6,'0')}</span>}</TD>
               <TD><Button icon={EyeIcon} variant="ghost" size="sm" onClick={()=>setDetalle(item)}>Ver</Button></TD>
             </TR>)}
           </Table>}
@@ -152,15 +160,17 @@ export function Finance() {
 
       </Card>
     </>}
-    <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del cobro" description="Consulta de la operación. No modifica ni aplica pagos." width="max-w-2xl">
+    <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del movimiento" description="Consulta de la operación. No modifica ni aplica pagos." width="max-w-2xl">
       {detalle&&<div className="space-y-4">
         <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??detalle.concepto} · {estados[detalle.estado]??detalle.estado}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
+        {detalle.liquidaciones?.map(l=><div key={l.idSolicitud} className="rounded-md border border-brand-100 p-3 text-sm"><p className="font-medium">Liquidación de operación · ANU-{String(l.idSolicitud).padStart(6,'0')}</p><p>Recibido: {money(l.recibido,l.moneda)} · Devuelto: {money(l.devolucion,l.moneda)} · Retenido: {money(l.retencion,l.moneda)}</p><p className="text-xs text-brand-500">Importes del expediente completo, no una imputación individual a este cobro.</p></div>)}
+        {detalle.idSolicitud&&<p className="text-sm">Expediente de devolución: ANU-{String(detalle.idSolicitud).padStart(6,'0')}</p>}
         {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Ventas.</Alert>}
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             ['Cliente',detalle.cliente],['Proyecto',detalle.proyecto],['Lote',detalle.lote],
             ...(detalle.tipo==='SEPARACION'?[['Código de separación',detalle.reserva]]:[['Venta',detalle.venta]]),
-            ['Método de pago',detalle.metodoPago],['Cuenta receptora',detalle.cuentaReceptora],
+            ['Método de pago',detalle.metodoPago],[detalle.direccion==='EGRESO'?'Cuenta de origen':'Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
             [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOperacion)],['Fecha de confirmación',fecha(detalle.fechaConfirmacion)],
             [detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante],
@@ -168,12 +178,10 @@ export function Finance() {
             ...(detalle.comprobanteVisible&&detalle.comprobanteVisible!==detalle.comprobante?[['Código original del voucher',detalle.comprobante]]:[])
           ].map(([label,value])=><div key={label} className="min-w-0 border-b border-brand-100 pb-2"><dt className="text-xs text-brand-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-brand-900">{value??'—'}</dd></div>)}
         </dl>
-        {detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo)?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible mediante la consulta de vouchers de esta operación.</p>}
+        {((detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo))||(detalle.idSolicitud&&detalle.idEvidencia&&can('annulments.view')))?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible mediante la consulta de vouchers de esta operación.</p>}
       </div>}
     </Modal>
-    {tab==='ventas'&&<Gate permission="finance.view"><VentasFinanzasPanel /></Gate>}
-    {tab==='separaciones'&&<Gate permission="finance.view"><SeparacionesFinanzasPanel /></Gate>}
-    {tab==='cuotas'&&<Gate permission="finance.view"><CuotasFinanzasPanel /></Gate>}
+    {tab==='ingresos'&&<Gate permission="finance.view"><Tabs className="mb-4" items={[{id:'separaciones',label:'Separaciones'},{id:'ventas',label:'Ventas'},{id:'cuotas',label:'Cuotas'}]} active={subtab} onChange={setSubtab}/>{subtab==='separaciones'&&<SeparacionesFinanzasPanel/>}{subtab==='ventas'&&<VentasFinanzasPanel/>}{subtab==='cuotas'&&<CuotasFinanzasPanel/>}</Gate>}
 
   </div>;
 }

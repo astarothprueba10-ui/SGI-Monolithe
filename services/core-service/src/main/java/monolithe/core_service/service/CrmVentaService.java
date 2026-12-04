@@ -1480,6 +1480,16 @@ public class CrmVentaService {
         return ejecutar("SELECT sgi_finanzas_privado.sp_fin_historial_cobros_v2(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint))::text",actor,busqueda==null?"":busqueda.trim(),concepto,estado,inicio,fin,proyecto==null?"":proyecto,moneda,pagina,tamano,metodo==null?"TODOS":metodo,cuenta);
     }
 
+    @Transactional(readOnly=true)
+    public JsonNode historialFinanciero(Long actor,String busqueda,String concepto,String estado,String desde,String hasta,String proyecto,String moneda,Integer pagina,Integer tamano,String metodo,Long cuenta,String direccion) {
+        validarActor(actor);
+        java.time.LocalDate inicio,fin;
+        try {inicio=desde==null||desde.isBlank()?null:java.time.LocalDate.parse(desde);fin=hasta==null||hasta.isBlank()?null:java.time.LocalDate.parse(hasta);}
+        catch(java.time.format.DateTimeParseException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Fecha inválida.");}
+        validarFiltrosCuenta(metodo,inicio,fin,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_historial_financiero_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint),CAST(? AS text))::text",actor,busqueda==null?"":busqueda.trim(),concepto,estado,inicio,fin,proyecto==null?"":proyecto,moneda,pagina,tamano,metodo==null?"TODOS":metodo,cuenta,direccion);
+    }
+
     @Transactional(readOnly = true)
     public JsonNode listarCambiosReserva(Long actor,Long prospecto) {
         validarActor(actor);

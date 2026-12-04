@@ -759,14 +759,19 @@ export interface CrmMovimientosFinanzasReal {
 }
 
 export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'> {
-  idPago:number|null; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'; idVenta?:number|null;
+  idPago:number|null; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'; idVenta?:number|null;
   codigoVisible?:string|null; comprobanteVisible?:string|null;
   concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
   reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
   moneda:string; idVoucher:number|null;
+  direccion?:'INGRESO'|'EGRESO'; idMovimiento?:number|null; idSolicitud?:number|null; idEvidencia?:number|null;
+  situacionLiquidacion?:string|null; liquidaciones?:{idSolicitud:number;recibido:number;devolucion:number;retencion:number;moneda:string}[];
 }
 export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
   items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[]; cuentasFiltro?:{id:number;nombre:string}[];
+  resumen:CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;neto:number};
+  meses:{mes:string;confirmado:number;egresos:number}[];
+  categorias?:{direccion:string;concepto:string;monto:number}[]; conceptosEgreso?:{codigo:string;nombre:string}[];
 }
 export interface CrmImputacionPendiente {
   id_pago:number;
@@ -2166,7 +2171,7 @@ export const crmBackend = {
 
   listarHistorialCobros: (params:{
     busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
-    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;direccion?:string;
   }={}) => coreApi.get<CrmHistorialCobros>(
     `/crm/finanzas/historial-cobros${qs({...params,busqueda:params.busqueda?.trim()})}`
   ),

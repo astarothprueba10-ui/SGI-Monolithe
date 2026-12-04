@@ -928,9 +928,10 @@ public class CrmVentaController {
                 @RequestParam(defaultValue = "1") Integer pagina,
                 @RequestParam(defaultValue = "20") Integer tamano,
                 @RequestParam(defaultValue="TODOS") String metodo,
-                @RequestParam(required=false) Long idCuenta) {
+                @RequestParam(required=false) Long idCuenta,
+                @RequestParam(defaultValue="TODOS") String direccion) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(service.historialCobros(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano,metodo,idCuenta));
+                    .body(service.historialFinanciero(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano,metodo,idCuenta,direccion));
         }
 
     /** Alerta dinámica de cuotas: sin información fuera de la cartera del JWT. */
