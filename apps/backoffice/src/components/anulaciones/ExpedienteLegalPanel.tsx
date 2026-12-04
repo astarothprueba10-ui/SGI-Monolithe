@@ -163,10 +163,12 @@ export function ExpedienteLegalPanel({
           onClick={() => void subir()}>{subiendo ? 'Registrando…' : 'Subir y registrar evidencia'}</Button>
       </div>}
     </Card>
+    <div onCancel={event=>event.stopPropagation()} onClose={event=>event.stopPropagation()}>
     <Modal open={porEliminar!==null} onClose={()=>{if(borrando===null)setPorEliminar(null)}} title="Eliminar documento" description="Esta acción no se puede deshacer." width="max-w-md" footer={<><Button disabled={borrando!==null} onClick={()=>setPorEliminar(null)}>Cancelar</Button><Button variant="danger" icon={Trash2} disabled={borrando!==null||bloqueado||!porEliminar} onClick={()=>{if(porEliminar)void eliminar(porEliminar)}}>{borrando!==null?'Eliminando…':'Eliminar definitivamente'}</Button></>}>
       <p className="text-sm leading-relaxed text-brand-700">Se eliminará el archivo del expediente y del almacenamiento privado. Se conservará el registro de auditoría de esta acción.</p>
       <p className="mt-3 break-all rounded-md border border-brand-100 bg-brand-50 p-3 text-sm font-medium text-brand-900">{porEliminar?.nombreOriginal}</p>
     </Modal>
+    </div>
     </>
   );
 }
