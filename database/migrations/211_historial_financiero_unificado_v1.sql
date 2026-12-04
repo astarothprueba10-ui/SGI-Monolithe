@@ -142,7 +142,7 @@ WITH f AS (
  FROM base_cobros b
  LEFT JOIN public.pag_pagos p ON p.id_pago=b."idPago"
  LEFT JOIN LATERAL (
-  SELECT count(*) cantidad,coalesce(bool_or(EXISTS(SELECT 1 FROM public.pag_separaciones_grupo_abonos_v1 ga WHERE ga.id_pago=p.id_pago)),false) agrupado,
+  SELECT count(*) cantidad,EXISTS(SELECT 1 FROM public.pag_separaciones_grupo_abonos_v1 ga WHERE ga.id_pago=p.id_pago) agrupado,
    sum(q.recibido) recibido,sum(q.devolucion) devuelto,sum(q.retencion) retencion,
    coalesce(jsonb_agg(jsonb_build_object('idSolicitud',q.id_solicitud,'recibido',q.recibido,'devolucion',q.devolucion,'retencion',q.retencion,'moneda',q.moneda) ORDER BY q.id_solicitud),'[]'::jsonb) items
   FROM liquidaciones_cerradas q
