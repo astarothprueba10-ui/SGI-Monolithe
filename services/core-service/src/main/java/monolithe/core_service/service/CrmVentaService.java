@@ -1952,6 +1952,13 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode eliminarEvidenciaAnulacion(Long actor,Long idSolicitud,Long idEvidencia,boolean confirmar) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0||idEvidencia==null||idEvidencia<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Expediente o evidencia inválida.");
+        return ejecutar("SELECT public.sp_crm_eliminar_evidencia_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS boolean))::text",actor,idSolicitud,idEvidencia,confirmar);
+    }
+
+    @Transactional
     public JsonNode registrarEvidenciaLegal(
             Long actor,
             Long idSolicitud,
