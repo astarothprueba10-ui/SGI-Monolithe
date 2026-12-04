@@ -105,6 +105,12 @@ export interface EvidenciaLegal {
   puedeEliminar?:boolean;
   eliminacionPendiente?:boolean;
 }
+/** Todos los documentos se conservan; la API requiere una referencia válida por actuación. */
+export function evidenciasValidas(items:EvidenciaLegal[],idSolicitud:number,tipos:TipoDocumentoLegal[],desde?:string|null):EvidenciaLegal[] {
+  return items.filter(e=>e.idSolicitud===idSolicitud&&e.archivoDisponible&&!e.eliminacionPendiente&&tipos.includes(e.tipoDocumento)&&(!desde||(Number.isFinite(Date.parse(e.fechaRegistro))&&Date.parse(e.fechaRegistro)>=Date.parse(desde))))
+    .sort((a,b)=>b.idEvidencia-a.idEvidencia);
+}
+
 export interface EvidenciasLegalesResponse {
   idSolicitud: number;
   estadoSolicitud: EstadoSolicitud;
