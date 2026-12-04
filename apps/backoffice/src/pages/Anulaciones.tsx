@@ -727,8 +727,7 @@ export function Anulaciones() {
           ['SOLICITADA', 'EN_REVISION', 'PENDIENTE_FINANZAS', 'PENDIENTE_LEGAL', 'APROBADA'].includes(seleccion.estado) && accionesDisponibles(seleccion).length > 0) ||
           (tab === 'legal' && legal && seleccion.estado === 'PENDIENTE_LEGAL')) &&
           <form className="space-y-3 rounded-lg border border-brand-100 p-4" onSubmit={(e) => void dictaminar(e)}>
-            <h3 className="text-sm font-semibold">{tab === 'solicitudes' ? 'Decisión de Gerencia' :
-              tab === 'finanzas' ? 'Dictamen financiero' : 'Dictamen jurídico independiente'}</h3>
+            <h3 className="text-sm font-semibold">{tab === 'solicitudes' ? 'Decisión de Gerencia' : 'Dictamen jurídico independiente'}</h3>
             {tab === 'solicitudes' ? <Select value={accion} disabled={guardando}
               aria-label="Acción de Gerencia"
               onChange={(e) => setAccion(e.target.value as AccionGerencia)}>
