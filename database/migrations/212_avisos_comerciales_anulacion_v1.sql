@@ -69,7 +69,7 @@ BEGIN
  SELECT jsonb_build_object('items',coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.fecha DESC,x.id),'[]'::jsonb))
  FROM (SELECT * FROM avisos ORDER BY fecha DESC,id LIMIT 100) x
  );
-END; $function$
+END; $function$;
 
 REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sgi_backend_user,sigi_app_user;

@@ -217,7 +217,7 @@ SELECT jsonb_build_object('pagina',f.pagina,'tamano',f.tamano,'total',s.total,
  ) INTO v_resultado FROM f CROSS JOIN resumen s;
  RETURN v_resultado;
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION sgi_finanzas_privado.sp_fin_historial_financiero_v1(bigint,text,text,text,date,date,text,text,integer,integer,text,bigint,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION sgi_finanzas_privado.sp_fin_historial_financiero_v1(bigint,text,text,text,date,date,text,text,integer,integer,text,bigint,text) TO sgi_backend_user,sigi_app_user;
