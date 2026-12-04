@@ -1,5 +1,6 @@
+import {destinoPortalPermitido,rutaConRetorno} from '../lib/portalReturnPath';
 import React, { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, authApi } from '../lib/apiClient';
 import { MfaLoginForm } from './auth/MfaLoginForm';
 import { beginSessionActivity } from '../lib/inactivitySession';
@@ -98,6 +99,8 @@ export function LoginForm() {
   const [cambioObligatorio, setCambioObligatorio] = useState(false);
   const usuarioRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const [params]=useSearchParams();
+  const retorno=destinoPortalPermitido(params.get('retorno'));
 
   const placeholderDocumento = tipoDocumento === 'DNI'
     ? 'Ingresa tu DNI (8 digitos)'
@@ -162,7 +165,7 @@ export function LoginForm() {
     setCambioObligatorio(data.requiereCambioPassword);
     setSignedIn(true);
     window.setTimeout(() => {
-      navigate(data.requiereCambioPassword ? '/cambiar-contrasena' : '/portal', { replace: true });
+      navigate(data.requiereCambioPassword ? rutaConRetorno('/cambiar-contrasena',retorno) : retorno, { replace: true });
     }, 350);
   }
 

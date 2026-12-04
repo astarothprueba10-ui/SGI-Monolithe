@@ -1,5 +1,6 @@
+import {rutaConRetorno} from './lib/portalReturnPath';
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PortalLayout } from './components/portal/PortalLayout';
 import { PortalFeaturePending } from './components/portal/PortalFeaturePending';
 import { Login } from './pages/Login';
@@ -24,16 +25,20 @@ function rutaInicialPortal() {
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const estado = getPortalAuthState();
-  if (estado === 'unauthenticated') return <Navigate to="/login" replace />;
+  const location=useLocation();
+  const retorno=location.pathname+location.search;
+  if (estado === 'unauthenticated') return <Navigate to={rutaConRetorno('/login',retorno)} replace />;
   if (estado === 'password-change-required') {
-    return <Navigate to="/cambiar-contrasena" replace />;
+    return <Navigate to={rutaConRetorno('/cambiar-contrasena',retorno)} replace />;
   }
   return children;
 }
 
 function RequirePasswordChange({ children }: { children: React.ReactElement }) {
   const estado = getPortalAuthState();
-  if (estado === 'unauthenticated') return <Navigate to="/login" replace />;
+  const location=useLocation();
+  const retorno=new URLSearchParams(location.search).get('retorno');
+  if (estado === 'unauthenticated') return <Navigate to={rutaConRetorno('/login',retorno)} replace />;
   if (estado === 'authenticated') return <Navigate to="/portal" replace />;
   return children;
 }
