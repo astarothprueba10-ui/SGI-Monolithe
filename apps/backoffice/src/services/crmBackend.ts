@@ -773,6 +773,7 @@ export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'ite
 export interface CrmHistorialFinanciero extends Omit<CrmHistorialCobros,'resumen'> {
   resumen:(CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;egresosAnulados:number;neto:number})|null;
   meses:{mes:string;confirmado:number;egresos:number}[];
+  graficos?:{grupo:string;nombre:string;monto:number}[];
   categorias?:{direccion:string;concepto:string;monto:number}[]; conceptosEgreso?:{codigo:string;nombre:string}[];
 }
 export interface CrmImputacionPendiente {

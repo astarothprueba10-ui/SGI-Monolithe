@@ -1487,7 +1487,7 @@ public class CrmVentaService {
         try {inicio=desde==null||desde.isBlank()?null:java.time.LocalDate.parse(desde);fin=hasta==null||hasta.isBlank()?null:java.time.LocalDate.parse(hasta);}
         catch(java.time.format.DateTimeParseException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Fecha inválida.");}
         validarFiltrosCuenta(metodo,inicio,fin,cuenta);
-        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_historial_financiero_v2(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean))::text",actor,busqueda==null?"":busqueda.trim(),concepto,estado,inicio,fin,proyecto==null?"":proyecto,moneda,pagina,tamano,metodo==null?"TODOS":metodo,cuenta,direccion,periodo);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_historial_financiero_v3(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS date),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean))::text",actor,busqueda==null?"":busqueda.trim(),concepto,estado,inicio,fin,proyecto==null?"":proyecto,moneda,pagina,tamano,metodo==null?"TODOS":metodo,cuenta,direccion,periodo);
     }
 
     @Transactional(readOnly = true)
