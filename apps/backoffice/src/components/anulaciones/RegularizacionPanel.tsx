@@ -18,7 +18,7 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
  const cerrado=Boolean(z?.cerrada)||(caso.estado==='EJECUTADA'&&!caducidad);
  const [decision,setDecision]=useState<Decision>('APROBAR'),[sustento,setSustento]=useState(''),[documentos,setDocumentos]=useState<EvidenciaLegal[]>([]);
  const [mecanismo,setMecanismo]=useState<MecanismoResolucion|''>(z?.mecanismo??(caducidad?'CADUCIDAD_SEPARACION':comercial||sinLiquidacion?'CANCELACION_COMERCIAL':''));
- const [liberar,setLiberar]=useState(z?.liberarLote??false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[cuenta,setCuenta]=useState(''),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[guardando,setGuardando]=useState(false);
+ const [liberar,setLiberar]=useState(z?.liberarLote??false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[cuenta,setCuenta]=useState(''),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[cargandoCuentas,setCargandoCuentas]=useState(false),[guardando,setGuardando]=useState(false);
  const requiereEgreso=decision==='APROBAR'&&!z?.liquidada&&Number(l?.devolucion??0)>0;
  const requiereCierre=decision==='APROBAR'&&!z?.liquidada;
  const cierre=evidenciasValidas(documentos,caso.idSolicitud,caso.requiereRevisionLegal?['SUSTENTO_CIERRE','ACUERDO_RESOLUCION']:['SUSTENTO_CIERRE']);
@@ -35,7 +35,7 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
   if(sinLiquidacion&&!liberar)pendientes.push('Confirma la disponibilidad del lote.');
   if(requiereEgreso&&(!pagos.length||!cuenta||!fecha||fecha>hoy||referencia.trim().length<3))pendientes.push('Adjunta el comprobante real y completa cuenta, fecha y referencia del egreso.');
  }
- useEffect(()=>{if(!requiereEgreso||!gerencia)return;let activo=true;setError('');anulacionesBackend.cuentasEgreso(caso.idSolicitud).then(r=>{if(activo)setCuentas(r.cuentas)}).catch(e=>{if(activo)setError(e instanceof Error?e.message:'No se pudieron consultar las cuentas.')});return()=>{activo=false}},[requiereEgreso,gerencia,caso.idSolicitud]);
+ useEffect(()=>{if(!requiereEgreso||!gerencia)return;let activo=true;setError('');setCargandoCuentas(true);anulacionesBackend.cuentasEgreso(caso.idSolicitud).then(r=>{if(activo)setCuentas(r.cuentas)}).catch(e=>{if(activo)setError(e instanceof Error?e.message:'No se pudieron consultar las cuentas.')}).finally(()=>{if(activo)setCargandoCuentas(false)});return()=>{activo=false}},[requiereEgreso,gerencia,caso.idSolicitud]);
  const enviar=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(guardando||!gerencia||cerrado||pendientes.length)return;
   setGuardando(true);onBusy(true);
@@ -67,6 +67,7 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
      <p className="text-xs leading-relaxed text-brand-700">SIGI no transfiere dinero. Registra los datos del reembolso efectivamente entregado y adjunta su comprobante en Documentación del expediente. Si aún no se ha efectuado, no ejecutes el cierre.</p>
      <label className="block text-xs font-medium">Cuenta de egreso<Select className="mt-1" value={cuenta} required disabled={guardando} onChange={e=>setCuenta(e.target.value)}><option value="">Seleccionar cuenta</option>{cuentas.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre}{c.terminaEn?' · •••• '+c.terminaEn:''} · {c.moneda}</option>)}</Select></label>
      {error&&<p role="alert" className="text-xs text-rose-700">{error}</p>}
+     {!cargandoCuentas&&!error&&cuentas.length===0&&<p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">No hay cuentas habilitadas para egresos en esta moneda. Configura una cuenta de salida válida antes de registrar la devolución.</p>}
      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Fecha real de egreso<Input type="date" max={hoy} required value={fecha} onChange={e=>setFecha(e.target.value)} disabled={guardando}/></label><label className="text-xs font-medium">Referencia del egreso<Input maxLength={100} required value={referencia} onChange={e=>setReferencia(e.target.value)} disabled={guardando}/></label></div>
     </div>}
    </>}
