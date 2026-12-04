@@ -16,7 +16,7 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { anulacionesBackend } from '../services/anulacionesBackend';
-import { crmBackend, type CrmHistorialCobros, type CrmHistorialCobro } from '../services/crmBackend';
+import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
@@ -40,7 +40,7 @@ export function Finance() {
   const [consulta,setConsulta]=useState('');
   const [pagina,setPagina]=useState(1);
   const [revision,setRevision]=useState(0);
-  const [datos,setDatos]=useState<CrmHistorialCobros|null>(null);
+  const [datos,setDatos]=useState<CrmHistorialFinanciero|null>(null);
   const [cargando,setCargando]=useState(true);
   const [error,setError]=useState<string|null>(null);
   const [concepto,setConcepto]=useState('TODOS');
@@ -64,14 +64,14 @@ export function Finance() {
     if((tab!=='movimientos'&&tab!=='egresos')||invalido)return;
     let vigente=true;
     setCargando(true);setError(null);
-    void crmBackend.listarHistorialCobros({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined,direccion:tab==='egresos'?'EGRESO':direccion})
+    void crmBackend.listarHistorialFinanciero({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda,pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined,direccion:tab==='egresos'?'EGRESO':direccion})
       .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas,cuentas:r.cuentasFiltro??[],egresos:r.conceptosEgreso??[]});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
       .catch(e=>{if(vigente){setDatos(null);setError(e instanceof Error?e.message:'No se pudo cargar Finanzas.');}})
       .finally(()=>{if(vigente)setCargando(false);});
     return ()=>{vigente=false;};
   },[tab,consulta,concepto,estado,desde,hasta,proyecto,moneda,pagina,revision,invalido,metodo,cuenta,direccion]);
   const resumen=!cargando&&!invalido?datos?.resumen:null;
-  const limpiar=()=>{setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
+  const limpiar=()=>{setDireccion('TODOS');setMoneda('PEN');setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
     if(leyendo||(!item.idVoucher&&!(item.idSolicitud&&item.idEvidencia)))return;
     setLeyendo(true);
@@ -99,7 +99,7 @@ export function Finance() {
           {nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,color:'text-amber-800'}
           ]:[{nombre:'Ingresos confirmados',valor:resumen?.confirmado,color:'text-emerald-700'},
           {nombre:'Egresos confirmados',valor:resumen?.egresos,color:'text-rose-700'},
-          {nombre:'Flujo neto',valor:resumen?.neto,color:'text-brand-900'},
+          {nombre:'Flujo neto (filtrado)',valor:resumen?.neto,color:'text-brand-900'},
           {nombre:'Cobros por revisar',valor:resumen?.registrado,color:'text-amber-800'},
           {nombre:'Egresos pendientes',valor:resumen?.egresosPendientes,color:'text-amber-800'},
           {nombre:'Pagos anulados',valor:resumen?.anulado,color:'text-brand-500'}])
@@ -128,8 +128,8 @@ export function Finance() {
           />
         <div className="space-y-3 border-b border-brand-100 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            {tab==='movimientos'&&<Select aria-label="Tipo de movimiento" value={direccion} onChange={e=>{setDireccion(e.target.value);setConcepto('TODOS');setMetodo('TODOS');setEstado('TODOS');setPagina(1);}}><option value="TODOS">Todos los movimientos</option><option value="INGRESO">Ingresos</option><option value="EGRESO">Egresos</option></Select>}
-            <Select aria-label="Moneda" value={moneda} onChange={e=>{setMoneda(e.target.value);setPagina(1);}}>{catalogo.monedas.map(m=><option key={m} value={m}>{m}</option>)}</Select>
+            {tab==='movimientos'&&<Select className="w-full sm:w-[220px]" aria-label="Tipo de movimiento" value={direccion} onChange={e=>{setDireccion(e.target.value);setConcepto('TODOS');setMetodo('TODOS');setEstado('TODOS');setPagina(1);}}><option value="TODOS">Todos los movimientos</option><option value="INGRESO">Ingresos</option><option value="EGRESO">Egresos</option></Select>}
+            <Select className="w-full sm:w-[120px]" aria-label="Moneda" value={moneda} onChange={e=>{setMoneda(e.target.value);setPagina(1);}}>{catalogo.monedas.map(m=><option key={m} value={m}>{m}</option>)}</Select>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {Object.entries({...((tab==='egresos'||direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((tab==='egresos'||direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
@@ -138,7 +138,7 @@ export function Finance() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <SearchInput className="w-full sm:min-w-[180px] sm:flex-1" label="Buscar movimiento" value={buscar} onValueChange={setBuscar} placeholder="Cliente, lote, código o referencia…"/>
-            <Select className="w-full sm:w-[160px]" aria-label="Estado" value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>{Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</Select>
+            <Select className="w-full sm:w-[180px]" aria-label="Estado" value={estado} onChange={e=>{setEstado(e.target.value);setPagina(1);}}>{Object.entries(estados).map(([key,label])=><option value={key} key={key}>{label}</option>)}</Select>
             <Select className="w-full sm:w-[190px]" aria-label="Proyecto" value={proyecto} onChange={e=>{setProyecto(e.target.value);setPagina(1);}}><option value="">Todos los proyectos</option>{catalogo.proyectos.map(p=><option key={p} value={p}>{p}</option>)}</Select>
             <Select className="w-full sm:w-[185px]" aria-label="Método de pago" disabled={tab==='egresos'||direccion==='EGRESO'} value={metodo} onChange={e=>{setMetodo(e.target.value);setPagina(1);}}>{metodosSeparacion.map(([codigo,nombre])=><option key={codigo} value={codigo}>{nombre}</option>)}</Select>
             <Select className="w-full sm:w-[190px]" aria-label="Cuenta financiera" value={cuenta} onChange={e=>{setCuenta(e.target.value);setPagina(1);}}><option value="">Todas las cuentas</option>{catalogo.cuentas.map(c=><option key={c.id} value={String(c.id)}>{c.nombre}</option>)}</Select>
@@ -158,8 +158,8 @@ export function Finance() {
             head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
               <TD className="whitespace-nowrap">{fecha(item.fechaOperacion)}{item.origen==='DECLARADO_VENTA'&&<span className="block text-xs text-brand-500">Registro</span>}</TD>
-              <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??'Cliente no vinculado'}</span></TD>
-              <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.tipo==='SEPARACION'?item.reserva:item.venta)&&<span className="block text-xs text-brand-500">{item.tipo==='SEPARACION'?item.reserva:item.venta}</span>}</TD>
+              <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??(item.direccion==='EGRESO'?'Beneficiario no vinculado':'Cliente no vinculado')}</span></TD>
+              <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.venta??item.reserva)&&<span className="block text-xs text-brand-500">{item.venta??item.reserva}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
               <TD>{item.metodoPago??'—'}</TD><TD>{item.cuentaReceptora??'Sin cuenta registrada'}</TD>
               <TD align="right" className="font-medium tabular-nums whitespace-nowrap"><span className={item.direccion==='EGRESO'?'text-rose-700':'text-emerald-700'}>{item.direccion==='EGRESO'?'− ':item.estado==='CONFIRMADO'?'+ ':''}{money(item.monto,item.moneda)}</span></TD>
@@ -173,14 +173,14 @@ export function Finance() {
     </>}
     <Modal open={detalle!==null} onClose={()=>setDetalle(null)} title="Detalle del movimiento" description="Consulta de la operación. No modifica ingresos ni egresos." width="max-w-2xl">
       {detalle&&<div className="space-y-4">
-        <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??detalle.concepto} · {estadoVisible(detalle)}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
+        <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??catalogo.egresos.find(c=>c.codigo===detalle.concepto)?.nombre??detalle.concepto} · {estadoVisible(detalle)}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
         {detalle.liquidaciones?.map(l=><div key={l.idSolicitud} className="rounded-md border border-brand-100 p-3 text-sm"><p className="font-medium">Liquidación de operación · ANU-{String(l.idSolicitud).padStart(6,'0')}</p><p>Recibido: {money(l.recibido,l.moneda)} · Devuelto: {money(l.devolucion,l.moneda)} · Retenido: {money(l.retencion,l.moneda)}</p><p className="text-xs text-brand-500">Importes del expediente completo, no una imputación individual a este cobro.</p></div>)}
         {detalle.idSolicitud&&<p className="text-sm">Expediente de devolución: ANU-{String(detalle.idSolicitud).padStart(6,'0')}</p>}
         {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Ventas.</Alert>}
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             [detalle.direccion==='EGRESO'?'Beneficiario':'Cliente',detalle.cliente],['Proyecto',detalle.proyecto],['Lote',detalle.lote],
-            ...(detalle.tipo==='SEPARACION'?[['Código de separación',detalle.reserva]]:[['Venta',detalle.venta]]),
+            ...(detalle.reserva?[['Código de separación',detalle.reserva]]:[]),...(detalle.venta?[['Venta',detalle.venta]]:[]),
             ['Método de pago',detalle.metodoPago],[detalle.direccion==='EGRESO'?'Cuenta de origen':'Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
             [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOperacion)],['Fecha de confirmación',fecha(detalle.fechaConfirmacion)],

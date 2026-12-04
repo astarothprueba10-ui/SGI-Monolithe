@@ -34,7 +34,9 @@ BEGIN
   FROM cierres c JOIN public.inm_lotes l ON l.id_lote=c.id_lote
   JOIN public.inm_proyectos pr ON pr.id_proyecto=l.id_proyecto
   JOIN public.cfg_estados_lote el USING(id_estado_lote)
-  WHERE c.libera AND el.codigo='DISPONIBLE' AND l.activo
+  WHERE el.codigo='DISPONIBLE' AND l.activo
+  AND (SELECT max(h.fecha_cambio) FROM public.inm_lotes_historial_estado h WHERE h.id_lote=l.id_lote AND h.id_estado_nuevo=l.id_estado_lote)=c.fecha
+  AND (c.libera OR EXISTS(SELECT 1 FROM public.inm_lotes_historial_estado h WHERE h.id_lote=l.id_lote AND h.fecha_cambio=c.fecha AND h.id_estado_nuevo=l.id_estado_lote AND h.id_estado_anterior IS DISTINCT FROM h.id_estado_nuevo))
   ORDER BY c.id_lote,c.fecha DESC,c.id_solicitud DESC
  ), avisos AS (
   SELECT 'reserva:'||n.id_notificacion id,n.titulo::text titulo,n.mensaje::text mensaje,n.fecha_generacion fecha,n.url_destino::text ruta

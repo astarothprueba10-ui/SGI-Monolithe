@@ -928,6 +928,25 @@ public class CrmVentaController {
                 @RequestParam(defaultValue = "1") Integer pagina,
                 @RequestParam(defaultValue = "20") Integer tamano,
                 @RequestParam(defaultValue="TODOS") String metodo,
+                @RequestParam(required=false) Long idCuenta) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(service.historialCobros(obtenerActor(jwt),busqueda,concepto,estado,desde,hasta,proyecto,moneda,pagina,tamano,metodo,idCuenta));
+        }
+
+        @GetMapping("/finanzas/historial-financiero")
+        @PreAuthorize("hasAuthority('finance.view')")
+        public ResponseEntity<JsonNode> historialFinanciero(
+                @AuthenticationPrincipal Jwt jwt,
+                @RequestParam(defaultValue = "") String busqueda,
+                @RequestParam(defaultValue = "TODOS") String concepto,
+                @RequestParam(defaultValue = "TODOS") String estado,
+                @RequestParam(required = false) String desde,
+                @RequestParam(required = false) String hasta,
+                @RequestParam(defaultValue = "") String proyecto,
+                @RequestParam(defaultValue = "PEN") String moneda,
+                @RequestParam(defaultValue = "1") Integer pagina,
+                @RequestParam(defaultValue = "20") Integer tamano,
+                @RequestParam(defaultValue="TODOS") String metodo,
                 @RequestParam(required=false) Long idCuenta,
                 @RequestParam(defaultValue="TODOS") String direccion) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())

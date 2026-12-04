@@ -758,8 +758,8 @@ export interface CrmMovimientosFinanzasReal {
   meses:{mes:string;confirmado:number}[];
 }
 
-export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'> {
-  idPago:number|null; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'; idVenta?:number|null;
+export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'|'tipo'> {
+  idPago:number|null; tipo:CrmMovimientoFinanzasReal['tipo']|'EGRESO'; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'; idVenta?:number|null;
   codigoVisible?:string|null; comprobanteVisible?:string|null;
   concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
   reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
@@ -769,6 +769,8 @@ export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPag
 }
 export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
   items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[]; cuentasFiltro?:{id:number;nombre:string}[];
+}
+export interface CrmHistorialFinanciero extends CrmHistorialCobros {
   resumen:CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;neto:number};
   meses:{mes:string;confirmado:number;egresos:number}[];
   categorias?:{direccion:string;concepto:string;monto:number}[]; conceptosEgreso?:{codigo:string;nombre:string}[];
@@ -2171,9 +2173,16 @@ export const crmBackend = {
 
   listarHistorialCobros: (params:{
     busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
-    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;direccion?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;
   }={}) => coreApi.get<CrmHistorialCobros>(
     `/crm/finanzas/historial-cobros${qs({...params,busqueda:params.busqueda?.trim()})}`
+  ),
+
+  listarHistorialFinanciero: (params:{
+    busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;direccion?:string;
+  }={}) => coreApi.get<CrmHistorialFinanciero>(
+    `/crm/finanzas/historial-financiero${qs({...params,busqueda:params.busqueda?.trim()})}`
   ),
 
   listarMovimientosFinanzasReal: (params: {
