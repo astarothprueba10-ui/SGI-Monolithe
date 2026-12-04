@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { FileText, RefreshCw, UploadCloud, ExternalLink } from 'lucide-react';
+import { FileText, RefreshCw, UploadCloud, ExternalLink, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Select } from '../ui/Field';
@@ -30,8 +30,10 @@ export function ExpedienteLegalPanel({
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tipo, setTipo] = useState<TipoDocumentoLegal>(tiposCarga?.[0]??'INFORME_LEGAL');
+  useEffect(()=>{if(tiposCarga?.length&&!tiposCarga.includes(tipo))setTipo(tiposCarga[0]);},[tiposCarga,tipo]);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
+  const [borrando,setBorrando]=useState<number|null>(null);
   const [abriendo, setAbriendo] = useState<number | null>(null);
 
   useEffect(() => {
@@ -60,13 +62,26 @@ export function ExpedienteLegalPanel({
     try {
       await anulacionesBackend.subirEvidencia(idSolicitud, tipo, archivo);
       setArchivo(null);
-      toast.success('PDF incorporado al expediente. Pendiente de verificación según su tipo.');
+      toast.success('Documento incorporado al expediente. Pendiente de verificación según su tipo.');
       setRevision((r) => r + 1);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'No se pudo registrar el PDF.');
+      toast.error(err instanceof Error ? err.message : 'No se pudo registrar el documento.');
     } finally {
       setSubiendo(false);
     }
+  };
+
+  const eliminar=async(item:EvidenciaLegal)=>{
+    if(borrando!==null||!item.puedeEliminar)return;
+    if(!window.confirm('¿Eliminar definitivamente este documento del expediente y del almacenamiento privado?'))return;
+    setBorrando(item.idEvidencia);
+    try {
+      const r=await anulacionesBackend.eliminarEvidencia(idSolicitud,item.idEvidencia);
+      if(!r.success)throw new Error(r.mensaje||'No se confirmó la eliminación.');
+      if(seleccion===item.idEvidencia)onSeleccionar?.(null);
+      toast.success('Documento eliminado definitivamente.');
+    }catch(err){toast.error(err instanceof Error?err.message:'No se pudo eliminar el documento.');}
+    finally{setBorrando(null);setRevision(r=>r+1);}
   };
 
   const abrir = async (item: EvidenciaLegal) => {
@@ -97,7 +112,7 @@ export function ExpedienteLegalPanel({
         <Button size="sm" icon={RefreshCw} disabled={cargando} onClick={() => setRevision((r) => r + 1)}>Actualizar</Button>
       </div>
       <p className="mb-4 text-xs text-brand-600">
-        Adjunta los PDF reales que respaldan el expediente: informe de Legal, acuerdo o comunicación de resolución, sustento de cierre y, si se autorizó un reembolso, comprobante del egreso. Los archivos son privados y subirlos no equivale a aprobarlos.
+        Adjunta los documentos reales que respaldan el expediente: informe de Legal, acuerdo o comunicación de resolución, sustento de cierre y, si se autorizó un reembolso, comprobante del egreso. Los archivos son privados y subirlos no equivale a aprobarlos.
       </p>
       {cargando ? <p role="status" className="text-sm text-brand-500">Cargando evidencias…</p> :
         error ? <p role="alert" className="text-sm text-rose-700">{error}</p> :
@@ -112,7 +127,7 @@ export function ExpedienteLegalPanel({
                       <p className="break-words text-sm font-medium text-brand-900">{item.nombreOriginal}</p>
                       <p className="mt-1 text-xs text-brand-500">
                         {TITULOS[item.tipoDocumento]} · {(item.tamanoBytes / 1024 / 1024).toFixed(2)} MB
-                        {' · '}{item.archivoDisponible ? 'Archivo disponible' : 'No disponible / modificado'}
+                        {' · '}{item.eliminacionPendiente?'Eliminación pendiente':item.archivoDisponible ? 'Archivo disponible' : 'No disponible / modificado'}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -125,8 +140,9 @@ export function ExpedienteLegalPanel({
                       <Button size="sm" icon={ExternalLink}
                         disabled={!item.archivoDisponible || abriendo !== null}
                         onClick={() => void abrir(item)}>
-                        {abriendo === item.idEvidencia ? 'Abriendo…' : 'Ver PDF'}
+                        {abriendo === item.idEvidencia ? 'Abriendo…' : 'Ver archivo'}
                       </Button>
+                      {item.puedeEliminar&&<button type="button" title={item.eliminacionPendiente?'Reintentar eliminación':'Eliminar documento'} aria-label={`Eliminar ${item.nombreOriginal}`} disabled={borrando!==null||subiendo} onClick={()=>void eliminar(item)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-rose-100 text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-4 w-4"/></button>}
                     </div>
                   </div>
                 </li>;
@@ -139,12 +155,12 @@ export function ExpedienteLegalPanel({
           onChange={(e) => setTipo(e.target.value as TipoDocumentoLegal)} disabled={subiendo}>
           {(tiposCarga??(['INFORME_LEGAL','ACUERDO_RESOLUCION','CARTA_NOTARIAL','OTRO_SUSTENTO'] as TipoDocumentoLegal[])).map(k=><option key={k} value={k}>{TITULOS[k]}</option>)}
         </Select>
-        <input type="file" accept=".pdf,application/pdf" aria-label="Archivo PDF legal"
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Documento del expediente"
           disabled={subiendo} className="block w-full text-xs" onChange={(e) => {
             setArchivo(e.target.files?.[0] ?? null);
             e.currentTarget.value = '';
           }} />
-        <p className="text-xs text-brand-500">Selecciona el tipo de documento y un PDF de hasta 10 MB desde tu equipo. No se generan estos documentos automáticamente.</p>
+        <p className="text-xs text-brand-500">Selecciona el tipo de documento y un PDF, JPG, PNG o WebP de hasta 10 MB desde tu equipo. No se generan estos documentos automáticamente.</p>
         {archivo && <p className="break-all text-xs text-brand-500">Seleccionado: {archivo.name}</p>}
         <Button icon={UploadCloud} variant="primary" disabled={!archivo || subiendo}
           onClick={() => void subir()}>{subiendo ? 'Registrando…' : 'Subir y registrar evidencia'}</Button>
