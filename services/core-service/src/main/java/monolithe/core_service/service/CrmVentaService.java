@@ -2562,6 +2562,15 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode finalizarAnulacion(Long actor,Long idSolicitud,Integer version,String sustento,Long evidenciaCierre,Long evidenciaPago,Long cuenta,java.time.LocalDate fecha,String referencia,String mecanismo,boolean liberar,boolean confirmarEgreso) {
+        validarActor(actor);
+        if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||sustento==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cierre inválido.");
+        return ejecutar("""
+            SELECT public.sp_crm_finalizar_anulacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS boolean),CAST(? AS boolean))::text
+            """,actor,idSolicitud,version,sustento.trim(),evidenciaCierre,evidenciaPago,cuenta,fecha,referencia,mecanismo,liberar,confirmarEgreso);
+    }
+
+    @Transactional
     public JsonNode regularizarAnulacion(Long actor,Long idSolicitud,Integer version,String accion,String sustento,Long evidencia,Long cuenta,java.time.LocalDate fecha,String referencia,String mecanismo,boolean liberar) {
         validarActor(actor);
         if(idSolicitud==null||idSolicitud<=0||version==null||version<=0||accion==null||sustento==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Regularización inválida.");
