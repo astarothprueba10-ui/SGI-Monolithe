@@ -101,6 +101,9 @@ export interface EvidenciaLegal {
   fechaRegistro: string;
   idUsuarioRegistro: number;
   archivoDisponible: boolean;
+  tipoMime?:string;
+  puedeEliminar?:boolean;
+  eliminacionPendiente?:boolean;
 }
 export interface EvidenciasLegalesResponse {
   idSolicitud: number;
@@ -156,7 +159,7 @@ function validarUrlPrivada(raw: string, idSolicitud: number, operacion: 'upload'
   const origin = new URL(configurada).origin;
   const modo = operacion === 'upload' ? 'upload/sign' : 'sign';
   const prefijo = `/storage/v1/object/${modo}/${bucketLegal}/expedientes/${idSolicitud}/`;
-  const uuidPdf = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;
+  const uuidPdf = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpe?g|png|webp)$/;
   if (url.origin !== origin || url.username || url.password || !url.pathname.startsWith(prefijo) ||
       !uuidPdf.test(url.pathname.slice(prefijo.length)) ||
       !url.searchParams.has('token') || Array.from(url.searchParams.keys()).length !== 1 || url.hash) {
@@ -198,6 +201,8 @@ export const anulacionesBackend = {
   evidencias: (idSolicitud: number) =>
     coreApi.get<EvidenciasLegalesResponse>(`${rutaBase}/${idSolicitud}/evidencias-legales`),
 
+  eliminarEvidencia: (idSolicitud:number,idEvidencia:number)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/${idSolicitud}/evidencias-legales/${idEvidencia}/eliminar`),
+
   prepararLectura: async (idSolicitud: number, idEvidencia: number): Promise<EnlaceLecturaLegal> => {
     if (!esId(idSolicitud) || !esId(idEvidencia)) throw new Error('Expediente inválido.');
     const r = await coreApi.post<EnlaceLecturaLegal>(
@@ -211,27 +216,25 @@ export const anulacionesBackend = {
 
   subirEvidencia: async (idSolicitud: number, tipoDocumento: TipoDocumentoLegal, archivo: File) => {
     if (!esId(idSolicitud)) throw new Error('Solicitud inválida.');
-    if (archivo.type !== 'application/pdf' || !/\.pdf$/i.test(archivo.name)
-        || archivo.name.length > 240 || /[/\\]/.test(archivo.name)) {
-      throw new Error('Selecciona un PDF con nombre válido (máx. 240 caracteres).');
-    }
-    if (!archivo.size || archivo.size > maxBytes || (await archivo.slice(0, 5).text()) !== '%PDF-') {
-      throw new Error('El documento debe ser PDF y pesar como máximo 10 MB.');
+    const extension=archivo.name.toLowerCase().split('.').pop()||'';
+    const mime=({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'} as Record<string,string>)[extension];
+    if(!mime || (archivo.type&&archivo.type!==mime) || archivo.name.length>240 || /[/\\]/.test(archivo.name) || !archivo.size || archivo.size>maxBytes){
+      throw new Error('Selecciona PDF, JPG, PNG o WebP de hasta 10 MB con nombre válido.');
     }
     const carga = await coreApi.post<EnlaceCargaLegal>(
-      `${rutaBase}/${idSolicitud}/evidencias-legales/preparar-carga`);
+      `${rutaBase}/${idSolicitud}/evidencias-legales/preparar-carga?mime=${encodeURIComponent(mime)}`);
     const prefijo = `expedientes/${idSolicitud}/`;
-    if (carga.bucket !== bucketLegal || carga.tipoMime !== 'application/pdf' ||
+    if (carga.bucket !== bucketLegal || carga.tipoMime !== mime ||
         carga.maxBytes !== maxBytes || !carga.claveArchivo.startsWith(prefijo) ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(carga.claveArchivo.slice(prefijo.length))) {
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpe?g|png|webp)$/.test(carga.claveArchivo.slice(prefijo.length))) {
       throw new Error('La respuesta de carga no coincide con el expediente.');
     }
     const url = validarUrlPrivada(carga.urlCarga, idSolicitud, 'upload');
     const token = url.searchParams.get('token');
     if (!token) throw new Error('Token de carga ausente.');
     const { error } = await supabase.storage.from(bucketLegal).uploadToSignedUrl(
-      carga.claveArchivo, token, archivo, { contentType: 'application/pdf', upsert: false });
-    if (error) throw new Error(`No fue posible subir el PDF: ${error.message}`);
+      carga.claveArchivo, token, archivo, { contentType: mime, upsert: false });
+    if (error) throw new Error(`No fue posible subir el documento: ${error.message}`);
     const r = await coreApi.post<ResultadoMutacion>(
       `${rutaBase}/${idSolicitud}/evidencias-legales`,
       { tipoDocumento, claveArchivo: carga.claveArchivo, nombreOriginal: archivo.name });
