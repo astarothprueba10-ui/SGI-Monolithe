@@ -2605,6 +2605,7 @@ export const crmBackend = {
         datosPago: body.datosPago ?? null
       }
     ),
+  rechazarVentaPendienteFinanzas:(idVenta:number,motivo:string)=>coreApi.post<CrmCancelPendingSaleResult>(`/crm/ventas/${idVenta}/rechazar-finanzas`,{motivo:motivo.trim()}),
   cancelarVentaPendiente: (
     idVenta: number,
     motivo: string

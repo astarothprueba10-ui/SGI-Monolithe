@@ -1059,6 +1059,13 @@ public class CrmVentaController {
                                                 obtenerActor(jwt), pagina, tamano));
         }
 
+        @PostMapping("/ventas/{idVenta}/rechazar-finanzas")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit') and hasAuthority('sales.scope_all')")
+        public JsonNode rechazarVentaPendienteFinanzas(@AuthenticationPrincipal Jwt jwt,
+                @PathVariable Long idVenta,@Valid @RequestBody CancelarVentaPendienteRequest request) {
+            return service.rechazarVentaPendienteFinanzas(obtenerActor(jwt),idVenta,request);
+        }
+
         @PostMapping("/ventas/{idVenta}/cancelar")
         @PreAuthorize("hasAuthority('sales.reject')")
         public JsonNode cancelarVentaPendiente(

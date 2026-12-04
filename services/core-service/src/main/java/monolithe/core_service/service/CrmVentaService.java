@@ -1020,6 +1020,42 @@ public class CrmVentaService {
                 request.motivo().trim());
     }
 
+    @Transactional
+    public JsonNode rechazarVentaPendienteFinanzas(
+            Long actor,
+            Long idVenta,
+            CancelarVentaPendienteRequest request) {
+
+        validarActor(actor);
+
+        if (idVenta == null || idVenta <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Identificador de venta inválido.");
+        }
+
+        if (request == null
+                || request.motivo() == null
+                || request.motivo().trim().length() < 10
+                || request.motivo().trim().length() > 250) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "El motivo debe tener entre 10 y 250 caracteres.");
+        }
+
+        return ejecutar("""
+                SELECT public.sp_fin_rechazar_venta_pendiente_v1(
+                    CAST(? AS bigint),
+                    CAST(? AS bigint),
+                    CAST(? AS varchar)
+                )::text
+                """,
+                actor,
+                idVenta,
+                request.motivo().trim());
+    }
+
     /** Ficha personal y cambios auditados; la BD valida crm.view y cartera. */
     @Transactional(readOnly = true)
     public JsonNode datosPersonalesCrm(Long actor, Long idProspecto) {

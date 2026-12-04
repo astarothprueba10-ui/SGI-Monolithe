@@ -1,6 +1,6 @@
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState } from 'react';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon } from 'lucide-react';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
@@ -80,6 +80,20 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   const [revisadosDocumentos,setRevisadosDocumentos] = useState<number[]>([]);
   const [reinicio,setReinicio] = useState<CrmCobroVentaPendiente|null>(null);
   const [motivoReinicio,setMotivoReinicio] = useState('');
+  const [rechazo,setRechazo]=useState<CrmCobroVentaPendiente|null>(null);
+  const [motivoRechazo,setMotivoRechazo]=useState('');
+  const [confirmarRechazo,setConfirmarRechazo]=useState(false);
+  const ejecutarRechazo=async()=>{
+    if(!rechazo||procesando||!confirmarRechazo||motivoRechazo.trim().length<10)return;
+    setProcesando(true);
+    try{
+      await crmBackend.rechazarVentaPendienteFinanzas(rechazo.idVenta,motivoRechazo);
+      setRechazo(null);setDetalleVenta(null);setRevision(x=>x+1);onCambio?.();
+      window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));
+      toast.success('Venta rechazada definitivamente');
+    }catch(e){toast.error('No se pudo rechazar la venta',{description:mensajeError(e)});}
+    finally{setProcesando(false);}
+  };
   const [confirmarReinicio,setConfirmarReinicio] = useState(false);
 
   useEffect(()=>{
@@ -334,6 +348,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
           <Button variant="secondary" icon={AlertTriangleIcon} onClick={()=>empezar(detalleVenta,'OBSERVAR')}>Observar</Button>
           {detalleVenta.comprobantes===1&&!detalleVenta.subsanacionPendiente&&<Button variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar y conciliar</Button>}
         </>}
+        {detalleVenta&&can('finance.edit')&&can('sales.scope_all')&&detalleVenta.estadoVenta==='PENDIENTE'&&detalleVenta.estadoContrato==='PENDIENTE_FIRMA'&&!detalleVenta.comprobantesConciliados&&!detalleVenta.comprobantesAprobados&&<Button variant="danger" icon={XCircleIcon} onClick={()=>{setRechazo(detalleVenta);setMotivoRechazo('');setConfirmarRechazo(false);setDetalleVenta(null);}}>Rechazar venta</Button>}
         {detalleVenta&&can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
           <Button variant="primary" icon={CheckCircle2Icon} disabled={!cuentas?.cuentas.length} onClick={()=>empezar(detalleVenta,'CONCILIAR')}>Conciliar cobro</Button>}
       </div>}>
@@ -482,6 +497,12 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       </div>
     </Modal>
 
+    <Modal open={rechazo!==null} onClose={()=>{if(!procesando)setRechazo(null);}} width="max-w-lg" title="Rechazo definitivo de venta" description={rechazo?.codigoVenta}
+      footer={<><Button variant="secondary" disabled={procesando} onClick={()=>setRechazo(null)}>Cancelar</Button><Button variant="danger" disabled={procesando||!confirmarRechazo||motivoRechazo.trim().length<10} onClick={()=>void ejecutarRechazo()}>Confirmar rechazo</Button></>}>
+      <div className="space-y-3"><Alert tone="warning" title="Cierre definitivo">Solo procede sin cobros válidos ni evidencia aprobada, sin contrato firmado y sin actividad de financiación. El lote se libera únicamente si no tiene otra operación vigente. Si hay dinero recibido, utiliza Anulaciones.</Alert>
+      <label className="block text-xs font-semibold">Motivo obligatorio<textarea className="mt-1 min-h-24 w-full rounded-lg border border-brand-200 p-3 text-sm" value={motivoRechazo} maxLength={250} onChange={e=>setMotivoRechazo(e.target.value)}/></label>
+      <label className="flex gap-2 text-xs"><input type="checkbox" checked={confirmarRechazo} onChange={e=>setConfirmarRechazo(e.target.checked)}/>Confirmo que no existe dinero recibido y solicito cerrar la venta definitivamente.</label></div>
+    </Modal>
     <Modal open={reinicio!==null} onClose={()=>{if(!procesando)setReinicio(null);}}
       title="Reiniciar revisión documental" width="max-w-lg"
       description={reinicio?.codigoVenta}

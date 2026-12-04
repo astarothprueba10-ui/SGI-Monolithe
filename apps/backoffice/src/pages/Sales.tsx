@@ -225,6 +225,13 @@ export function Sales() {
   const [instanteActual, setInstanteActual] = useState(() => Date.now());
   const [detail, setDetail] = useState<Sale | null>(null);
   const [salesList, setSalesList] = useState<Sale[]>([]);
+  const enlaceSubsanacionProcesado=React.useRef('');
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search),id=params.get('operacion');
+    if(params.get('tab')!=='subsanaciones'||!id||enlaceSubsanacionProcesado.current===location.search)return;
+    const operacion=salesList.find(s=>s.id===id&&['OBSERVADA','REQUIERE_REVISION'].includes(s.status));
+    if(operacion){enlaceSubsanacionProcesado.current=location.search;setDetail(operacion);}
+  },[location.search,salesList]);
   const [documentosPorVenta, setDocumentosPorVenta] = useState<
     Record<string, CrmContratoDocumentacion>
   >({});
