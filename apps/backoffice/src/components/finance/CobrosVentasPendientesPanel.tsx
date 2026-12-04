@@ -1,3 +1,4 @@
+import { HistorialVentasRechazadas } from './HistorialVentasRechazadas';
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState } from 'react';
 import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon } from 'lucide-react';
@@ -338,7 +339,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       {datos&&!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>}
 
     </Card>
-
+    <HistorialVentasRechazadas revision={revision}/>
 
     <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-xl"
       title="Detalle del cobro" description={detalleVenta?.codigoVenta}

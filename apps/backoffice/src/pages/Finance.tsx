@@ -221,6 +221,7 @@ export function Finance() {
         <div className="rounded-lg border border-brand-100 bg-brand-50 p-4"><p className="text-xs text-brand-500">{nombresConcepto[detalle.concepto]??catalogo.egresos.find(c=>c.codigo===detalle.concepto)?.nombre??detalle.concepto} · {estadoVisible(detalle)}</p><p className="text-2xl font-semibold text-brand-900">{money(detalle.monto,detalle.moneda)}</p><p className="break-all text-sm text-brand-600">{detalle.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':detalle.codigoVisible??detalle.codigo}</p></div>
         {detalle.liquidaciones?.map(l=><div key={l.idSolicitud} className="rounded-md border border-brand-100 p-3 text-sm"><p className="font-medium">Liquidación de operación · ANU-{String(l.idSolicitud).padStart(6,'0')}</p><p>Recibido: {money(l.recibido,l.moneda)} · Devuelto: {money(l.devolucion,l.moneda)} · Retenido: {money(l.retencion,l.moneda)}</p><p className="text-xs text-brand-500">Importes del expediente completo, no una imputación individual a este cobro.</p></div>)}
         {detalle.idSolicitud&&<p className="text-sm">Expediente de devolución: ANU-{String(detalle.idSolicitud).padStart(6,'0')}</p>}
+        {detalle.estadoPresentacion==='RECHAZADO'&&<Alert tone="warning" title="Motivo del rechazo">{detalle.motivoRechazo??'Comprobante rechazado.'} No constituye ingreso confirmado ni egreso.</Alert>}
         {detalle.origen==='DECLARADO_VENTA'&&<Alert tone="info" title="Importe declarado de venta">Pendiente de revisión o conciliación. No es un pago confirmado. Consulta sus comprobantes en Ventas.</Alert>}
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
@@ -228,7 +229,7 @@ export function Finance() {
             ...(detalle.reserva?[['Código de separación',detalle.reserva]]:[]),...(detalle.venta?[['Venta',detalle.venta]]:[]),
             ['Método de pago',detalle.metodoPago],[detalle.direccion==='EGRESO'?'Cuenta de origen':'Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
-            [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOperacion)],['Fecha de confirmación',detalle.fechaConfirmacion?fecha(detalle.fechaConfirmacion)+' '+hora(detalle.fechaConfirmacion):'—'],
+            [detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.fechaOrdenHora??detalle.fechaOperacion)],['Fecha de confirmación',detalle.fechaConfirmacion?fecha(detalle.fechaConfirmacion)+' '+hora(detalle.fechaConfirmacion):'—'],
             ...(detalle.direccion==='EGRESO'?[]:[[detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante]]),
             ...(detalle.codigoVisible&&detalle.codigoVisible!==detalle.codigo?[['Código original del pago',detalle.codigo]]:[]),
             ...(detalle.comprobanteVisible&&detalle.comprobanteVisible!==detalle.comprobante?[['Código original del voucher',detalle.comprobante]]:[])
