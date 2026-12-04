@@ -32,6 +32,7 @@ export function RegularizacionPanel({caso,gerencia,finanzas,legal,puedeAdjuntar=
  const respaldos=accion==='LEGAL'?evidenciasValidas(documentos,caso.idSolicitud,['SUSTENTO_CIERRE']):requiereEgreso?evidenciasValidas(documentos,caso.idSolicitud,['COMPROBANTE_DEVOLUCION'],z?.fechaAutorizacion):[];
  const evidencia=respaldos[0]?.idEvidencia??null;
  const pendientes:string[]=[];
+ if(documentos.some(d=>d.eliminacionPendiente))pendientes.push('Completa la eliminación pendiente de documentos antes de continuar.');
  if(accion==='LEGAL'&&!mecanismo)pendientes.push('Indica el mecanismo de cierre.');
  if(accion==='LEGAL'&&!evidencia)pendientes.push('Adjunta un sustento de cierre válido.');
  if(requiereEgreso&&!evidencia)pendientes.push('Adjunta el comprobante real posterior a la autorización.');
