@@ -55,7 +55,7 @@ export function filtrarSeparaciones(items: Sale[], f: FiltrosSeparaciones): Sale
       (f.proyecto === 'all' || op.project === f.proyecto) &&
       (!f.desde || (fecha.length > 0 && fecha >= f.desde)) &&
       (!f.hasta || (fecha.length > 0 && fecha <= f.hasta)) &&
-      (f.estado === 'all' || op.status.toUpperCase() === f.estado)
+      (f.estado === 'all' || (f.estado==='ANULADA'?['VENCIDA','CANCELADA','ANULADA'].includes(op.status.toUpperCase()):f.estado==='OBSERVADA'?['OBSERVADA','REQUIERE_REVISION'].includes(op.status.toUpperCase()):op.status.toUpperCase()===f.estado))
     );
   });
 }
@@ -68,7 +68,7 @@ export function leyendaVencimiento(
 ): string | null {
   const codigo = estado.toUpperCase();
   if (codigo === 'VENCIDA') return 'Vencida';
-  if (!['PENDIENTE', 'VIGENTE'].includes(codigo)) return null;
+  if (!['PENDIENTE', 'VIGENTE','OBSERVADA','REQUIERE_REVISION'].includes(codigo)) return null;
   if (!fechaIso) return null;
   const limite = Date.parse(fechaIso);
   if (!Number.isFinite(limite)) return null;

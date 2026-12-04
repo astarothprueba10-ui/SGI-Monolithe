@@ -864,7 +864,7 @@ public class CrmVentaController {
             return ResponseEntity.ok(service.decidirCambioReserva(obtenerActor(jwt),idSolicitud,req));
         }
         @GetMapping("/avisos-comerciales")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
         public ResponseEntity<JsonNode> avisosComerciales(@AuthenticationPrincipal Jwt jwt) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.avisosComerciales(obtenerActor(jwt)));

@@ -1,3 +1,5 @@
+import { etiquetaEstadoComercial } from '../utils/estadoComercial';
+import { BandejaSubsanaciones } from '../components/sales/BandejaSubsanaciones';
 import {CuentaReceptoraSelect,useCuentasComerciales,cuentasCompatibles} from '../components/sales/CuentaReceptoraSelect';
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -118,7 +120,10 @@ function ProspectAdvisorInfo({ prospect, onAssign, disabled }: { prospect?: CrmP
 
 
 const ESTADOS_SEPARACION = {
-  REQUIERE_REVISION: {etiqueta:'Requiere revisión',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
+  OBSERVADA: {etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
+  RECHAZADA: {etiqueta:'Rechazada',estilo:'bg-rose-50 text-rose-800 border-rose-200',punto:'bg-rose-500'},
+  ANULADA: {etiqueta:'Anulada',estilo:'bg-slate-100 text-slate-700 border-slate-300',punto:'bg-slate-500'},
+  REQUIERE_REVISION: {etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   ESTADOS_MIXTOS: {etiqueta:'Estados por lote',estilo:'bg-sky-50 text-sky-800 border-sky-200',punto:'bg-sky-500'},
   PENDIENTE: {
     etiqueta: 'Pendiente',
@@ -137,8 +142,8 @@ const ESTADOS_SEPARACION = {
   },
   VENCIDA: {
     etiqueta: 'Anulada',
-    estilo: 'bg-red-50 text-red-800 border-red-200',
-    punto: 'bg-red-500'
+    estilo: 'bg-slate-100 text-slate-700 border-slate-300',
+    punto: 'bg-slate-500'
   },
   CANCELADA: {
     etiqueta: 'Anulada',
@@ -148,6 +153,7 @@ const ESTADOS_SEPARACION = {
 } as const;
 
 const ESTADOS_VENTA = {
+  OBSERVADA:{etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   PENDIENTE: {etiqueta:'Pendiente',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   CONTRATADA: {etiqueta:'Contratada',estilo:'bg-sky-50 text-sky-800 border-sky-200',punto:'bg-sky-500'},
   VIGENTE: {etiqueta:'Vigente',estilo:'bg-emerald-50 text-emerald-800 border-emerald-200',punto:'bg-emerald-500'},
@@ -200,10 +206,12 @@ export function Sales() {
   const location = useLocation();
   const puedeReasignarComprador = can('crm.edit') && can('sales.reassign_advisor');
   const [tab, setTab] = useState<
-    'Separación' | 'Venta' | 'Agrupadas' | 'Contratos' | 'Anexos' | 'CambiosReserva'
+    'Separación' | 'Venta' | 'Agrupadas' | 'Contratos' | 'Anexos' | 'CambiosReserva' | 'Subsanaciones'
   >('Separación');
   useEffect(()=>{
-    if(new URLSearchParams(location.search).get('tab')==='cambios-reserva') setTab('CambiosReserva');
+    const destino=new URLSearchParams(location.search).get('tab');
+    if(destino==='cambios-reserva') setTab('CambiosReserva');
+    if(destino==='subsanaciones') setTab('Subsanaciones');
   },[location.search]);
   const [filtrosVenta, setFiltrosVenta] = useState<FiltrosVentas>(FILTROS_VENTAS_INICIALES);
   const [paginaVentas, setPaginaVentas] = useState(1);
@@ -430,7 +438,7 @@ export function Sales() {
     () => opcionesUnicasVentas(salesList, 'project'),[salesList]
   );
   const estadosVentasFiltro = useMemo(
-    () => opcionesUnicasVentas(salesList, 'status'),[salesList]
+    () => [...new Set(['PENDIENTE','OBSERVADA','CONTRATADA','RECHAZADA','ANULADA',...opcionesUnicasVentas(salesList,'status').filter(e=>e!=='CANCELADA')])],[salesList]
   );
 
   const ejecutarExportacionSeparaciones = async () => {
@@ -1899,6 +1907,11 @@ export function Sales() {
             label: 'Solicitudes de cambio'
           },
           {
+            id: 'Subsanaciones',
+            label: 'Subsanaciones',
+            count:salesList.filter(s=>['OBSERVADA','REQUIERE_REVISION'].includes(s.status)).length
+          },
+          {
             id: 'Contratos',
             label: 'Contratos pendientes de firma'
           },
@@ -1910,6 +1923,8 @@ export function Sales() {
       />
 
       {tab === 'CambiosReserva' && <CambiosReservaPanel onRecuperar={can('sales.create')?recuperarProcesoVenta:undefined}/>}
+
+      {tab==='Subsanaciones'&&<Gate permission="sales.view"><BandejaSubsanaciones operaciones={salesList} cargando={loading} onRecuperar={setDetail} onActualizar={()=>void fetchSalesData()}/></Gate>}
 
       {tab === 'Agrupadas' && (
         <Gate permission="sales.view">
@@ -2007,7 +2022,7 @@ export function Sales() {
   onChange={(e) => cambiarFiltroSeparacion('estado', e.target.value)}
   className="w-full">
   <option value="all">Todos los estados</option>
-  {Object.entries(ESTADOS_SEPARACION).map(([codigo, config]) => (
+  {Object.entries(ESTADOS_SEPARACION).filter(([codigo])=>['OBSERVADA','PENDIENTE','VIGENTE','CONVERTIDA','ANULADA','RECHAZADA','ESTADOS_MIXTOS'].includes(codigo)).map(([codigo, config]) => (
     <option key={codigo} value={codigo}>{config.etiqueta}</option>
   ))}
 </Select>
@@ -2080,7 +2095,7 @@ export function Sales() {
                       onChange={e=>cambiarFiltroVenta('estado',e.target.value)} className="w-full">
                       <option value="all">Todos los estados</option>
                       {estadosVentasFiltro.map(estado=>
-                        <option key={estado} value={estado}>{estado.replace(/_/g, ' ')}</option>)}
+                        <option key={estado} value={estado}>{etiquetaEstadoComercial(estado)}</option>)}
                     </Select>
                   </label>
                 </div>
@@ -2312,13 +2327,14 @@ export function Sales() {
       {/* Modal Detalle de Operación */}
       <Modal
         open={detail !== null}
-        onClose={() => setDetail(null)}
-        title={detail ? `Operación ${detail.code}` : ''}
+        onClose={() => {setDetail(null);if(tab==='Subsanaciones')void fetchSalesData();}}
+        title={detail ? `${tab==='Subsanaciones'?'Recuperar '+detail.type.toLowerCase():'Operación'} ${detail.code}` : ''}
         description={detail ? `${detail.type} · ${detail.buyer}` : ''}
         width={detail?.type === 'Venta' ? 'max-w-4xl' : 'max-w-3xl'}
       >
         {detail ? (
           <div className="space-y-5">
+            {tab==='Subsanaciones'&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>Motivo de subsanación</strong><p className="mt-1">{detail.observationReason??'Consulta las observaciones y el comprobante pendiente en el expediente.'}</p><p className="mt-2 text-xs">Se conserva la operación original. Corrige únicamente los comprobantes observados.</p></div>}
             <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50/70 p-4 sm:p-5">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-500">

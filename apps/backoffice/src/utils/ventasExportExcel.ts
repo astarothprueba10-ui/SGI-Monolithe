@@ -1,3 +1,4 @@
+import { etiquetaEstadoComercial } from './estadoComercial';
 import ExcelJS from 'exceljs';
 import { crmBackend } from '../services/crmBackend';
 import { mapOperacion } from '../services/salesService';
@@ -107,7 +108,7 @@ export async function exportarVentasExcel(
     f.values=[
       fechaExcelLima(op.dateIso),SEGURO(op.code),SEGURO(op.buyer),
       SEGURO(op.document),SEGURO(op.project),SEGURO(op.lot),op.amount,
-      SEGURO(op.modality ?? ''),SEGURO(op.advisor),SEGURO(op.status),
+      SEGURO(op.modality ?? ''),SEGURO(op.advisor),SEGURO(etiquetaEstadoComercial(op.status)),
       SEGURO(op.contract)
     ];
     f.height=26;

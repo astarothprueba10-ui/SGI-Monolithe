@@ -929,6 +929,8 @@ export interface CrmRevisarVoucherInput {
 
 
 export interface CrmOperacionItem {
+  estado_visible?:string;
+  motivo_observacion?:string|null;
   id_grupo?:string;
   lotes_grupo?:{idReserva:number;codigo:string;lote:string;monto:number;estado:string;fechaVencimiento:string}[];
   id: number;
