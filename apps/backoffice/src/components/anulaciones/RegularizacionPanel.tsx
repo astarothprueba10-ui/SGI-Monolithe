@@ -18,9 +18,9 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
  const cerrado=Boolean(z?.cerrada)||(caso.estado==='EJECUTADA'&&!caducidad);
  const [decision,setDecision]=useState<Decision>('APROBAR'),[sustento,setSustento]=useState(''),[documentos,setDocumentos]=useState<EvidenciaLegal[]>([]);
  const [mecanismo,setMecanismo]=useState<MecanismoResolucion|''>(z?.mecanismo??(caducidad?'CADUCIDAD_SEPARACION':comercial||sinLiquidacion?'CANCELACION_COMERCIAL':''));
- const [liberar,setLiberar]=useState(z?.liberarLote??true),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[cuenta,setCuenta]=useState(''),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[guardando,setGuardando]=useState(false);
+ const [liberar,setLiberar]=useState(z?.liberarLote??false),[confirmado,setConfirmado]=useState(false),[cuentas,setCuentas]=useState<CuentaEgresoAnulacion[]>([]),[cuenta,setCuenta]=useState(''),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState(''),[error,setError]=useState(''),[guardando,setGuardando]=useState(false);
  const requiereEgreso=decision==='APROBAR'&&!z?.liquidada&&Number(l?.devolucion??0)>0;
- const requiereCierre=decision==='APROBAR'&&!sinLiquidacion&&!z?.liquidada;
+ const requiereCierre=decision==='APROBAR'&&!z?.liquidada;
  const cierre=evidenciasValidas(documentos,caso.idSolicitud,caso.requiereRevisionLegal?['SUSTENTO_CIERRE','ACUERDO_RESOLUCION']:['SUSTENTO_CIERRE']);
  const pagos=evidenciasValidas(documentos,caso.idSolicitud,['COMPROBANTE_DEVOLUCION']);
  const hoy=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -55,12 +55,12 @@ export function RegularizacionPanel({caso,gerencia,puedeRechazar=false,simple=fa
    {z?.codigoEgreso&&<p className="mt-2 text-xs text-brand-700">Egreso registrado: {z.codigoEgreso}</p>}
    {!cerrado&&!sinLiquidacion&&!l?.vigente&&!z?.liquidada&&<p className="mt-2 text-sm text-amber-800">Falta una propuesta vigente. Finanzas debe revisar los importes antes del cierre.</p>}
   </Card>
-  {(!sinLiquidacion||documentos.length>0)&&<ExpedienteLegalPanel idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!cerrado&&!z?.liquidada} tiposCarga={Number(l?.devolucion??0)>0?['SUSTENTO_CIERRE','COMPROBANTE_DEVOLUCION']:['SUSTENTO_CIERRE']} onEvidencias={setDocumentos} bloqueado={guardando} sustentoComercial={comercial}/>}
+  {<ExpedienteLegalPanel idSolicitud={caso.idSolicitud} puedeCargar={gerencia&&!cerrado&&!z?.liquidada} tiposCarga={Number(l?.devolucion??0)>0?['SUSTENTO_CIERRE','COMPROBANTE_DEVOLUCION']:['SUSTENTO_CIERRE']} onEvidencias={setDocumentos} bloqueado={guardando} sustentoComercial={comercial}/>}
   {gerencia&&!cerrado&&<form onSubmit={e=>void enviar(e)} className="space-y-3 rounded-xl border border-brand-100 p-4">
    <h3 className="text-sm font-semibold text-brand-900">Decisión definitiva de Gerencia</h3>
    <Select aria-label="Decisión" value={decision} disabled={guardando} onChange={e=>{setDecision(e.target.value as Decision);setConfirmado(false);setSustento('')}}><option value="APROBAR">Aprobar y ejecutar anulación</option>{!z?.liquidada&&<option value="OBSERVAR">Devolver a evaluación</option>}{puedeRechazar&&!z?.liquidada&&!caducidad&&caso.estado!=='APROBADA'&&<option value="RECHAZAR">Rechazar solicitud</option>}</Select>
    {decision==='APROBAR'&&<>
-    {requiereCierre&&<label className="block text-xs font-medium">Mecanismo de cierre<Select className="mt-1" value={mecanismo} disabled={guardando||comercial||caducidad} onChange={e=>setMecanismo(e.target.value as MecanismoResolucion)}><option value="">Seleccionar mecanismo</option>{mecanismos.filter(([k])=>caducidad?k==='CADUCIDAD_SEPARACION':comercial?k==='CANCELACION_COMERCIAL':k!=='CADUCIDAD_SEPARACION').map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></label>}
+    {requiereCierre&&<label className="block text-xs font-medium">Mecanismo de cierre<Select className="mt-1" value={mecanismo} disabled={guardando||comercial||caducidad||sinLiquidacion} onChange={e=>setMecanismo(e.target.value as MecanismoResolucion)}><option value="">Seleccionar mecanismo</option>{mecanismos.filter(([k])=>caducidad?k==='CADUCIDAD_SEPARACION':(comercial||sinLiquidacion)?k==='CANCELACION_COMERCIAL':k!=='CADUCIDAD_SEPARACION').map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></label>}
     {!caducidad&&!z?.liquidada&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={liberar} onChange={e=>setLiberar(e.target.checked)} disabled={guardando}/>La documentación acredita que el lote puede volver a comercializarse.</label>}
     {requiereEgreso&&<div className="space-y-3 rounded-lg border border-blue-100 bg-blue-50/60 p-3">
      <h4 className="text-sm font-semibold text-brand-900">Devolución real: {moneda(l!.devolucion,l!.moneda)}</h4>
