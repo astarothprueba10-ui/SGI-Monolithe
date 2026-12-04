@@ -1546,7 +1546,7 @@ public class CrmVentaController {
         }
         public record FinalizarAnulacionRequest(
             @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Integer versionEsperada,
-            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=40,max=2000) String sustento,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=20,max=2000) String sustento,
             @jakarta.validation.constraints.Positive Long idEvidenciaCierre,
             @jakarta.validation.constraints.Positive Long idEvidenciaPago,
             @jakarta.validation.constraints.Positive Long idCuenta,
