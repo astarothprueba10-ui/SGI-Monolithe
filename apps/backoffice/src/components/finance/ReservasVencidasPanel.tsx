@@ -59,7 +59,7 @@ export function ReservasVencidasPanel(){
             <TD>{item.cliente??'Sin cliente identificado'}</TD>
             <TD className="min-w-[200px]">{item.proyecto}
               <span className="block font-mono text-xs font-semibold text-brand-700">{item.codigoLote}</span>
-              <span className="block text-xs text-brand-500">Lote: {item.estadoLoteNombre??item.estadoLote.toLowerCase().replaceAll('_',' ')}</span>
+              <span className="block text-xs text-brand-500">Lote: {item.estadoLoteNombre??item.estadoLote.toLowerCase().replace(/_/g,' ')}</span>
             </TD>
             <TD className="whitespace-nowrap text-red-700">{fecha(item.fechaVencimiento)}</TD>
             <TD>{item.estadoReserva === 'VENCIDA' ? 'Anulada · Plazo vencido' : item.estadoReserva}</TD>

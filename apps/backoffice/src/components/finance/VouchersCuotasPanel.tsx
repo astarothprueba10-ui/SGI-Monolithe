@@ -25,7 +25,7 @@ const fecha=(valor:string)=>{
 };
 
 const PAGE_SIZE=15;
-export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA';onCambio?:()=>void}={}) {
+export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'|'HISTORICO';onCambio?:()=>void}={}) {
   const {can}=useAuth();
   const filtros=useFiltrosSeparacion();
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
@@ -87,7 +87,7 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {can('finance.create')&&<button type="button"
+        {destino==='CUOTA'&&can('finance.create')&&<button type="button"
           onClick={()=>setNuevoAbierto(true)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3 py-2 text-xs font-semibold text-white">
           <Plus className="h-4 w-4"/>Registrar cobro de cuotas
@@ -148,7 +148,7 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
       onClose={()=>setRevisando(null)}
       onRevisado={()=>{setRevision(n=>n+1);onCambio?.();}}
     />}
-    {can('finance.create')&&<NuevoVoucherCuotaModal
+    {destino==='CUOTA'&&can('finance.create')&&<NuevoVoucherCuotaModal
       open={nuevoAbierto}
       onClose={()=>setNuevoAbierto(false)}
       onRegistrado={()=>{setRevision(n=>n+1);onCambio?.();}}

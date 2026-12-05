@@ -2380,7 +2380,7 @@ export const crmBackend = {
   },
 
   prepararCobroCuotas:(datos:CrmPrepararCobroCuotasInput)=>
-    coreApi.post<CrmCargaCobroCuotas>('/crm/finanzas/vouchers/cuotas/preparar-cobro',datos),
+    coreApi.post<CrmCargaCobroCuotas>('/crm/finanzas/vouchers/cuotas/preparar-cobro',{...datos}),
   prepararLecturaArchivoCuotas:(idVoucher:number,idArchivo:string)=>
     coreApi.get<CrmVoucherReadUrl>(`/crm/finanzas/vouchers/cuotas/${idVoucher}/archivos/${encodeURIComponent(idArchivo)}/url-firmada`),
 

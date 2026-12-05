@@ -190,8 +190,8 @@ export const anulacionesBackend = {
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/decision`, body),
 
   cuentasEgreso:(idSolicitud:number)=>coreApi.get<{cuentas:CuentaEgresoAnulacion[]}>(`${rutaBase}/solicitudes/${idSolicitud}/cuentas-egreso`),
-  finalizar:(idSolicitud:number,body:FinalizarAnulacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/finalizar`,body),
-  regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,body),
+  finalizar:(idSolicitud:number,body:FinalizarAnulacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/finalizar`,{...body}),
+  regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,{...body}),
   proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
 
   enviarEvaluacionFinanciera: (idSolicitud:number,body:{versionEsperada:number;resultado:ResultadoRevision;devolucion:number|null;retencion:number|null;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/evaluacion-financiera`,body),
