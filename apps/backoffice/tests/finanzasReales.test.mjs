@@ -8,10 +8,14 @@ test('Finanzas removes demo financial data and uses real movements',()=>{
   const finance=read('../src/pages/Finance.tsx');
   for(const symbol of ['FINANCE_ENTRIES','CASHFLOW','RECEIVABLES','data/finance','data/financing'])
     assert.ok(!finance.includes(symbol),symbol);
-  assert.match(finance,/listarMovimientosFinanzasReal/);
-  assert.match(finance,/VouchersCuotasPanel/);
-  assert.match(finance,/AplicacionesPagosPanel/);
-  assert.match(finance,/ConciliacionIntegralPanel/);
+  assert.match(finance,/crmBackend\.listarHistorialFinanciero/);
+  assert.match(finance,/direccion:tab==='egresos'\?'EGRESO':direccion/);
+  assert.match(finance,/tab==='ingresos'&&<Gate permission="finance.view">/);
+  assert.match(finance,/subtab==='cuotas'&&<CuotasFinanzasPanel/);
+  const cuotas=read('../src/components/finance/CuotasFinanzasPanel.tsx');
+  assert.match(cuotas,/<VouchersCuotasPanel destino="CUOTA"/);
+  assert.doesNotMatch(finance,/<(?:AplicacionesPagosPanel|ConciliacionIntegralPanel|IncidenciasFinanzasPanel)\b/);
+  assert.doesNotMatch(finance,/supabase\.rpc|service_role/);
   assert.doesNotMatch(finance,/Nuevo movimiento|Ingresos vs\. egresos/);
 });
 
@@ -51,12 +55,21 @@ test('API endpoints enforce JWT permissions, SQL actor guards and no public EXEC
   assert.match(migration,/FROM PUBLIC,anon,authenticated/);
   assert.match(migration,/TO sigi_app_user/);
   assert.match(fix,/LEFT JOIN public\.ven_ventas v ON v\.id_venta=p\.id_venta/);
+  const historial=read('../../../database/migrations/219_finanzas_ventas_rechazadas_v1.sql');
+  assert.match(controller,/@GetMapping\("\/finanzas\/historial-financiero"\)\s*@PreAuthorize\("hasAuthority\('finance.view'\)"\)/);
+  assert.match(controller,/service\.historialFinanciero\(obtenerActor\(jwt\)/);
+  assert.match(service,/sgi_finanzas_privado\.sp_fin_historial_financiero_v4/);
+  assert.match(historial,/fn_usuario_tiene_permiso_seguridad\(p_actor,'finance.view'::varchar\)/);
+  assert.match(historial,/FROM public\.fin_movimientos/);
+  assert.match(historial,/REVOKE ALL ON FUNCTION sgi_finanzas_privado\.sp_fin_historial_financiero_v4[^\n]* FROM PUBLIC,anon,authenticated/);
+  assert.match(historial,/GRANT EXECUTE ON FUNCTION sgi_finanzas_privado\.sp_fin_historial_financiero_v4[^\n]* TO sgi_backend_user,sigi_app_user/);
 });
 
 test('Backend financial data is reached through Core API only',()=>{
   const api=read('../src/services/crmBackend.ts');
   assert.match(api,/\/crm\/financiamiento\/cartera/);
   assert.match(api,/\/crm\/finanzas\/movimientos/);
+  assert.match(api,/listarHistorialFinanciero:[\s\S]*?coreApi\.get<CrmHistorialFinanciero>\(\s*\x60\/crm\/finanzas\/historial-financiero/);
   const panel=read('../src/components/financing/CarteraFinanciamientoPanel.tsx');
   for(const symbol of ['supabase.rpc','service_role','getInstallments(2)'])
     assert.ok(!panel.includes(symbol),symbol);
