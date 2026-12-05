@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const leer=(p)=>readFileSync(new URL(p,import.meta.url),'utf8');
+const cartera=leer('../src/components/financing/CarteraFinanciamientoPanel.tsx');
+const comercial=leer('../src/components/sales/SubsanacionesVentaPanel.tsx');
+const sql188=leer('../../../database/migrations/188_crm_subsanacion_comercial_venta_v1.sql');
+const sql192=leer('../../../database/migrations/192_fin_administracion_cuentas_receptoras_v2.sql');
 const cuentas=leer('../src/components/finance/CuentasReceptorasPanel.tsx');
 const cobros=leer('../src/components/finance/CobrosVentasPendientesPanel.tsx');
 const finance=leer('../src/pages/Finance.tsx');
@@ -13,13 +17,19 @@ const sql141=leer('../../../database/migrations/141_fin_subsanar_venta_sin_compr
 const sql142=leer('../../../database/migrations/142_fin_listar_comprobantes_multiples_venta_v1.sql');
 
 test('Cuentas receptoras solo Gerencia con finance.edit y datos protegidos',()=>{
-  assert.match(finance,/id:'cuentas_receptoras'/);
-  assert.match(finance,/<CuentasReceptorasPanel/);
-  assert.match(cuentas,/datos\?\.puedeConfigurar/);
-  assert.match(cuentas,/can\('finance.edit'\)/);
+  assert.doesNotMatch(finance,/<CuentasReceptorasPanel/);
+  assert.match(cartera,/vista === 'CUENTAS' && can\('finance.view'\)[\s\S]*<CuentasReceptorasPanel/);
+  assert.match(cuentas,/can\('finance.edit'\)&&can\('financing.configure'\)&&Boolean\(datos\?\.puedeConfigurar\)/);
   assert.match(cuentas,/confirmacion/);
-  assert.match(cuentas,/cuenta es real y está autorizada/);
-  assert.match(api,/crearCuentaReceptora:/);
+  assert.match(cuentas,/cuenta está autorizada por la empresa/);
+  assert.match(cuentas,/crmBackend\.gestionarCuentaReceptora/);
+  assert.match(cuentas,/codigo:codigoTemporal/);
+  assert.match(api,/authSecuredApi\.post<CrmCuentaReceptoraCreada>\('\/financing-mfa\/cuentas-receptoras',datos\)/);
+  assert.match(controller,/HttpStatus\.FORBIDDEN,"Se requiere MFA financiero para registrar cuentas\."/);
+  assert.match(sql192,/fn_fin_gerencia_configura_cuentas_v1/);
+  assert.match(sql192,/ultimo_paso_totp=p_paso/);
+  assert.match(sql192,/cuenta_receptora_mfa_eventos_v1/);
+  assert.match(sql192,/INSERT INTO public\.fin_cuentas_receptoras_auditoria_v1/);
   assert.match(controller,/@PostMapping\("\/finanzas\/ventas\/cuentas-receptoras"\)/);
   assert.match(sql140,/r\.codigo='GERENCIA'/);
   assert.match(sql140,/fn_fin_gerencia_configura_cuentas_v1/);
@@ -31,15 +41,25 @@ test('Cuentas receptoras solo Gerencia con finance.edit y datos protegidos',()=>
 });
 
 test('Subsanación añade evidencia existente en Storage y no acredita dinero',()=>{
-  assert.match(cobros,/Adjuntar evidencia faltante/);
-  assert.match(cobros,/item.comprobantes===0/);
-  assert.match(cobros,/subirComprobanteFaltanteVenta/);
-  assert.match(api,/subirComprobanteFaltanteVenta/);
-  assert.match(api,/uploadToSignedUrl/);
-  assert.match(api,/\/crm\/finanzas\/ventas\/subsanacion\/confirmar/);
-  assert.match(controller,/@PostMapping\("\/finanzas\/ventas\/subsanacion\/confirmar"\)/);
-  assert.match(storage,/prepararCargaSubsanacionVenta/);
-  assert.match(storage,/firma\.maxBytes\(\),900/);
+  assert.doesNotMatch(cobros,/Adjuntar evidencia faltante|subirComprobanteFaltanteVenta/);
+  assert.match(cobros,/detalleVenta\.comprobantes===0/);
+  assert.match(cobros,/Comercial debe corregir el comprobante observado/);
+  assert.match(comercial,/crmBackend\.subsanarComprobanteVenta/);
+  assert.match(comercial,/El archivo anterior se conserva para auditoría/);
+  const carga=api.split('subsanarComprobanteVenta:async')[1].split('subirComprobanteFaltanteVenta:')[0];
+  assert.match(carga,/uploadToSignedUrl/);
+  assert.match(carga,/vouchers-ventas-private/);
+  assert.match(carga,/\/crm\/ventas\/subsanaciones\/confirmar/);
+  assert.match(controller,/@PostMapping\("\/ventas\/subsanaciones\/confirmar"\)\s*@PreAuthorize\("hasAuthority\('sales.view'\) and hasAuthority\('sales.create'\)"\)/);
+  assert.match(storage,/prepararCargaSubsanacionComercial/);
+  const confirmar=sql188.split('CREATE FUNCTION sgi_finanzas_privado.sp_crm_confirmar_subsanacion_venta_v2')[1].split('END $fn$;')[0];
+  assert.match(confirmar,/r\.id_actor IS DISTINCT FROM p_actor/);
+  assert.match(confirmar,/fn_crm_puede_subsanar_venta_v1/);
+  assert.match(confirmar,/storage\.objects/);
+  assert.match(confirmar,/estado_revision='PENDIENTE'/);
+  assert.match(confirmar,/comprobante_anterior=previo/);
+  assert.match(confirmar,/dineroConfirmado',false/);
+  assert.doesNotMatch(confirmar,/(?:INSERT INTO|UPDATE|DELETE FROM)\s+public\.(?:pag_pagos|pag_cuotas|fin_movimientos)\b/i);
   assert.match(sql141,/ven_ventas_comprobantes/);
   assert.match(sql141,/fin_cargas_subsanacion_venta_v1/);
   assert.match(sql141,/v_pre\.id_actor<>p_actor/);
@@ -51,9 +71,10 @@ test('Subsanación añade evidencia existente en Storage y no acredita dinero',(
 });
 
 test('Comprobantes múltiples se pueden ver pero no atribuir a un pago único',()=>{
-  assert.match(cobros,/Gestionar \{item\.comprobantes\} comprobantes/);
+  assert.match(cobros,/Revisar comprobantes individuales/);
   assert.match(cobros,/archivosAbiertos\?\.archivos\.map/);
-  assert.match(cobros,/Requiere desglose por importe y transferencia/);
+  assert.match(cobros,/La suma del desglose debe coincidir con el importe pendiente original/);
+  assert.match(cobros,/Cada evidencia se revisará y conciliará con una referencia y cuenta real/);
   assert.match(cobros,/No se permite atribuir el mismo abono bancario a varios contratos/);
   assert.match(sql142,/jsonb_agg\(jsonb_build_object/);
   assert.match(sql142,/idComprobante/);

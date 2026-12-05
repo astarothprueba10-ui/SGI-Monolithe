@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const src=(p)=>readFileSync(new URL(p,import.meta.url),'utf8');
 
 const panel=src('../src/components/sales/OperacionesAgrupadasPanel.tsx');
+const multiple=src('../src/components/sales/FormalizacionMultiplePanel.tsx');
 const sales=src('../src/pages/Sales.tsx');
 const api=src('../src/services/crmBackend.ts');
 const ctl=src('../../../services/core-service/src/main/java/monolithe/core_service/controller/CrmVentaController.java');
@@ -13,12 +14,16 @@ const db144=src('../../../database/migrations/144_ventas_negociaciones_detalle_e
 test('Ventas expone expediente agrupado con varios lotes y modalidades por lote',()=>{
  assert.match(sales,/id: 'Agrupadas'/);
  assert.match(sales,/<OperacionesAgrupadasPanel/);
- assert.match(panel,/Planificar compra de varios lotes/);
- assert.match(panel,/idLote:lot\.idLote/);
- assert.match(panel,/modalidad,?/);
- assert.match(panel,/items\.length<2/);
- assert.match(panel,/coreService\.getCommercializableLots/);
- assert.match(panel,/setOrigenPlano|onPrepararVenta/);
+ assert.match(panel,/crmBackend\.listarOperacionesAgrupadas/);
+ assert.match(panel,/lote\.modalidad==='CONTADO'/);
+ assert.doesNotMatch(panel,/crmBackend\.(crearOperacionAgrupada|registrarVentasMultiples|vincularVentaAgrupada)\(/);
+ assert.match(sales,/<FormalizacionMultiplePanel/);
+ assert.match(multiple,/idProspecto,idLote:d\.lote\.idLote,modalidad:d\.modalidad/);
+ assert.match(multiple,/!seleccion\.length\|\|seleccion\.length>20/);
+ assert.match(multiple,/coreService\.getCurrentLotPrice/);
+ assert.match(multiple,/crmBackend\.obtenerCondicionesVenta/);
+ assert.match(multiple,/crmBackend\.registrarVentasMultiples\(ventas\)/);
+ assert.match(multiple,/r\.ventas\.length!==ventas\.length/);
  assert.match(api,/crearOperacionAgrupada:/);
  assert.match(api,/listarOperacionesAgrupadas:/);
  assert.match(api,/vincularVentaAgrupada:/);
@@ -49,5 +54,7 @@ test('la venta se asocia después de registrar, sin recrearla si la vinculación
  assert.match(sales,/crmBackend\.vincularVentaAgrupada\(/);
  assert.match(sales,/Venta creada, pero sin asociar a la negociación/);
  assert.match(sales,/setOrigenPlano\(null\);\s*setAsociacionAgrupadaPendiente\(null\);\s*await fetchSalesData\(\)/);
- assert.match(panel,/modalidad:lote\.modalidad/);
+ assert.match(multiple,/modalidad:d\.modalidad/);
+ assert.match(multiple,/setIncierto\(true\)/);
+ assert.match(multiple,/Consulte el listado de ventas antes de intentar nuevamente/);
 });

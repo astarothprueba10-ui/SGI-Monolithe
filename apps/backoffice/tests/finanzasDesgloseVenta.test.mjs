@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const src=(p)=>readFileSync(new URL(p,import.meta.url),'utf8');
+const sql187=src('../../../database/migrations/187_fin_validacion_previa_contrato_v1.sql');
+const sql188=src('../../../database/migrations/188_crm_subsanacion_comercial_venta_v1.sql');
 const panel=src('../src/components/finance/CobrosVentasPendientesPanel.tsx');
 const api=src('../src/services/crmBackend.ts');
 const ctl=src('../../../services/core-service/src/main/java/monolithe/core_service/controller/CrmVentaController.java');
@@ -12,7 +14,12 @@ const sql147=src('../../../database/migrations/147_fin_saldo_por_comprobante_des
 test('Finanzas permite identificar importes y referencias sin crear abonos en fase documental',()=>{
  assert.match(panel,/Guardar distribución de importes/);
  assert.match(panel,/configurarDesgloseVenta/);
- assert.match(panel,/revisarDesgloseVenta/);
+ assert.match(panel,/observarCobroVenta/);
+ assert.match(panel,/Guardar la distribución todavía no confirma dinero/);
+ assert.match(panel,/comprobantesObservados\?\.includes\(desglose\.idComprobante\)/);
+ assert.match(sql187,/sp_fin_confirmar_desglose_venta_v2/);
+ assert.match(sql187,/AUTOAPROBACION_DENEGADA/);
+ assert.match(sql188,/SUBSANACION_NO_APTA/);
  assert.match(panel,/conciliarDesgloseVenta/);
  assert.match(panel,/montoCentavos/);
  assert.match(panel,/revisadosDocumentos\.includes/);
