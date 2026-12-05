@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p,import.meta.url),'utf8');
+const separaciones=read('../src/components/finance/SeparacionesFinanzasPanel.tsx');
+const fin187=read('../../../database/migrations/187_fin_validacion_previa_contrato_v1.sql');
+const fin195=read('../../../database/migrations/195_fin_unificar_iniciales_en_ventas_v2.sql');
 const panel=read('../src/components/finance/CobrosVentasPendientesPanel.tsx');
 const reservas=read('../src/components/finance/ReservasVencidasPanel.tsx');
 const page=read('../src/pages/Finance.tsx');
@@ -13,10 +16,15 @@ const fin136=read('../../../database/migrations/136_fin_revision_documental_cobr
 const fin137=read('../../../database/migrations/137_fin_conciliacion_cobros_venta_v1.sql');
 const fin138=read('../../../database/migrations/138_fin_bandejas_lectura_cobros_reservas_v1.sql');
 
-test('Finanzas exige dos decisiones independientes y muestra evidencia segura',()=>{
-  assert.match(page,/reservas_vencidas/);
+test('Finanzas verifica evidencia y cuenta real antes de confirmar, con observación independiente',()=>{
+  assert.match(page,/id:'separaciones'/);
+  assert.match(page,/subtab==='separaciones'&&<SeparacionesFinanzasPanel/);
+  assert.match(separaciones,/vista === 'vencidas' && <ReservasVencidasPanel/);
   assert.match(panel,/revisados\.includes\(seleccion\.idVenta\)/);
-  assert.match(panel,/crmBackend\.revisarComprobanteVenta/);
+  assert.match(panel,/crmBackend\.observarCobroVenta/);
+  assert.match(panel,/esConciliar&&seleccion\.subsanacionPendiente/);
+  assert.match(panel,/!confirmado/);
+  assert.match(panel,/cuentas\?\.cuentas\.some\(c=>c\.idCuenta===Number\(idCuenta\)\)/);
   assert.match(panel,/crmBackend\.conciliarCobroVenta/);
   assert.match(panel,/cuentas\.cuentas\.length===0/);
   assert.match(panel,/No existe una cuenta receptora real habilitada/);
@@ -24,7 +32,11 @@ test('Finanzas exige dos decisiones independientes y muestra evidencia segura',(
   assert.match(api,/obtenerComprobanteVentaFinanzas/);
   assert.match(api,/\/crm\/finanzas\/ventas\/\$\{idVenta\}\/conciliar/);
   assert.match(ctrl,/hasAuthority\('finance.view'\) and hasAuthority\('finance.edit'\)/);
-  assert.match(srv,/sp_fin_conciliar_cobro_venta_v1/);
+  assert.match(srv,/sgi_finanzas_privado\.sp_fin_confirmar_cobro_venta_v2/);
+  assert.match(fin187,/AUTOAPROBACION_DENEGADA/);
+  assert.match(fin187,/REFERENCIA_DUPLICADA/);
+  assert.match(fin195,/REFERENCIA_DUPLICADA/);
+  assert.match(fin195,/INSERT INTO public\.fin_movimientos/);
 });
 
 test('SQL preserva auditoría, segregación de funciones y coherencia bancaria',()=>{
@@ -42,7 +54,7 @@ test('SQL preserva auditoría, segregación de funciones y coherencia bancaria',
   assert.match(fin137,/sp_fin_aplicar_pago_confirmado_v1/);
   assert.match(fin138,/sp_fin_cuentas_venta_receptoras_v1/);
   assert.match(fin138,/sp_fin_reservas_vencidas_revision_v1/);
-  assert.match(reservas,/libera el lote automáticamente/);
+  assert.match(reservas,/El vencimiento comercial no devuelve dinero ni reactiva la separación/);
   assert.match(reservas,/Los pagos y comprobantes se conservan/);
   const fin156=read('../../../database/migrations/156_separaciones_anulacion_plazo_vencido.sql');
   assert.match(fin156,/ANULACION_PLAZO_VENCIDO/);

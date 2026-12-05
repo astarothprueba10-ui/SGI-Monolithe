@@ -309,7 +309,8 @@ class CrmVentaServiceSeguridadTest {
     @Test
     void registrarVoucherInicialPorProcedimientoSinCrearCuotas() {
         when(jdbc.queryForObject(anyString(),eq(String.class),any(Object[].class)))
-          .thenReturn("{\"destino\":\"INICIAL\",\"idPago\":100}");
+          .thenReturn("{\"destino\":\"INICIAL\",\"idCarga\":\"11111111-2222-3333-4444-555555555555\"}",
+                      "{\"idVenta\":4,\"idComprobante\":100,\"reutilizado\":false}");
         var req=new monolithe.core_service.dto.PrepararCargaVoucherInicialRequest(
           4L,3L,new BigDecimal("100.00"),6,
           java.time.LocalDate.of(2026,11,11),null,"voucher.pdf",
@@ -318,13 +319,15 @@ class CrmVentaServiceSeguridadTest {
         assertEquals("INICIAL",pre.path("destino").asString());
         var sql=ArgumentCaptor.forClass(String.class);
         verify(jdbc).queryForObject(sql.capture(),eq(String.class),any(Object[].class));
-        assertTrue(sql.getValue().contains("sp_fin_preparar_carga_voucher_inicial_v1"));
+        assertTrue(sql.getValue().contains("sgi_finanzas_privado.sp_fin_preparar_inicial_venta_v2"));
         clearInvocations(jdbc);
         var reg=service.registrarVoucherInicialPendiente(
           5L,java.util.UUID.fromString("11111111-2222-3333-4444-555555555555"));
-        assertEquals(100,reg.path("idPago").asInt());
+        assertEquals(4,reg.path("idVenta").asInt());
+        assertEquals(100,reg.path("idComprobante").asInt());
+        assertFalse(reg.has("idPago"));
         verify(jdbc).queryForObject(sql.capture(),eq(String.class),any(Object[].class));
-        assertTrue(sql.getValue().contains("sp_fin_registrar_voucher_inicial_pendiente_v1"));
+        assertTrue(sql.getValue().contains("sgi_finanzas_privado.sp_fin_registrar_inicial_venta_v2"));
     }
 
     @Test

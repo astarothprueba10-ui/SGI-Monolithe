@@ -5,6 +5,8 @@ import { LeadDocumentFields } from '../components/crm/LeadDocumentFields';
 import { useLeadIdentity } from '../hooks/useLeadIdentity';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { queryLeadTable } from '../lib/crmTableQueries';
+import { etiquetasOperaciones } from '../utils/situacionComercial';
+import { ResumenOperaciones } from '../components/crm/ResumenOperaciones';
 import { formatPersonName } from '../lib/personName';
 import { useCrmTableCounts } from '../hooks/useCrmTableCounts';
 import { toast } from 'sonner';
@@ -538,8 +540,10 @@ export function Crm() {
         ? await crmBackend.buscar({...filtros,categoria:'TODOS'})
         : await queryLeadTable({ ...filtros, categoria }, rangoConsulta);
 
+      const situaciones=await crmBackend.situacionesComerciales();
+      const porProspecto=new Map(situaciones.map(s=>[s.idProspecto,s]));
       if (request !== leadRequest.current) return;
-      setLeadsList(res.items ?? []);
+      setLeadsList((res.items??[]).map(p=>({...p,situacionComercial:porProspecto.get(p.id_prospecto)})));
       setTotalLeads(res.total ?? 0);
       refreshTableCounts();
 
@@ -568,8 +572,10 @@ export function Crm() {
       // La tabla de compradores tampoco hereda el período global.
       const res = await crmBackend.compradoresFiltrados({ ...buyerFilters, pagina: buyersPage, tamano: 15 });
 
+      const situaciones=await crmBackend.situacionesComerciales();
+      const porCliente=new Map(situaciones.filter(s=>s.idCliente!==null).map(s=>[s.idCliente,s]));
       if (request !== buyerRequest.current) return;
-      setBuyersList(res.items ?? []);
+      setBuyersList((res.items??[]).map(p=>({...p,situacionComercial:porCliente.get(p.id_cliente)})));
       setBuyersTotal(res.total ?? 0);
       refreshTableCounts();
 
@@ -1652,7 +1658,7 @@ export function Crm() {
                     <TH>Interés / Proyecto</TH>
                     <TH>Origen</TH>
                     <TH>Asesor</TH>
-                    <TH>Estado</TH>
+                    <TH className="min-w-[180px]">Estado</TH>
                     <TH>Último contacto</TH>
                     <TH align="right">Acciones</TH>
                   </>
@@ -1758,10 +1764,11 @@ export function Crm() {
                       <TD className="min-w-40 text-brand-600">
                         {lead.asesor_nombre || <span className="italic text-brand-400">Sin asignar</span>}
                       </TD>
-                      <TD>
+                      <TD className="min-w-[180px]">
                         <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap', stageTone)}>
-                          {lead.estado_nombre || lead.estado_codigo}
+                          {lead.estado_codigo==='CON_RESERVA'&&etiquetasOperaciones(lead.situacionComercial).length?'Potencial':lead.estado_codigo==='CON_RESERVA'?'Con separación':lead.estado_nombre || lead.estado_codigo}
                         </span>
+                        <ResumenOperaciones situacion={lead.situacionComercial}/>
                       </TD>
                       <TD className="whitespace-nowrap text-xs text-brand-500">
                         {formatDateTimeLima(lead.ultimo_contacto)}
@@ -2175,6 +2182,7 @@ export function Crm() {
                     </TD>
                     <TD className="whitespace-nowrap font-semibold text-brand-900">
                       {buyer.nombre_completo}
+                      <ResumenOperaciones situacion={buyer.situacionComercial}/>
                     </TD>
                     <TD align="center">
                       <div className="inline-flex items-center gap-2">

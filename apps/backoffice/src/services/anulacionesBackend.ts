@@ -7,13 +7,30 @@ export type EstadoSolicitud =
   | 'APROBADA' | 'RECHAZADA' | 'EJECUTADA' | 'CANCELADA';
 export type ResultadoRevision = 'CONFORME' | 'OBSERVADA' | 'NO_PROCEDE';
 export type AccionGerencia =
-  'INICIAR_REVISION' | 'DERIVAR_FINANZAS' | 'DERIVAR_LEGAL' | 'APROBAR' | 'RECHAZAR';
+  'INICIAR_REVISION' | 'DERIVAR_FINANZAS' | 'DERIVAR_LEGAL' | 'APROBAR' | 'RECHAZAR' | 'EJECUTAR';
 export type CategoriaMotivo =
-  'DESISTIMIENTO_CLIENTE' | 'MUTUO_ACUERDO' | 'ERROR_COMERCIAL' | 'INCUMPLIMIENTO' | 'OTRO' | 'PLAZO_VENCIDO';
+  'DESISTIMIENTO_CLIENTE' | 'MUTUO_ACUERDO' | 'ERROR_COMERCIAL' | 'INCUMPLIMIENTO' | 'OTRO' | 'PLAZO_VENCIDO' | 'MORA_TRES_CUOTAS';
 export type TipoDocumentoLegal =
-  'INFORME_LEGAL' | 'ACUERDO_RESOLUCION' | 'CARTA_NOTARIAL' | 'OTRO_SUSTENTO';
+  'INFORME_LEGAL' | 'ACUERDO_RESOLUCION' | 'CARTA_NOTARIAL' | 'OTRO_SUSTENTO' | 'SUSTENTO_CIERRE' | 'COMPROBANTE_DEVOLUCION';
 
+export interface IndicadoresAnulacion { abiertas:number; finanzas:number; legal:number; ejecutadas:number }
+export interface ResumenFinancieroAnulacion {
+ pagosHistoricos:number; vouchersHistoricos:number; pagosNoAnulados:number; vouchersNoRechazados:number;
+ planesAbiertos:number; cuotasNoAnuladas:number; planesHistoricos:number; cuotasHistoricas:number;
+ declaracionesPendientes:number; comprobantesVenta:number; importeDeclarado:number; creditoDistribuido:number;
+ desglosesPendientes:number; importeConfirmado:number; importeConciliado:number; importeEnRevision:number; moneda:string|null;
+}
+export interface PropuestaLiquidacionAnulacion { recibido:number; devolucion:number; retencion:number; moneda:string; sustento:string; fecha:string; estado:'PROPUESTA'; vigente:boolean }
+export type AccionRegularizacion='LEGAL'|'AUTORIZAR'|'LIQUIDAR'|'CERRAR'|'REABRIR';
+export type MecanismoResolucion='MUTUO_DISENSO'|'RESOLUCION_JUDICIAL'|'REQUERIMIENTO_NOTARIAL'|'CLAUSULA_RESOLUTORIA'|'CANCELACION_COMERCIAL'|'CADUCIDAD_SEPARACION';
+export interface RegularizacionAnulacion {legal:boolean;autorizada:boolean;liquidada:boolean;cerrada:boolean;mecanismo:MecanismoResolucion;liberarLote:boolean;fechaLegal:string|null;fechaAutorizacion:string|null;fechaLiquidacion:string|null;fechaCierre:string|null;codigoEgreso:string|null;vigente:boolean}
+export interface CuentaEgresoAnulacion {idCuenta:number;nombre:string;moneda:string;terminaEn:string}
+export interface FinalizarAnulacionInput {versionEsperada:number;sustento:string;idEvidenciaCierre?:number|null;idEvidenciaPago?:number|null;idCuenta?:number|null;fecha?:string|null;referencia?:string|null;mecanismo?:MecanismoResolucion|null;liberarLote:boolean;confirmarEgreso:boolean}
+export interface RegularizacionInput {versionEsperada:number;accion:AccionRegularizacion;sustento:string;idEvidencia?:number|null;idCuenta?:number|null;fecha?:string|null;referencia?:string|null;mecanismo?:MecanismoResolucion|null;liberarLote?:boolean}
+export interface MoraAnulacion { cuotas:number[]; saldo:number; fechaCorte:string }
 export interface Pagina<T> {
+  indicadores?:IndicadoresAnulacion;
+  proyectos?:string[];
   items: T[];
   total: number;
   pagina: number;
@@ -26,6 +43,13 @@ export interface SolicitudAnulacion {
   idOperacion: number;
   codigoOperacion: string;
   codigoLote: string;
+  comprador?:string|null;
+  proyecto?:string|null;
+  origen?:'SISTEMA'|'USUARIO';
+  mora?:MoraAnulacion|null;
+  resumenFinanciero?:ResumenFinancieroAnulacion;
+  liquidacion?:PropuestaLiquidacionAnulacion|null;
+  regularizacion?:RegularizacionAnulacion|null;
   categoriaMotivo: CategoriaMotivo;
   motivo: string;
   estado: EstadoSolicitud;
@@ -50,6 +74,7 @@ export interface EventoAnulacion {
   evento: string;
   origen: string;
   idUsuarioActor: number | null;
+  nombreUsuarioActor?: string | null;
   motivo: string | null;
   estadosAntes: Record<string, unknown> | null;
   estadosDespues: Record<string, unknown> | null;
@@ -77,7 +102,16 @@ export interface EvidenciaLegal {
   fechaRegistro: string;
   idUsuarioRegistro: number;
   archivoDisponible: boolean;
+  tipoMime?:string;
+  puedeEliminar?:boolean;
+  eliminacionPendiente?:boolean;
 }
+/** Todos los documentos se conservan; la API requiere una referencia válida por actuación. */
+export function evidenciasValidas(items:EvidenciaLegal[],idSolicitud:number,tipos:TipoDocumentoLegal[],desde?:string|null):EvidenciaLegal[] {
+  return items.filter(e=>e.idSolicitud===idSolicitud&&e.archivoDisponible&&!e.eliminacionPendiente&&tipos.includes(e.tipoDocumento)&&(!desde||(Number.isFinite(Date.parse(e.fechaRegistro))&&Date.parse(e.fechaRegistro)>=Date.parse(desde))))
+    .sort((a,b)=>b.idEvidencia-a.idEvidencia);
+}
+
 export interface EvidenciasLegalesResponse {
   idSolicitud: number;
   estadoSolicitud: EstadoSolicitud;
@@ -132,7 +166,7 @@ function validarUrlPrivada(raw: string, idSolicitud: number, operacion: 'upload'
   const origin = new URL(configurada).origin;
   const modo = operacion === 'upload' ? 'upload/sign' : 'sign';
   const prefijo = `/storage/v1/object/${modo}/${bucketLegal}/expedientes/${idSolicitud}/`;
-  const uuidPdf = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;
+  const uuidPdf = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpe?g|png|webp)$/;
   if (url.origin !== origin || url.username || url.password || !url.pathname.startsWith(prefijo) ||
       !uuidPdf.test(url.pathname.slice(prefijo.length)) ||
       !url.searchParams.has('token') || Array.from(url.searchParams.keys()).length !== 1 || url.hash) {
@@ -146,7 +180,7 @@ export const anulacionesBackend = {
     categoriaMotivo: CategoriaMotivo; motivo: string }) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes`, body),
 
-  listar: (params: {tipo?: string; estado?: string; busqueda?: string; pagina?: number; tamano?: number} = {}) =>
+  listar: (params: {tipo?: string; estado?: string; busqueda?: string; pagina?: number; tamano?: number;proyecto?:string;origen?:string;categoria?:string;desde?:string;hasta?:string} = {}) =>
     coreApi.get<Pagina<SolicitudAnulacion>>(`${rutaBase}/solicitudes${query(params)}`),
 
   historial: (params: {tipo?: string; idOperacion?: number; pagina?: number; tamano?: number} = {}) =>
@@ -154,6 +188,13 @@ export const anulacionesBackend = {
 
   decidir: (idSolicitud: number, body: {versionEsperada: number; accion: AccionGerencia; justificacion: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/decision`, body),
+
+  cuentasEgreso:(idSolicitud:number)=>coreApi.get<{cuentas:CuentaEgresoAnulacion[]}>(`${rutaBase}/solicitudes/${idSolicitud}/cuentas-egreso`),
+  finalizar:(idSolicitud:number,body:FinalizarAnulacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/finalizar`,{...body}),
+  regularizar:(idSolicitud:number,body:RegularizacionInput)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/regularizacion`,{...body}),
+  proponerLiquidacion: (idSolicitud:number,body:{versionEsperada:number;devolucion:number;retencion:number;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/liquidacion`,body),
+
+  enviarEvaluacionFinanciera: (idSolicitud:number,body:{versionEsperada:number;resultado:ResultadoRevision;devolucion:number|null;retencion:number|null;sustento:string})=>coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/evaluacion-financiera`,body),
 
   revisarFinanzas: (idSolicitud: number, body: {versionEsperada: number; resultado: ResultadoRevision; sustento: string}) =>
     coreApi.post<ResultadoMutacion>(`${rutaBase}/solicitudes/${idSolicitud}/revision-financiera`, body),
@@ -168,6 +209,8 @@ export const anulacionesBackend = {
   evidencias: (idSolicitud: number) =>
     coreApi.get<EvidenciasLegalesResponse>(`${rutaBase}/${idSolicitud}/evidencias-legales`),
 
+  eliminarEvidencia: (idSolicitud:number,idEvidencia:number)=>coreApi.post<ResultadoMutacion>(`${rutaBase}/${idSolicitud}/evidencias-legales/${idEvidencia}/eliminar`),
+
   prepararLectura: async (idSolicitud: number, idEvidencia: number): Promise<EnlaceLecturaLegal> => {
     if (!esId(idSolicitud) || !esId(idEvidencia)) throw new Error('Expediente inválido.');
     const r = await coreApi.post<EnlaceLecturaLegal>(
@@ -181,27 +224,25 @@ export const anulacionesBackend = {
 
   subirEvidencia: async (idSolicitud: number, tipoDocumento: TipoDocumentoLegal, archivo: File) => {
     if (!esId(idSolicitud)) throw new Error('Solicitud inválida.');
-    if (archivo.type !== 'application/pdf' || !/\.pdf$/i.test(archivo.name)
-        || archivo.name.length > 240 || /[/\\]/.test(archivo.name)) {
-      throw new Error('Selecciona un PDF con nombre válido (máx. 240 caracteres).');
-    }
-    if (!archivo.size || archivo.size > maxBytes || (await archivo.slice(0, 5).text()) !== '%PDF-') {
-      throw new Error('El documento debe ser PDF y pesar como máximo 10 MB.');
+    const extension=archivo.name.toLowerCase().split('.').pop()||'';
+    const mime=({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'} as Record<string,string>)[extension];
+    if(!mime || (archivo.type&&archivo.type!==mime) || archivo.name.length>240 || /[/\\]/.test(archivo.name) || !archivo.size || archivo.size>maxBytes){
+      throw new Error('Selecciona PDF, JPG, PNG o WebP de hasta 10 MB con nombre válido.');
     }
     const carga = await coreApi.post<EnlaceCargaLegal>(
-      `${rutaBase}/${idSolicitud}/evidencias-legales/preparar-carga`);
+      `${rutaBase}/${idSolicitud}/evidencias-legales/preparar-carga?mime=${encodeURIComponent(mime)}`);
     const prefijo = `expedientes/${idSolicitud}/`;
-    if (carga.bucket !== bucketLegal || carga.tipoMime !== 'application/pdf' ||
+    if (carga.bucket !== bucketLegal || carga.tipoMime !== mime ||
         carga.maxBytes !== maxBytes || !carga.claveArchivo.startsWith(prefijo) ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(carga.claveArchivo.slice(prefijo.length))) {
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpe?g|png|webp)$/.test(carga.claveArchivo.slice(prefijo.length))) {
       throw new Error('La respuesta de carga no coincide con el expediente.');
     }
     const url = validarUrlPrivada(carga.urlCarga, idSolicitud, 'upload');
     const token = url.searchParams.get('token');
     if (!token) throw new Error('Token de carga ausente.');
     const { error } = await supabase.storage.from(bucketLegal).uploadToSignedUrl(
-      carga.claveArchivo, token, archivo, { contentType: 'application/pdf', upsert: false });
-    if (error) throw new Error(`No fue posible subir el PDF: ${error.message}`);
+      carga.claveArchivo, token, archivo, { contentType: mime, upsert: false });
+    if (error) throw new Error(`No fue posible subir el documento: ${error.message}`);
     const r = await coreApi.post<ResultadoMutacion>(
       `${rutaBase}/${idSolicitud}/evidencias-legales`,
       { tipoDocumento, claveArchivo: carga.claveArchivo, nombreOriginal: archivo.name });

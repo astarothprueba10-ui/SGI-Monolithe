@@ -137,6 +137,8 @@ export interface Lead {
 }
 
 export interface Sale {
+  statusOriginal?:string;
+  observationReason?:string|null;
   groupId?:string;
   groupedLots?:{idReserva:number;codigo:string;lote:string;monto:number;estado:string;fechaVencimiento:string}[];
   id: string;

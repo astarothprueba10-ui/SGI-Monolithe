@@ -77,7 +77,7 @@ export function filtrarVentas(items: Sale[], f: FiltrosVentas): Sale[] {
       && (f.asesor === 'all' || (f.asesor === '__sin_asesor__'
         ? !op.advisor?.trim() : op.advisor === f.asesor))
       && (f.proyecto === 'all' || op.project === f.proyecto)
-      && (f.estado === 'all' || op.status.toUpperCase() === f.estado)
+      && (f.estado === 'all' || (f.estado==='ANULADA'?['CANCELADA','ANULADA'].includes(op.status.toUpperCase()):op.status.toUpperCase()===f.estado))
       && (!f.desde || (fecha !== '' && fecha >= f.desde))
       && (!f.hasta || (fecha !== '' && fecha <= f.hasta));
   });

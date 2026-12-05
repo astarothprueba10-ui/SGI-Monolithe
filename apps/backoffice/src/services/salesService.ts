@@ -83,7 +83,9 @@ export function mapOperacion(row: CrmOperacionItem): Sale {
     contract: esVenta
       ? (row.estado_contrato ?? undefined)
       : undefined,
-    status: row.estado
+    status: row.estado_visible??row.estado,
+    statusOriginal:row.estado,
+    observationReason:row.motivo_observacion
   };
 }
 

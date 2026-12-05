@@ -1,3 +1,4 @@
+import { PortalNotificationsBell } from './PortalNotificationsBell';
 import {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {LogOutIcon,MenuIcon,ShieldCheckIcon} from 'lucide-react';
@@ -47,6 +48,7 @@ export function PortalHeader({onOpenMenu,menuOpen}:PortalHeaderProps) {
         Acceso a operaciones propias
       </p>
     </div>
+    <PortalNotificationsBell/>
     <div className="hidden min-w-0 items-center gap-2 sm:flex">
       <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ink-800 text-xs font-semibold text-white">
         {iniciales}

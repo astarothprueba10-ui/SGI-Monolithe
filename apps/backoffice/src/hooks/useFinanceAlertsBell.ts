@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { anulacionesBackend, type SolicitudAnulacion } from '../services/anulacionesBackend';
 import { crmBackend } from '../services/crmBackend';
 import { notificationFromFinancialAlert, type Notification } from '../data/notifications';
 
@@ -12,7 +13,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+)$/.test(x)
+          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
@@ -32,8 +33,12 @@ function saveSeen(userId: string, seen: string[]) {
 export function useFinanceAlertsBell() {
   const {user,can}=useAuth();
   const puedeFinanzas=can('financing.view') && can('sales.view');
-  const puedeComercial=can('sales.view');
-  const autorizado=puedeFinanzas || puedeComercial;
+  const puedeComercial=can('sales.view')||(can('finance.view')&&can('finance.edit'));
+  const gerente=can('annulments.view')&&can('annulments.approve');
+  const revisorFinanzas=can('annulments.view')&&can('annulments.review_finance')&&!can('annulments.approve')&&!can('annulments.reject');
+  const revisorLegal=can('annulments.view')&&can('annulments.review_legal')&&!can('annulments.approve')&&!can('annulments.reject');
+  const solicitante=can('annulments.view');
+  const autorizado=puedeFinanzas || puedeComercial || gerente || revisorFinanzas || revisorLegal || solicitante;
   const [notifications,setNotifications]=useState<Notification[]>([]);
   const [seen,setSeen]=useState<string[]>(()=>readSeen(user.id));
   const [loading,setLoading]=useState(false);
@@ -71,9 +76,50 @@ export function useFinanceAlertsBell() {
       for(const aviso of avisos.items) unique.set(aviso.id,{
         id:aviso.id,title:aviso.titulo,description:aviso.mensaje,
         time:new Date(aviso.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'}),
-        module:'sales',to:aviso.ruta==='/ventas?tab=cambios-reserva'?aviso.ruta:'/ventas',tone:'warning'
+        module:'sales',to:aviso.ruta&&(/^(?:\/ventas(?:\?tab=cambios-reserva|\?tab=subsanaciones&operacion=(?:VENTA|SEPARACION)-\d+)?|\/finanzas|\/financiamiento|\/plano|\/anulaciones\?expediente=\d+)$/.test(aviso.ruta))?aviso.ruta:'/ventas',tone:(aviso.id.startsWith('lote-liberado:')||aviso.id.startsWith('lote-rechazo:'))?'info':'warning'
       });
-      const active=[...unique.values()];
+      // Solo expedientes autorizados por el backend y con acciones de este rol.
+      const estados=[...(revisorFinanzas?['PENDIENTE_FINANZAS']:[]),...(revisorLegal?['PENDIENTE_LEGAL']:[]),...(gerente?['SOLICITADA','EN_REVISION','PENDIENTE_LEGAL']:[]),...((gerente||revisorFinanzas||revisorLegal)?['REGULARIZACION']:[]),...(solicitante?['EJECUTADA','RECHAZADA']:[])];
+      const casos:SolicitudAnulacion[]=[];
+      for(const estado of new Set(estados)){
+        const primera=await anulacionesBackend.listar({estado,pagina:1,tamano:100});
+        casos.push(...primera.items);
+        for(let pagina=2;pagina<=primera.paginas;pagina++){
+          if(current!==requestId.current)return;
+          const siguiente=await anulacionesBackend.listar({estado,pagina,tamano:100});
+          casos.push(...siguiente.items);
+        }
+      }
+      if(current!==requestId.current)return;
+      for(const s of casos){
+        const z=s.regularizacion,l=s.liquidacion;
+        let paso='',title='',description='',importance:Notification['importance']='Evaluación';
+        if(s.estado==='PENDIENTE_FINANZAS'&&revisorFinanzas&&s.idUsuarioSolicitante!==Number(user.id)){
+          paso='FINANZAS';title='Anulación en evaluación financiera';description='Verifica los cobros y envía la evaluación.';
+        }else if(s.estado==='PENDIENTE_LEGAL'&&revisorLegal&&s.idUsuarioSolicitante!==Number(user.id)){
+          paso='LEGAL';title='Anulación en revisión legal';description='Revisa el expediente y emite el dictamen.';
+        }else if(gerente&&s.estado==='PENDIENTE_LEGAL'){
+          paso='DOCUMENTOS_LEGAL';title='Expediente en revisión legal';description='Comprueba que Legal disponga de los documentos necesarios.';importance='Acción requerida';
+        }else if(gerente&&['SOLICITADA','EN_REVISION','APROBADA'].includes(s.estado)){
+          paso='GERENCIA';title=s.estado==='SOLICITADA'&&(s.requiereRevisionFinanciera||s.requiereRevisionLegal)?'Nueva solicitud de anulación':'Anulación pendiente de aprobación y cierre';description=s.estado==='SOLICITADA'&&(s.requiereRevisionFinanciera||s.requiereRevisionLegal)?'Revisa la clasificación y deriva.':'Revisa los dictámenes y documentos, autoriza la liquidación y ejecuta el cierre.';importance='Acción requerida';
+        }else if(s.estado==='EJECUTADA'&&s.categoriaMotivo==='PLAZO_VENCIDO'&&!z?.cerrada){
+          if(!l?.vigente&&revisorFinanzas&&!z?.autorizada){paso='PROPONER';title='Liquidación de separación vencida';description='Concilia los ingresos y propone la liquidación.';}
+          else if(l?.vigente&&gerente){paso='GERENCIA';title='Liquidación pendiente de aprobación y cierre';description='Revisa la propuesta y registra la decisión definitiva.';importance='Acción requerida';}
+        }
+        if(!paso&&solicitante&&s.idUsuarioSolicitante===Number(user.id)&&['EJECUTADA','RECHAZADA'].includes(s.estado)){
+          const fecha=s.estado==='EJECUTADA'?s.fechaEjecucion:s.fechaDecision;
+          if(fecha&&Date.now()-Date.parse(fecha)<=30*24*60*60*1000){paso='RESULTADO';title=s.estado==='EJECUTADA'?'Anulación ejecutada':'Anulación rechazada';description='Consulta la decisión y el historial del expediente.';}
+        }
+        if(!paso)continue;
+        const codigo='ANU-'+String(s.idSolicitud).padStart(6,'0');
+        const urgente=s.categoriaMotivo==='MORA_TRES_CUOTAS';
+        unique.set('anulacion:'+s.idSolicitud+':'+s.version+':'+paso,{
+          id:'anulacion:'+s.idSolicitud+':'+s.version+':'+paso,title,description:codigo+' · '+s.codigoOperacion+' · '+description,
+          time:'Expediente activo',module:'annulments',to:'/anulaciones?expediente='+s.idSolicitud,
+          importance:urgente?'Urgente':importance,tone:urgente?'danger':importance==='Acción requerida'?'warning':'info'
+        });
+      }
+      const active=[...unique.values()].sort((a,b)=>Number(b.module==='annulments')-Number(a.module==='annulments')||Number(b.tone==='danger')-Number(a.tone==='danger'));
       setNotifications(active);
       // Si una cuota fue pagada o dejó de estar en alerta, eliminar el acuse
       // anterior para que un eventual nuevo vencimiento vuelva a ser "nuevo".
@@ -90,7 +136,7 @@ export function useFinanceAlertsBell() {
     }finally{
       if(current===requestId.current)setLoading(false);
     }
-  },[autorizado,puedeFinanzas,puedeComercial,user.id]);
+  },[autorizado,puedeFinanzas,puedeComercial,gerente,revisorFinanzas,revisorLegal,solicitante,user.id]);
 
   useEffect(()=>{
     if(!autorizado)return;

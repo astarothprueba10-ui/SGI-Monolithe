@@ -1,3 +1,6 @@
+import { etiquetaEstadoComercial } from '../utils/estadoComercial';
+import { BandejaSubsanaciones } from '../components/sales/BandejaSubsanaciones';
+import {CuentaReceptoraSelect,useCuentasComerciales,cuentasCompatibles} from '../components/sales/CuentaReceptoraSelect';
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocation } from 'react-router-dom';
@@ -57,6 +60,7 @@ import {
   opcionesUnicasVentas, periodoValido,
   type FiltrosVentas
 } from '../utils/ventasComercial';
+import { etiquetaComprador } from '../utils/situacionComercial';
 import { validarPagoVenta } from '../utils/crmPagoVenta';
 import { LotVisualPickerPanel } from '../components/sales/LotVisualPickerPanel';
 import { selectedVisualLot, visualLotAction } from '../lib/lotVisualFocus';
@@ -116,7 +120,10 @@ function ProspectAdvisorInfo({ prospect, onAssign, disabled }: { prospect?: CrmP
 
 
 const ESTADOS_SEPARACION = {
-  REQUIERE_REVISION: {etiqueta:'Requiere revisión',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
+  OBSERVADA: {etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
+  RECHAZADA: {etiqueta:'Rechazada',estilo:'bg-rose-50 text-rose-800 border-rose-200',punto:'bg-rose-500'},
+  ANULADA: {etiqueta:'Anulada',estilo:'bg-slate-100 text-slate-700 border-slate-300',punto:'bg-slate-500'},
+  REQUIERE_REVISION: {etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   ESTADOS_MIXTOS: {etiqueta:'Estados por lote',estilo:'bg-sky-50 text-sky-800 border-sky-200',punto:'bg-sky-500'},
   PENDIENTE: {
     etiqueta: 'Pendiente',
@@ -135,8 +142,8 @@ const ESTADOS_SEPARACION = {
   },
   VENCIDA: {
     etiqueta: 'Anulada',
-    estilo: 'bg-red-50 text-red-800 border-red-200',
-    punto: 'bg-red-500'
+    estilo: 'bg-slate-100 text-slate-700 border-slate-300',
+    punto: 'bg-slate-500'
   },
   CANCELADA: {
     etiqueta: 'Anulada',
@@ -146,6 +153,7 @@ const ESTADOS_SEPARACION = {
 } as const;
 
 const ESTADOS_VENTA = {
+  OBSERVADA:{etiqueta:'Observada',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   PENDIENTE: {etiqueta:'Pendiente',estilo:'bg-amber-50 text-amber-800 border-amber-200',punto:'bg-amber-500'},
   CONTRATADA: {etiqueta:'Contratada',estilo:'bg-sky-50 text-sky-800 border-sky-200',punto:'bg-sky-500'},
   VIGENTE: {etiqueta:'Vigente',estilo:'bg-emerald-50 text-emerald-800 border-emerald-200',punto:'bg-emerald-500'},
@@ -198,10 +206,12 @@ export function Sales() {
   const location = useLocation();
   const puedeReasignarComprador = can('crm.edit') && can('sales.reassign_advisor');
   const [tab, setTab] = useState<
-    'Separación' | 'Venta' | 'Agrupadas' | 'Contratos' | 'Anexos' | 'CambiosReserva'
+    'Separación' | 'Venta' | 'Agrupadas' | 'Contratos' | 'Anexos' | 'CambiosReserva' | 'Subsanaciones'
   >('Separación');
   useEffect(()=>{
-    if(new URLSearchParams(location.search).get('tab')==='cambios-reserva') setTab('CambiosReserva');
+    const destino=new URLSearchParams(location.search).get('tab');
+    if(destino==='cambios-reserva') setTab('CambiosReserva');
+    if(destino==='subsanaciones') setTab('Subsanaciones');
   },[location.search]);
   const [filtrosVenta, setFiltrosVenta] = useState<FiltrosVentas>(FILTROS_VENTAS_INICIALES);
   const [paginaVentas, setPaginaVentas] = useState(1);
@@ -215,6 +225,13 @@ export function Sales() {
   const [instanteActual, setInstanteActual] = useState(() => Date.now());
   const [detail, setDetail] = useState<Sale | null>(null);
   const [salesList, setSalesList] = useState<Sale[]>([]);
+  const enlaceSubsanacionProcesado=React.useRef('');
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search),id=params.get('operacion');
+    if(params.get('tab')!=='subsanaciones'||!id||enlaceSubsanacionProcesado.current===location.search)return;
+    const operacion=salesList.find(s=>s.id===id&&['OBSERVADA','REQUIERE_REVISION'].includes(s.status));
+    if(operacion){enlaceSubsanacionProcesado.current=location.search;setDetail(operacion);}
+  },[location.search,salesList]);
   const [documentosPorVenta, setDocumentosPorVenta] = useState<
     Record<string, CrmContratoDocumentacion>
   >({});
@@ -222,7 +239,7 @@ export function Sales() {
   const [estadoDocumentos, setEstadoDocumentos] = useState<
     'cargando' | 'listo' | 'error'
   >('cargando');
-  const [, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [recuperacionPendiente,setRecuperacionPendiente]=useState<CrmCambioReserva|null>(null);
@@ -314,6 +331,9 @@ export function Sales() {
   const [formObservations, setFormObservations] = useState('');
   const [formPaymentMethod, setFormPaymentMethod] = useState<'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO'>('TRANSFERENCIA');
   const [formOperationNumber, setFormOperationNumber] = useState('');
+  const [formCuenta,setFormCuenta]=useState<number|null>(null);
+  const cuentasComerciales=useCuentasComerciales(isModalOpen&&can('sales.create'));
+  const cuentaValida=(metodo:string,id:number|null|undefined)=>cuentasCompatibles(cuentasComerciales.cuentas,metodo).some(c=>c.idCuenta===id);
   const [formSaleModality, setFormSaleModality] = useState<
     'CONTADO' | 'FINANCIADA'
   >('CONTADO');
@@ -425,7 +445,7 @@ export function Sales() {
     () => opcionesUnicasVentas(salesList, 'project'),[salesList]
   );
   const estadosVentasFiltro = useMemo(
-    () => opcionesUnicasVentas(salesList, 'status'),[salesList]
+    () => [...new Set(['PENDIENTE','OBSERVADA','CONTRATADA','RECHAZADA','ANULADA',...opcionesUnicasVentas(salesList,'status').filter(e=>e!=='CANCELADA')])],[salesList]
   );
 
   const ejecutarExportacionSeparaciones = async () => {
@@ -581,7 +601,8 @@ export function Sales() {
     setFormLotId('');
 
     try {
-      const prospects = await crmBackend.prospectos();
+      const [prospects,situaciones] = await Promise.all([crmBackend.prospectos(),crmBackend.situacionesComerciales()]);
+      const porProspecto=new Map(situaciones.map(s=>[s.idProspecto,s]));
 
       const elegibles = (prospects ?? []).filter((p) =>
         ['INTERESADO', 'NEGOCIACION', 'CON_RESERVA', 'CONVERTIDO'].includes(
@@ -589,7 +610,7 @@ export function Sales() {
         )
       );
 
-      setProspectsList(elegibles);
+      setProspectsList(elegibles.map(p=>({...p,situacionComercial:porProspecto.get(p.id_prospecto)})));
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : 'Error al cargar prospectos.';
@@ -872,7 +893,7 @@ export function Sales() {
     void loadFormData();
     setFormTouched(false);
     setResultadoSeparacionIncierto(false);
-    setFormPaymentMethod('TRANSFERENCIA');
+    setFormPaymentMethod('TRANSFERENCIA');setFormCuenta(null);
     setFormSaleModality('CONTADO');
     setFormSaleDownPayment('');
     setFormSaleInstallments('12');
@@ -1083,14 +1104,13 @@ export function Sales() {
     formLotId
   ]);
 
-  const archivosVentaObligatorios = formSaleModality === 'FINANCIADA' || formPaymentMethod !== 'EFECTIVO';
+  const archivosVentaObligatorios = formPaymentMethod !== 'EFECTIVO';
   const requiereNumeroOperacionVenta = ['TRANSFERENCIA','DEPOSITO','YAPE_PLIN']
     .includes(formPaymentMethod);
   const agregarComprobantesVenta = (e: React.ChangeEvent<HTMLInputElement>) => {
     const candidatos = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (!candidatos.length) return;
-    if(formSaleModality==='FINANCIADA' && candidatos.length!==1){toast.error('Adjunte un único comprobante para la inicial.');return;}
     if (formSaleModality!=='FINANCIADA' && comprobantesVenta.length + candidatos.length > 8) {
       toast.error('Se permiten como máximo 8 comprobantes por venta.');
       return;
@@ -1167,7 +1187,7 @@ export function Sales() {
       return;
     }
 
-    if(esFinanciada && montoInicial>reservaAplicable && comprobantesVenta.length!==1){toast.error('Adjunte un único comprobante para la inicial adicional.');return;}
+    if(resumenVenta&&(esFinanciada?resumenVenta.inicialAdicional:resumenVenta.saldoContado)>0&&!cuentaValida(formPaymentMethod,formCuenta)){toast.error('Seleccione una cuenta receptora compatible.');return;}
     const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
     if (errorPago) {
       toast.error(errorPago);
@@ -1259,14 +1279,20 @@ export function Sales() {
         let archivo=p.archivo,hashSha256=p.hashSha256;
         if(p.metodo==='EFECTIVO'&&!archivo){
           const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
-          archivo=await crearConstanciaEfectivo(idProspecto,idPrincipal,centavos,lotes.map(l=>l.idLote));
+          archivo=await crearConstanciaEfectivo({
+             concepto:'SEPARACION',centavos,moneda:'PEN',
+             cliente:clienteOperacion?.nombre_completo??'Cliente no identificado',
+             codigoProspecto:clienteOperacion?.codigo,
+             proyecto:availableProjects.find(pr=>pr.idProyecto===Number(formProjectId))?.nombre??'Proyecto no disponible',
+             lotes:[lotesDisponiblesProyecto.find(l=>l.idLote===idPrincipal)?.codigo??'Lote no disponible',...lotesAdicionales.map(l=>l.codigo)]
+           });
           const digest=await crypto.subtle.digest('SHA-256',await archivo.arrayBuffer());
           hashSha256=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
         }
         if(!archivo||!hashSha256)throw new Error('Falta verificar el documento del abono.');
         const carga=await crmBackend.subirComprobanteSeparacion(idProspecto,idPrincipal,archivo);
         abonos.push({...carga,hashSha256,metodoPago:p.metodo,
-          numeroOperacion:p.metodo==='EFECTIVO'?null:p.referencia.trim()||null,monto:centavos/100});
+          numeroOperacion:p.metodo==='EFECTIVO'?null:p.referencia.trim()||null,monto:centavos/100,idCuentaFinanciera:p.idCuentaFinanciera});
       }
       enviado=true;
       const res=await crmBackend.registrarSeparacionAcumulada({idSolicitud:crypto.randomUUID(),idProspecto,lotes,abonos,observaciones:formObservations.trim()||null});
@@ -1334,7 +1360,21 @@ export function Sales() {
       const errorPago = validarPagoVenta(formPaymentMethod, formOperationNumber, comprobantesVenta);
       if (errorPago) throw new Error(errorPago);
       const cargados: CrmVoucherVenta[] = [];
-      for (const archivo of comprobantesVenta) {
+      const archivosPago = [...comprobantesVenta];
+      const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
+      if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
+      if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
+        const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
+        archivosPago.push(await crearConstanciaEfectivo({
+           concepto:solicitud.datos.modalidad==='FINANCIADA'?'INICIAL':'CONTADO',
+           cliente:[solicitud.datos.datosComprador.nombres,solicitud.datos.datosComprador.apellidoPaterno,solicitud.datos.datosComprador.apellidoMaterno].filter(Boolean).join(' '),
+           documento:[solicitud.datos.datosComprador.tipoDocumento,solicitud.datos.datosComprador.numeroDocumento].filter(Boolean).join(' '),
+           codigoProspecto:solicitud.codigoProspecto,
+           proyecto:availableProjects.find(p=>p.idProyecto===solicitud.datos.datosComprador?.idProyectoInteres)?.nombre??'Proyecto no disponible',
+           lotes:[solicitud.codigoLote],centavos:Math.round(importe*100),moneda:'PEN'
+         }));
+      }
+      for (const archivo of archivosPago) {
         const cargado = await crmBackend.subirComprobanteVenta(solicitud.datos, archivo);
         cargados.push(cargado);
       }
@@ -1347,6 +1387,7 @@ export function Sales() {
         datosPago: {
           idPoliticaEsperada: solicitud.idPolitica,
           metodoPago: formPaymentMethod,
+          idCuentaFinanciera:importe>0?formCuenta:null,
           numeroOperacion: formOperationNumber.trim() || null,
           comprobantes: cargados
         }
@@ -1368,7 +1409,7 @@ export function Sales() {
         description:
           `Venta: ${resultado.codigoVenta}. ` +
           `Contrato: ${resultado.codigoContrato}. ` +
-          'Pendiente de firma y aprobación.',
+          'Pendiente de validación financiera y posterior firma.',
         duration: 10000
       });
 
@@ -1526,7 +1567,7 @@ export function Sales() {
   const totalSeparacionSeleccion = (condicionesVenta?.montoSeparacion ?? 0)+lotesAdicionales.reduce((sum,l)=>sum+l.monto,0);
   const totalPrecioSeleccion = (precioLote?.idLote===Number(formLotId)?Number(precioLote.precio):0)+lotesAdicionales.reduce((sum,l)=>sum+l.precio,0);
   const pagosSeparacionResueltos = resolverPagosSeparacion(pagosSeparacion,totalSeparacionSeleccion);
-  const validacionPagosSeparacion = validarPagosSeparacion(pagosSeparacionResueltos,totalSeparacionSeleccion);
+  const validacionPagosSeparacion = (()=>{const v=validarPagosSeparacion(pagosSeparacionResueltos,totalSeparacionSeleccion);for(const p of pagosSeparacionResueltos)if(!cuentaValida(p.metodo,p.idCuentaFinanciera)){(v.errores[p.id]??=[]).push('Seleccione una cuenta receptora compatible.');v.valido=false;}return v;})();
   const inicialMinimaVigente = condicionesVenta?.modoInicial === 'FIJA'
     ? Number(condicionesVenta.inicialFija)
     : Number(condicionesVenta?.inicialMinima ?? 0);
@@ -1803,7 +1844,7 @@ export function Sales() {
           : tab === 'Venta'
             ? 'Gestiona las ventas, modalidades de financiamiento y contratos asociados.'
             : tab === 'Agrupadas'
-              ? 'Organiza compras de múltiples lotes por comprador, proyecto y modalidad.'
+              ? 'Consulta expedientes de compras múltiples, sus lotes, ventas y contratos.'
               : 'Gestiona los contratos y documentos comerciales de las operaciones.'}
         actions={
           <div className="flex items-center gap-2">
@@ -1873,6 +1914,11 @@ export function Sales() {
             label: 'Solicitudes de cambio'
           },
           {
+            id: 'Subsanaciones',
+            label: 'Subsanaciones',
+            count:salesList.filter(s=>['OBSERVADA','REQUIERE_REVISION'].includes(s.status)).length
+          },
+          {
             id: 'Contratos',
             label: 'Contratos pendientes de firma'
           },
@@ -1885,24 +1931,11 @@ export function Sales() {
 
       {tab === 'CambiosReserva' && <CambiosReservaPanel onRecuperar={can('sales.create')?recuperarProcesoVenta:undefined}/>}
 
+      {tab==='Subsanaciones'&&<Gate permission="sales.view"><BandejaSubsanaciones operaciones={salesList} cargando={loading} onRecuperar={setDetail} onActualizar={()=>void fetchSalesData()}/></Gate>}
+
       {tab === 'Agrupadas' && (
         <Gate permission="sales.view">
-          <OperacionesAgrupadasPanel onPrepararVenta={(datos)=>{
-            setOrigenPlano({
-              idProyecto:datos.idProyecto,idEtapa:datos.idEtapa,
-              idLote:datos.idLote,operacion:'Venta'
-            });
-            setPreseleccionAgrupada(datos);
-            setAsociacionAgrupadaPendiente({
-              idOperacion:datos.idOperacion,idLote:datos.idLote,
-              idProspecto:datos.idProspecto,modalidad:datos.modalidad
-            });
-            setTab('Venta');
-            handleOpenModal();
-            toast.info('Formaliza el lote de la negociación',{
-              description:'Los datos del cliente y lote se preseleccionarán; la compra se valida individualmente.'
-            });
-          }}/>
+          <OperacionesAgrupadasPanel />
         </Gate>
       )}
 
@@ -1996,7 +2029,7 @@ export function Sales() {
   onChange={(e) => cambiarFiltroSeparacion('estado', e.target.value)}
   className="w-full">
   <option value="all">Todos los estados</option>
-  {Object.entries(ESTADOS_SEPARACION).map(([codigo, config]) => (
+  {Object.entries(ESTADOS_SEPARACION).filter(([codigo])=>['OBSERVADA','PENDIENTE','VIGENTE','CONVERTIDA','ANULADA','RECHAZADA','ESTADOS_MIXTOS'].includes(codigo)).map(([codigo, config]) => (
     <option key={codigo} value={codigo}>{config.etiqueta}</option>
   ))}
 </Select>
@@ -2069,7 +2102,7 @@ export function Sales() {
                       onChange={e=>cambiarFiltroVenta('estado',e.target.value)} className="w-full">
                       <option value="all">Todos los estados</option>
                       {estadosVentasFiltro.map(estado=>
-                        <option key={estado} value={estado}>{estado.replace(/_/g, ' ')}</option>)}
+                        <option key={estado} value={estado}>{etiquetaEstadoComercial(estado)}</option>)}
                     </Select>
                   </label>
                 </div>
@@ -2301,13 +2334,14 @@ export function Sales() {
       {/* Modal Detalle de Operación */}
       <Modal
         open={detail !== null}
-        onClose={() => setDetail(null)}
-        title={detail ? `Operación ${detail.code}` : ''}
+        onClose={() => {setDetail(null);if(tab==='Subsanaciones')void fetchSalesData();}}
+        title={detail ? `${tab==='Subsanaciones'?'Recuperar '+detail.type.toLowerCase():'Operación'} ${detail.code}` : ''}
         description={detail ? `${detail.type} · ${detail.buyer}` : ''}
         width={detail?.type === 'Venta' ? 'max-w-4xl' : 'max-w-3xl'}
       >
         {detail ? (
           <div className="space-y-5">
+            {tab==='Subsanaciones'&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>Motivo de subsanación</strong><p className="mt-1">{detail.observationReason??'Consulta las observaciones y el comprobante pendiente en el expediente.'}</p><p className="mt-2 text-xs">Se conserva la operación original. Corrige únicamente los comprobantes observados.</p></div>}
             <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50/70 p-4 sm:p-5">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-500">
@@ -2489,7 +2523,7 @@ export function Sales() {
             </header>}
             <div>
               <label className="mb-1 block text-[12px] font-medium text-brand-700">
-                Cliente (CRM) *
+                Comprador (CRM) *
               </label>
               <Select
                 value={selectedProspectId === '' ? '' : String(selectedProspectId)}
@@ -2500,10 +2534,10 @@ export function Sales() {
                   )
                 }
               >
-                <option value="">Seleccione un cliente del CRM...</option>
+                <option value="">Seleccione un potencial o cliente del CRM...</option>
                 {prospectsList.map((prospect) => (
                   <option key={prospect.id_prospecto} value={prospect.id_prospecto}>
-                    {prospect.nombre_completo} ({prospect.codigo}) - {prospect.categoria === 'COMPRADOR' ? 'Comprador' : prospect.estado_nombre}
+                    {prospect.nombre_completo} ({prospect.codigo}) - {etiquetaComprador(prospect)}
                   </option>
                 ))}
               </Select>
@@ -2956,7 +2990,7 @@ export function Sales() {
                 </div>
                 <PagoSeparacionPanel pagos={pagosSeparacion} total={totalSeparacionSeleccion}
                   validacion={validacionPagosSeparacion} disabled={submitting||editorInteres||editorLote||editorAdicional||guardandoLote||cargandoAdicional}
-                  onChange={setPagosSeparacion} nuevoId={()=>++secuenciaPagoSeparacion.current}/>
+                  onChange={setPagosSeparacion} nuevoId={()=>++secuenciaPagoSeparacion.current} cuentas={cuentasComerciales.cuentas} cargandoCuentas={cuentasComerciales.cargando} errorCuentas={cuentasComerciales.error}/>
                 <div className="rounded-lg border border-brand-100 bg-brand-50/40 p-3 text-xs text-brand-700 space-y-1">
                   <p className="font-semibold">Condiciones de separación</p>
                   <p>Vigencia del lote principal: <strong>{condicionesVenta.diasVencimientoSeparacion} días calendario</strong>.</p>
@@ -3241,7 +3275,7 @@ export function Sales() {
                       Método de pago *
                     </label>
                     <Select id="metodo-pago-venta" value={formPaymentMethod} onChange={e => {
-                      setFormPaymentMethod(e.target.value as typeof formPaymentMethod);
+                      setFormPaymentMethod(e.target.value as typeof formPaymentMethod);setFormCuenta(null);
                       setFormOperationNumber('');
                       setComprobantesVenta([]);
                     }}>
@@ -3265,6 +3299,7 @@ export function Sales() {
                     )}
                   </div>
                 </div>
+                <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={formPaymentMethod} valor={formCuenta} onChange={setFormCuenta} disabled={submitting} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
                 <div className="space-y-2 rounded-xl border border-dashed border-brand-200 bg-brand-50/40 p-3">
                   <label htmlFor="comprobantes-venta" className="block text-xs font-semibold text-brand-800">
                     Comprobantes de {formSaleModality === 'FINANCIADA' ? 'inicial' : 'pago'}
@@ -3275,8 +3310,9 @@ export function Sales() {
                     onChange={agregarComprobantesVenta}
                     className="block w-full min-w-0 text-xs text-brand-700 file:mr-3 file:rounded-md file:border file:border-brand-200 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-800 hover:file:bg-brand-50" />
                   <p className="text-[11px] text-brand-500">
-                    {formSaleModality==='FINANCIADA'?'Un comprobante por inicial.':'Hasta 8 archivos.'} PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
+                    Hasta 8 archivos. PDF, JPG, PNG o WebP; 5 MB por archivo. Al confirmar se cargarán al almacenamiento privado.
                   </p>
+                  {formPaymentMethod==='EFECTIVO'&&!comprobantesVenta.length&&<p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">Se generará una declaración interna de efectivo pendiente de verificación de caja por Finanzas.</p>}
                   {comprobantesVenta.length > 0 && (
                     <ul className="space-y-1.5">
                       {comprobantesVenta.map((archivo, indice) => (
@@ -3510,7 +3546,7 @@ export function Sales() {
             </dl>
 
             <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-xs text-brand-800">
-              <strong>Método de pago:</strong> {formPaymentMethod.replace('_',' / ')}.
+              <strong>Método de pago:</strong> {formPaymentMethod.replace('_',' / ')}. <strong>Cuenta receptora:</strong> {cuentasComerciales.cuentas.find(c=>c.idCuenta===formCuenta)?.nombre??'No aplica'}.
               {' '}{comprobantesVenta.length} archivo(s) pendiente(s) de carga.
               {formPaymentMethod === 'EFECTIVO'
                 ? ' La evidencia de efectivo es opcional.'
@@ -3520,7 +3556,7 @@ export function Sales() {
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               Al confirmar, se registrará una venta en estado
               <strong> PENDIENTE</strong> y se generará un contrato
-              pendiente de firma. El lote permanecerá
+              pendiente de validación financiera. El contrato se habilitará después del cobro aprobado. El lote permanecerá
               <strong> RESERVADO</strong> hasta la aprobación contractual.
             </div>
           </div>

@@ -2,6 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronUp, FileText, FolderOpen, RefreshCw, Search } from 'lucide-react';
 import { crmBackend, type CrmContratosDocumentacionPage } from '../../services/crmBackend';
 import { AnexosContratoPanel } from './AnexosContratoPanel';
+import { SalesStatusFilter, type StatusOption } from './SalesStatusFilter';
+type FiltroAnexos='TODOS'|'PENDIENTES'|'COMPLETOS'|'VIGENTES'|'PENDIENTE_FIRMA';
+const FILTROS_ANEXOS:readonly StatusOption<FiltroAnexos>[]=[{value:'TODOS',label:'Todos',tone:'neutral'},{value:'PENDIENTES',label:'Anexos pendientes',tone:'warning'},{value:'COMPLETOS',label:'Anexos completos',tone:'success'},{value:'VIGENTES',label:'Contratos vigentes',tone:'success'},{value:'PENDIENTE_FIRMA',label:'Pendientes de firma',tone:'warning'}];
 
 const TAMANO_PAGINA = 10;
 
@@ -10,6 +13,7 @@ export function DocumentacionContratosPanel() {
   const [consulta, setConsulta] = useState('');
   const [pagina, setPagina] = useState(1);
   const [revision, setRevision] = useState(0);
+  const [filtro,setFiltro]=useState<FiltroAnexos>('TODOS');
   const [datos, setDatos] = useState<CrmContratosDocumentacionPage | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +23,15 @@ export function DocumentacionContratosPanel() {
     let activo = true;
     setCargando(true);
     setError(null);
-    crmBackend.listarContratosDocumentacion(consulta, pagina, TAMANO_PAGINA)
+    const cargar=async():Promise<CrmContratosDocumentacionPage>=>{
+      if(filtro==='TODOS')return crmBackend.listarContratosDocumentacion(consulta,pagina,TAMANO_PAGINA);
+      const primera=await crmBackend.listarContratosDocumentacion(consulta,1,100);
+      const items=[...primera.items];const tamano=primera.tamano||100;
+      for(let p=2;activo&&p<=Math.ceil(primera.total/tamano);p++){const siguiente=await crmBackend.listarContratosDocumentacion(consulta,p,tamano);items.push(...siguiente.items);}
+      const filtrados=Array.from(new Map(items.map(c=>[c.idContrato,c])).values()).filter(c=>filtro==='VIGENTES'?c.estadoContrato==='VIGENTE':filtro==='PENDIENTE_FIRMA'?c.estadoContrato==='PENDIENTE_FIRMA':filtro==='COMPLETOS'?c.tienePlanoLote&&c.tieneMemoriaDescriptiva:!c.tienePlanoLote||!c.tieneMemoriaDescriptiva);
+      return {...primera,items:filtrados.slice((pagina-1)*TAMANO_PAGINA,pagina*TAMANO_PAGINA),total:filtrados.length,pagina,tamano:TAMANO_PAGINA};
+    };
+    cargar()
       .then((respuesta) => {
         if (!activo) return;
         if (!Array.isArray(respuesta.items)) {
@@ -36,7 +48,7 @@ export function DocumentacionContratosPanel() {
         if (activo) setCargando(false);
       });
     return () => { activo = false; };
-  }, [consulta, pagina, revision]);
+  }, [consulta, pagina, revision, filtro]);
 
   const buscar = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,7 +60,7 @@ export function DocumentacionContratosPanel() {
   const totalPaginas = Math.max(1, Math.ceil((datos?.total ?? 0) / TAMANO_PAGINA));
 
   return (
-    <section className="mb-6 rounded-xl border border-brand-100 bg-white p-5">
+    <section className="mb-6 space-y-4 rounded-2xl border border-brand-100 bg-white p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-brand-900">
@@ -65,7 +77,7 @@ export function DocumentacionContratosPanel() {
         </button>
       </div>
 
-      <form onSubmit={buscar} className="mb-4 flex flex-wrap gap-2">
+      <form onSubmit={buscar} className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-3">
         <input type="search" value={busqueda} maxLength={120}
           onChange={(event) => setBusqueda(event.target.value)}
           placeholder="Buscar contrato, venta, comprador, proyecto o lote"
@@ -73,6 +85,7 @@ export function DocumentacionContratosPanel() {
         <button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white">
           <Search className="h-4 w-4" /> Buscar
         </button>
+        <SalesStatusFilter value={filtro} options={FILTROS_ANEXOS} onChange={v=>{setFiltro(v);setPagina(1);setSeleccionado(null);}} label="Filtrar documentación por anexos"/>
       </form>
 
       {cargando ? (
@@ -91,11 +104,11 @@ export function DocumentacionContratosPanel() {
           {datos.items.map((contrato) => {
             const abierto = seleccionado === contrato.idContrato;
             return (
-              <article key={contrato.idContrato} className="rounded-xl border border-brand-100 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <article key={contrato.idContrato} className="overflow-hidden rounded-2xl border border-brand-200 bg-white shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3 bg-brand-50/50 p-4 sm:p-5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-brand-900">{contrato.codigoContrato}</h3>
+                      <h3 className="text-base font-bold text-brand-900">{contrato.codigoContrato}</h3>
                       <span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${contrato.estadoContrato === 'VIGENTE' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
                         {contrato.estadoContrato === 'VIGENTE' ? 'Vigente' : contrato.estadoContrato.replace(/_/g, ' ')}
                       </span>
@@ -122,10 +135,10 @@ export function DocumentacionContratosPanel() {
                   </button>
                 </div>
                 {abierto && (
-                  <AnexosContratoPanel key={contrato.idContrato}
+                  <div className="border-t border-brand-100 p-4"><AnexosContratoPanel key={contrato.idContrato}
                     idContrato={contrato.idContrato}
                     codigoContrato={contrato.codigoContrato}
-                    onUpdated={() => setRevision((actual) => actual + 1)} />
+                    onUpdated={() => {setPagina(1);setRevision((actual) => actual + 1);}} /></div>
                 )}
               </article>
             );

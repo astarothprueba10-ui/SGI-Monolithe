@@ -102,7 +102,7 @@ export function AplicacionesPagosPanel(){
       <div className="flex flex-wrap justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-bold text-brand-900">
-            <ArrowDownToLine className="h-5 w-5"/>Aplicación de pagos confirmados
+            <ArrowDownToLine className="h-5 w-5"/>Recuperación excepcional de cobros
           </h2>
           <p className="mt-1 text-xs text-brand-600">
             Solo los pagos CONFIRMADOS, con voucher APROBADO, pueden reducir
@@ -208,7 +208,7 @@ export function AplicacionesPagosPanel(){
     </div>
     <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
       <h3 className="flex items-center gap-2 font-semibold text-brand-900">
-        <History className="h-5 w-5"/>Historial de aplicaciones del Sprint 4
+        <History className="h-5 w-5"/>Historial de aplicaciones y reversiones
       </h3>
       <p className="mt-1 text-xs text-brand-600">
         Las reversiones conservan importe, responsable, fecha y motivo.

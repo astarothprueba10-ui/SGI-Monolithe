@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate,useLocation } from 'react-router-dom';
 import { AlertTriangleIcon, CheckCircle2Icon, RefreshCwIcon, ReceiptTextIcon, ShieldCheckIcon } from 'lucide-react';
 import { PageHeader } from '../../components/portal/PageHeader';
 import { RegistrarPagoForm } from '../../components/portal/RegistrarPagoForm';
@@ -23,6 +23,12 @@ const etiquetas: Record<PortalVoucher['estadoVoucher'], string> = {
 
 export function Pagos() {
   const navigate = useNavigate();
+  const location=useLocation();
+  const formulario=useRef<HTMLDivElement>(null);
+  const enlaceProcesado=useRef('');
+  const [bloqueado,setBloqueado]=useState(false);
+  const [reintento,setReintento]=useState<{idVenta:number;destino:PortalVoucher['destino'];idCuota:number|null;motivo:string}|undefined>();
+  const [intento,setIntento]=useState(0);
   const [datos, setDatos] = useState<PortalVouchersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -52,6 +58,22 @@ export function Pagos() {
   const visibles = useMemo(() => comprobantes.filter(c =>
     venta === 'TODAS' || String(c.idVenta) === venta
   ), [comprobantes, venta]);
+  const destinoReintento=(v:PortalVoucher)=>{
+    const op=datos?.operaciones.find(o=>o.idVenta===v.idVenta&&o.planActivo);
+    const cuota=op?.cuotas.find(c=>c.numero===v.numeroCuota);
+    if(v.estadoVoucher!=='RECHAZADO'||!op||(v.destino==='CUOTA'?(!cuota||cuota.saldo<=0):op.saldoInicial<=0))return undefined;
+    return {idVenta:v.idVenta,destino:v.destino,idCuota:cuota?.idCuota??null,motivo:v.motivoRechazo??'Consulta con Finanzas.'};
+  };
+  const abrirReintento=(v:PortalVoucher)=>{
+    const d=destinoReintento(v);if(!d||bloqueado)return;
+    setReintento(d);setIntento(n=>n+1);formulario.current?.scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  useEffect(()=>{
+    const id=new URLSearchParams(location.search).get('reintento');
+    if(!id||!datos||bloqueado||enlaceProcesado.current===location.search)return;
+    const v=datos.comprobantes.find(c=>String(c.idVoucher)===id);
+    if(v&&destinoReintento(v)){enlaceProcesado.current=location.search;abrirReintento(v);}
+  },[location.search,datos,bloqueado]);
   const enRevision = comprobantes.filter(c => c.estadoVoucher === 'PENDIENTE').length;
   const rechazados = comprobantes.filter(c => c.estadoVoucher === 'RECHAZADO').length;
   const aprobados = comprobantes.filter(c => c.estadoVoucher === 'APROBADO').length;
@@ -148,14 +170,18 @@ export function Pagos() {
                 {p.estadoVoucher === 'PENDIENTE' && <p className="mt-3 text-xs text-warn-700">
                   Pendiente de revisión. No constituye pago confirmado ni reduce el saldo.
                 </p>}
-                {p.estadoVoucher === 'RECHAZADO' && <p className="mt-3 rounded-field bg-danger-50 p-3 text-xs text-danger-700">
-                  Motivo: {p.motivoRechazo ?? 'Consulte con Finanzas para conocer la observación.'}
-                </p>}
+                {p.estadoVoucher === 'RECHAZADO' && <div className="mt-3 space-y-2 rounded-field bg-danger-50 p-3 text-xs text-danger-700">
+                  <p>Motivo: {p.motivoRechazo ?? 'Consulte con Finanzas para conocer la observación.'}</p>
+                  {destinoReintento(p)?<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>abrirReintento(p)}>Registrar nuevo comprobante</Button>:<p>Este destino no tiene saldo pendiente disponible para registrar otro comprobante.</p>}
+                </div>}
               </li>)}
             </ul>}
         </Card>
-        <RegistrarPagoForm operaciones={datos.operaciones} metodos={datos.metodos}
-          onRegistrado={() => setVersion(v => v + 1)} />
+        <div ref={formulario} className="space-y-2">
+          {reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1);}}>Volver al formulario general</Button>}
+          <RegistrarPagoForm key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado}
+            onRegistrado={() => setVersion(v => v + 1)} />
+        </div>
       </div>
     </>}
   </div>;

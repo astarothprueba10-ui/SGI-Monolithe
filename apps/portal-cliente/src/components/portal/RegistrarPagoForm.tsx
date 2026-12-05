@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
@@ -21,17 +21,19 @@ function fechaHoyPeru(): string {
   return `${valor('year')}-${valor('month')}-${valor('day')}`;
 }
 
-export function RegistrarPagoForm({ operaciones, metodos, onRegistrado }: {
+export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio }: {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   onRegistrado: () => void;
+  reintento?:{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string};
+  onBloqueoCambio?:(bloqueado:boolean)=>void;
 }) {
-  const [ventaElegida, setVentaElegida] = useState('');
-  const [destino, setDestino] = useState<DestinoVoucher>('CUOTA');
-  const [cuotaElegida, setCuotaElegida] = useState('');
+  const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
+  const [destino, setDestino] = useState<DestinoVoucher>(reintento?.destino??'CUOTA');
+  const [cuotaElegida, setCuotaElegida] = useState(reintento?.idCuota?String(reintento.idCuota):'');
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState('');
-  const [fecha, setFecha] = useState(fechaHoyPeru());
+  const [fecha, setFecha] = useState(reintento?'':fechaHoyPeru());
   const [numero, setNumero] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -39,12 +41,13 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado }: {
   const [exito, setExito] = useState(false);
   const [pendiente, setPendiente] = useState<{ idCarga: string; destino: DestinoVoucher } | null>(null);
 
+  useEffect(()=>{onBloqueoCambio?.(ocupado||!!pendiente);},[ocupado,pendiente,onBloqueoCambio]);
   const elegibles = operaciones.filter(o =>
     o.planActivo && (o.cuotas.length > 0 || o.saldoInicial > 0));
   const operacion = elegibles.find(o => String(o.idVenta) === ventaElegida)
-    ?? elegibles[0] ?? null;
+    ?? (reintento?null:elegibles[0]??null);
   const cuota = operacion?.cuotas.find(c => String(c.idCuota) === cuotaElegida)
-    ?? operacion?.cuotas[0] ?? null;
+    ?? (reintento?null:operacion?.cuotas[0]??null);
   const saldo = destino === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
   const puedeCargar = !!operacion && saldo > 0 && metodos.length > 0;
 
@@ -131,12 +134,13 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado }: {
       icon={<FileUpIcon className="h-[18px] w-[18px]" />}
       description="Solo compras propias y archivos privados · máximo 5 MiB" />
     <form onSubmit={e => void registrar(e)} className="space-y-4 p-5">
+      {reintento&&<div className="rounded-field bg-danger-50 p-3 text-xs text-danger-700"><strong>Nuevo registro de comprobante</strong><p className="mt-1">Motivo anterior: {reintento.motivo}</p><p className="mt-2">Completa los datos reales y adjunta la evidencia correcta. No realices otra transferencia si el dinero ya fue enviado.</p></div>}
       {!puedeCargar && <p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">
         No hay cuotas o inicial adicional pendientes con contrato vigente, o no existen métodos de pago habilitados.
       </p>}
       <fieldset disabled={!puedeCargar || ocupado || !!pendiente} className="space-y-4 disabled:opacity-70">
         <label className="block text-xs font-semibold text-slateux-600">Mi compra
-          <select value={operacion?.idVenta ?? ''} onChange={e => {
+          <select disabled={!!reintento} value={operacion?.idVenta ?? ''} onChange={e => {
             setVentaElegida(e.target.value); setCuotaElegida(''); setMonto('');
           }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             {elegibles.map(o => <option key={o.idVenta} value={o.idVenta}>
@@ -145,7 +149,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado }: {
           </select>
         </label>
         <label className="block text-xs font-semibold text-slateux-600">Destino del pago
-          <select value={destino} onChange={e => {
+          <select disabled={!!reintento} value={destino} onChange={e => {
             setDestino(e.target.value as DestinoVoucher); setMonto('');
           }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             <option value="CUOTA">Cuota de financiamiento</option>
@@ -154,7 +158,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado }: {
         </label>
         {destino === 'CUOTA' && <label className="block text-xs font-semibold text-slateux-600">
           Cuota
-          <select value={cuota?.idCuota ?? ''} onChange={e => {
+          <select disabled={!!reintento} value={cuota?.idCuota ?? ''} onChange={e => {
             setCuotaElegida(e.target.value); setMonto('');
           }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             {(operacion?.cuotas ?? []).map(c => <option key={c.idCuota} value={c.idCuota}>

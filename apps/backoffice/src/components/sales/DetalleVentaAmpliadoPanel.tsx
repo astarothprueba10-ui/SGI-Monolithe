@@ -1,3 +1,4 @@
+import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   CreditCardIcon, FileImageIcon, FileTextIcon, ExternalLinkIcon,
@@ -11,6 +12,7 @@ import {
   type CrmComprobanteVentaLectura
 } from '../../services/crmBackend';
 import { currency } from '../../utils/format';
+import { SubsanacionesVentaPanel } from './SubsanacionesVentaPanel';
 import { SaldoFinancieroVentaPanel } from './SaldoFinancieroVentaPanel';
 
 const presente = (valor: string | number | null | undefined): string =>
@@ -84,12 +86,12 @@ function ComprobanteVentaSoloLectura({ idVenta, comprobante }: {
 
   return (
     <button type="button" onClick={() => void abrir()} disabled={abriendo}
-      aria-label={`Visualizar comprobante ${comprobante.nombreArchivo}`}
+      aria-label={`Visualizar comprobante ${nombreVisibleComprobante(comprobante.nombreArchivo)}`}
       className="group flex w-full min-w-0 items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/30 p-3 text-left transition hover:border-brand-400 hover:bg-brand-50 disabled:opacity-60">
       <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-brand-100 bg-white sm:h-24 sm:w-28">
         {esImagen && miniatura && !errorMiniatura ? (
           <img className="h-full w-full object-contain" src={miniatura}
-            alt={`Vista previa de ${comprobante.nombreArchivo}`} loading="lazy"
+            alt={`Vista previa de ${nombreVisibleComprobante(comprobante.nombreArchivo)}`} loading="lazy"
             onError={() => setErrorMiniatura(true)} />
         ) : comprobante.tipoMime === 'application/pdf' ? (
           <FileTextIcon className="h-9 w-9 text-rose-700" />
@@ -99,7 +101,7 @@ function ComprobanteVentaSoloLectura({ idVenta, comprobante }: {
       </span>
       <span className="min-w-0 flex-1 space-y-1">
         <span className="block break-all text-xs font-semibold text-brand-900 sm:text-sm">
-          {comprobante.nombreArchivo}
+          {nombreVisibleComprobante(comprobante.nombreArchivo)}
         </span>
         <span className="block text-[11px] text-brand-500">
           {comprobante.tipoMime === 'application/pdf' ? 'PDF' : 'Imagen'}
@@ -313,9 +315,10 @@ export function DetalleVentaAmpliadoPanel({ idVenta }: { idVenta: number }) {
           </p>
         )}
         <p className="mt-3 text-[11px] text-brand-500">
-          Acceso de solo lectura mediante enlaces temporales. No hay acciones de reemplazo o eliminación.
+          Acceso mediante enlaces temporales. Los comprobantes solo pueden corregirse ante una observación financiera.
         </p>
       </Seccion>
+      <SubsanacionesVentaPanel idVenta={idVenta} onSubsanado={()=>setIntento(x=>x+1)}/>
     </div>
   );
 }

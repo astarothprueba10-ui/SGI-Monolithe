@@ -9,7 +9,7 @@ import {
   type CrmConciliacionSeparacion,
   type CrmConciliacionesResponse
 } from '../../services/crmBackend';
-import { currency } from '../../utils/format';
+import { moneySeparacion } from './separacionesFinanceFormat';
 
 interface Props {
   item: CrmConciliacionSeparacion;
@@ -26,7 +26,7 @@ export function ConciliarPagoSeparacionModal({
   onClose,
   onConciliado
 }: Props) {
-  const [cuentaId, setCuentaId] = useState('');
+  const [cuentaId, setCuentaId] = useState(item.id_cuenta_declarada?String(item.id_cuenta_declarada):'');
   const [categoriaId, setCategoriaId] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -45,7 +45,7 @@ export function ConciliarPagoSeparacionModal({
 
   const cuentasCompatibles = cuentas.filter(
     (cuenta) =>
-      cuenta.moneda === item.moneda &&
+      cuenta.moneda === item.moneda && (!item.id_cuenta_declarada||cuenta.id_cuenta_financiera===item.id_cuenta_declarada) &&
       (!tipoRequerido || cuenta.tipo === tipoRequerido)
   );
 
@@ -202,7 +202,7 @@ export function ConciliarPagoSeparacionModal({
             <div>
               <p className="text-xs text-brand-500">Importe</p>
               <p className="font-semibold">
-                {currency(Number(item.monto))}
+                {moneySeparacion(item.monto,item.moneda)}
               </p>
             </div>
 
@@ -226,7 +226,7 @@ export function ConciliarPagoSeparacionModal({
               <Select
                 id="cuenta-conciliacion"
                 value={cuentaId}
-                disabled={guardando}
+                disabled={guardando||Boolean(item.id_cuenta_declarada)}
                 onChange={(e) => setCuentaId(e.target.value)}
               >
                 <option value="">Seleccionar cuenta</option>
@@ -286,7 +286,7 @@ export function ConciliarPagoSeparacionModal({
 
             <p className="mt-3 text-xs text-amber-900">
               Se registrará un movimiento financiero por{' '}
-              <strong>{currency(Number(item.monto))}</strong>.
+              <strong>{moneySeparacion(item.monto,item.moneda)}</strong>.
               No se generará un nuevo pago.
             </p>
           </div>

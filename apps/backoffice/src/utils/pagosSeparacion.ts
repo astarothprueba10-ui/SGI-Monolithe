@@ -3,12 +3,12 @@ export const MAX_PAGOS_SEPARACION = 20;
 export const MAX_ARCHIVO_SEPARACION = 5*1024*1024;
 export const METODOS_PAGO_SEPARACION:ReadonlyArray<MetodoPagoSeparacion>=['TRANSFERENCIA','DEPOSITO','YAPE_PLIN','EFECTIVO','OTRO'];
 export type PagoSeparacionBorrador = {
-  id:number; monto:string|null; metodo:MetodoPagoSeparacion; referencia:string;
+  id:number; monto:string|null; metodo:MetodoPagoSeparacion; referencia:string; idCuentaFinanciera?:number|null;
   archivo:File|null; hashSha256:string|null; verificandoArchivo:boolean; errorArchivo:string|null;
 };
 export type PagoSeparacionResuelto = Omit<PagoSeparacionBorrador,'monto'> & {monto:string};
 export const crearPagoSeparacion=(id:number,monto:string|null=null):PagoSeparacionBorrador=>({
-  id,monto,metodo:'TRANSFERENCIA',referencia:'',archivo:null,hashSha256:null,verificandoArchivo:false,errorArchivo:null
+  id,monto,metodo:'TRANSFERENCIA',referencia:'',idCuentaFinanciera:null,archivo:null,hashSha256:null,verificandoArchivo:false,errorArchivo:null
 });
 export function centavosImporte(monto:string):number|null{
   const limpio=monto.trim().replace(',','.');

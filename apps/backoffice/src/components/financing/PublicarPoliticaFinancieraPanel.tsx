@@ -24,6 +24,8 @@ function interpretarErrorFinanciero(e: unknown, etapa: 'validacion' | 'totp' | '
     return {titulo:'Autenticador bloqueado temporalmente',mensaje:'La protección por intentos fallidos está activa. Espera a que termine el bloqueo antes de intentarlo de nuevo.',reintentarCodigo:false};
   if (status === 401 || status === 403)
     return {titulo:'No se pudo autorizar la operación',mensaje:mensaje && !/^Error HTTP/i.test(mensaje) ? mensaje : 'Comprueba que tu sesión de Gerencia esté vigente y que el autenticador esté habilitado. Si persiste, vuelve a iniciar sesión.',reintentarCodigo:false};
+  if (etapa === 'totp' && status === 503)
+    return {titulo:'Autenticación financiera no disponible',mensaje:'El servicio de autorización financiera no está disponible. Verifica la configuración del cifrado TOTP en Auth Service con el administrador. No se ha publicado la propuesta.',reintentarCodigo:false};
   if (status === 423)
     return {titulo:'Publicación no habilitada',mensaje:'La autorización de publicación está bloqueada. Consulta con el administrador y vuelve a validar la propuesta.',reintentarCodigo:false};
   if (status === 409)

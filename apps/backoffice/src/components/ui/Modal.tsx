@@ -11,6 +11,8 @@ interface ModalProps {
   footer?: ReactNode;
   children: ReactNode;
   width?: string;
+  /** Evita que los eventos nativos de un diálogo hijo cierren el diálogo padre. */
+  isolateDialogEvents?: boolean;
 }
 
 function ModalPanel({ title, description, children, footer, onClose, width = 'max-w-lg' }: ModalProps) {
@@ -34,8 +36,8 @@ export function Modal(props: ModalProps) {
   const ref = useModalDialog(props.open);
   return (
     <dialog ref={ref} aria-label={props.title} className="viewport-dialog"
-      onCancel={event => { event.preventDefault(); props.onClose(); }}
-      onClose={event => { if (props.open && !event.currentTarget.open) props.onClose(); }}
+      onCancel={event => { if (props.isolateDialogEvents) event.stopPropagation(); event.preventDefault(); props.onClose(); }}
+      onClose={event => { if (props.isolateDialogEvents) event.stopPropagation(); if (props.open && !event.currentTarget.open) props.onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) props.onClose(); }}>
       {props.open && <ModalPanel {...props} />}
     </dialog>

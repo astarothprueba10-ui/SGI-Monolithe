@@ -67,7 +67,7 @@ export function AlertasPanel() {
             <p className="text-sm font-semibold text-ink-800">{a.titulo}</p>
             <p className="mt-1 text-xs leading-relaxed text-slateux-600">{a.detalle}</p>
           </div>
-          {rutasPermitidas.has(a.ruta) && <Link to={a.ruta}
+          {(rutasPermitidas.has(a.ruta)||/^\/portal\/pagos\?reintento=\d+$/.test(a.ruta)) && <Link to={a.ruta}
             className="inline-flex items-center gap-1 rounded-field px-2.5 py-2 text-xs font-semibold text-ink-800 hover:bg-slateux-100">
             {a.accion}<ArrowRightIcon className="h-4 w-4" />
           </Link>}

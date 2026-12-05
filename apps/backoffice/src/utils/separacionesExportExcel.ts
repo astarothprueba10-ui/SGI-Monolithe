@@ -1,3 +1,4 @@
+import { etiquetaEstadoComercial } from './estadoComercial';
 import ExcelJS from 'exceljs';
 import { crmBackend } from '../services/crmBackend';
 import { mapOperacion } from '../services/salesService';
@@ -173,7 +174,7 @@ export async function exportarSeparacionesExcel(
       textoSeguro(op.paymentMethod),
       op.amount,
       textoSeguro(op.advisor),
-      textoSeguro(op.status),
+      textoSeguro(etiquetaEstadoComercial(op.status)),
       fechaExcelLima(op.expiresAtIso),
       leyendaVencimiento(op.expiresAtIso, op.status, timestamp) ?? ''
     ];

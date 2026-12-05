@@ -8,6 +8,7 @@ import { sanitizarLead, validarNuevoLead, type LeadField, type LeadFormValues } 
 import { toast } from 'sonner';
 import { CONYUGE_VACIO, validarConyugeVenta } from '../../utils/crmConyugeVenta';
 import { coreService, type UbicacionGeograficaResponse } from '../../services/coreService';
+import { lookupLeadIdentity } from '../../services/leadIdentityService';
 
 interface Props {
   open: boolean;
@@ -36,10 +37,12 @@ export function EditarDatosCompradorModal({
   const [estadoCivil, setEstadoCivil] = useState<EstadoCivilReniec | ''>('');
   const [conyuge, setConyuge] = useState<CrmDatosConyugeVenta>(CONYUGE_VACIO);
   const [conyugeErroresVisibles, setConyugeErroresVisibles] = useState(false);
+  const [consultaConyuge, setConsultaConyuge] = useState<{dni:string;loading:boolean;mensaje:string}>({dni:'',loading:false,mensaje:''});
   const erroresConyuge = useMemo(() => validarConyugeVenta(conyuge), [conyuge]);
   const actualizarConyuge = (campo: keyof CrmDatosConyugeVenta, valor: string) => {
     setConyuge(prev => ({
       ...prev,
+      ...(campo === 'numeroDocumento' && (prev.tipoDocumento==='PASAPORTE'?valor.replace(/[^A-Za-z0-9]/g,'').toUpperCase():valor.replace(/\D/g,''))!==prev.numeroDocumento ? {nombres:'',apellidoPaterno:'',apellidoMaterno:'',telefono:'',correo:''} : {}),
       [campo]: campo === 'telefono' ? valor.replace(/[^0-9+]/g, '')
         : campo === 'numeroDocumento' ? (prev.tipoDocumento === 'PASAPORTE'
           ? valor.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
@@ -149,6 +152,28 @@ export function EditarDatosCompradorModal({
   }, [open, idProspecto, idProyectoVenta, puedeReasignar]);
 
   useEffect(() => {
+    const dni=conyuge.numeroDocumento;
+    if(!open || cargando || estadoCivil!=='CASADO' || conyuge.tipoDocumento!=='DNI' || !/^\d{8}$/.test(dni)){
+      setConsultaConyuge({dni:'',loading:false,mensaje:''});return;
+    }
+    if(conyuge.nombres && conyuge.apellidoPaterno){setConsultaConyuge({dni,loading:false,mensaje:''});return;}
+    const controller=new AbortController();
+    setConsultaConyuge({dni,loading:true,mensaje:'Consultando DNI…'});
+    const timer=window.setTimeout(()=>{
+      void lookupLeadIdentity('DNI',dni,controller.signal).then(r=>{
+        if(controller.signal.aborted)return;
+        if(r.tipoDocumento!=='DNI'||r.numeroDocumento!==dni||r.estado!=='ENCONTRADO'||!r.persona){
+          setConsultaConyuge({dni,loading:false,mensaje:'No se encontraron datos. Completa los campos manualmente.'});return;
+        }
+        const persona=r.persona;
+        setConyuge(c=>c.tipoDocumento==='DNI'&&c.numeroDocumento===dni?{...c,nombres:c.nombres||persona.nombres,apellidoPaterno:c.apellidoPaterno||persona.apellidoPaterno||'',apellidoMaterno:c.apellidoMaterno||persona.apellidoMaterno||''}:c);
+        setConsultaConyuge({dni,loading:false,mensaje:'Datos encontrados. Verifica los nombres con el documento y completa teléfono y correo.'});
+      }).catch(()=>{if(!controller.signal.aborted)setConsultaConyuge({dni,loading:false,mensaje:'No se pudo consultar el DNI. Completa los datos manualmente.'});});
+    },500);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[open,cargando,estadoCivil,conyuge.tipoDocumento,conyuge.numeroDocumento]);
+
+  useEffect(() => {
     if (!open || !geo.idPais) return;
     let activo = true;
     setErrorGeo(null);
@@ -194,6 +219,7 @@ export function EditarDatosCompradorModal({
       return;
     }
     if (estadoCivil === 'CASADO') {
+      if(consultaConyuge.loading && consultaConyuge.dni===conyuge.numeroDocumento){toast.error('Espera a que finalice la consulta del DNI del cónyuge.');return;}
       setConyugeErroresVisibles(true);
       if (Object.keys(erroresConyuge).length > 0) {
         toast.error('Revise los datos del cónyuge marcados en rojo.');
@@ -382,6 +408,32 @@ export function EditarDatosCompradorModal({
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-xs font-semibold text-brand-700">Tipo de documento *</label>
+                    <Select value={conyuge.tipoDocumento} onChange={e => setConyuge(() => ({
+                      ...CONYUGE_VACIO, tipoDocumento:e.target.value as CrmDatosConyugeVenta['tipoDocumento'],
+                      numeroDocumento: ''
+                    }))}>
+                      <option value="DNI">DNI</option>
+                      <option value="CE">Carné de extranjería</option>
+                      <option value="PASAPORTE">Pasaporte</option>
+                      <option value="RUC">RUC</option>
+                    </Select>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-xs font-semibold text-brand-700">Número de documento *</label>
+                    <Input value={conyuge.numeroDocumento}
+                      maxLength={conyuge.tipoDocumento === 'DNI' ? 8
+                        : conyuge.tipoDocumento === 'RUC' ? 11
+                        : conyuge.tipoDocumento === 'CE' ? 12 : 20}
+                      inputMode={conyuge.tipoDocumento === 'PASAPORTE' ? 'text' : 'numeric'}
+                      onChange={e => actualizarConyuge('numeroDocumento',e.target.value)}
+                      aria-invalid={conyugeErroresVisibles && !!erroresConyuge.numeroDocumento}
+                      className={conyugeErroresVisibles && erroresConyuge.numeroDocumento ? 'border-red-500' : ''}/>
+                    {conyugeErroresVisibles && erroresConyuge.numeroDocumento &&
+                      <p role="alert" className="mt-1 text-xs text-red-600">{erroresConyuge.numeroDocumento}</p>}
+                  </div>
+                  {consultaConyuge.dni===conyuge.numeroDocumento && consultaConyuge.mensaje && <p role="status" aria-live="polite" className="sm:col-span-2 rounded-lg bg-white p-2 text-xs text-brand-700">{consultaConyuge.mensaje}</p>}
                   {([
                     ['nombres','Nombres *',120],
                     ['apellidoPaterno','Apellido paterno *',80],
@@ -400,31 +452,6 @@ export function EditarDatosCompradorModal({
                         <p role="alert" className="mt-1 text-xs text-red-600">{erroresConyuge[key]}</p>}
                     </div>
                   ))}
-                  <div className="min-w-0">
-                    <label className="mb-1 block text-xs font-semibold text-brand-700">Tipo de documento *</label>
-                    <Select value={conyuge.tipoDocumento} onChange={e => setConyuge(c => ({
-                      ...c, tipoDocumento:e.target.value as CrmDatosConyugeVenta['tipoDocumento'],
-                      numeroDocumento: ''
-                    }))}>
-                      <option value="DNI">DNI</option>
-                      <option value="CE">Carné de extranjería</option>
-                      <option value="PASAPORTE">Pasaporte</option>
-                      <option value="RUC">RUC</option>
-                    </Select>
-                  </div>
-                  <div className="min-w-0 sm:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold text-brand-700">Número de documento *</label>
-                    <Input value={conyuge.numeroDocumento}
-                      maxLength={conyuge.tipoDocumento === 'DNI' ? 8
-                        : conyuge.tipoDocumento === 'RUC' ? 11
-                        : conyuge.tipoDocumento === 'CE' ? 12 : 20}
-                      inputMode={conyuge.tipoDocumento === 'PASAPORTE' ? 'text' : 'numeric'}
-                      onChange={e => actualizarConyuge('numeroDocumento',e.target.value)}
-                      aria-invalid={conyugeErroresVisibles && !!erroresConyuge.numeroDocumento}
-                      className={conyugeErroresVisibles && erroresConyuge.numeroDocumento ? 'border-red-500' : ''}/>
-                    {conyugeErroresVisibles && erroresConyuge.numeroDocumento &&
-                      <p role="alert" className="mt-1 text-xs text-red-600">{erroresConyuge.numeroDocumento}</p>}
-                  </div>
                 </div>
               </section>
             )}

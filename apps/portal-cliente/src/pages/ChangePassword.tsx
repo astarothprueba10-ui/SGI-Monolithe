@@ -1,5 +1,6 @@
+import {rutaConRetorno} from '../lib/portalReturnPath';
 import { FormEvent, type Ref, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate,useSearchParams } from 'react-router-dom';
 import {
   AlertCircleIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon,
   LoaderCircleIcon, LockKeyholeIcon, ShieldCheckIcon
@@ -14,6 +15,8 @@ import { withPortalCredentials } from '../lib/portalCredentials';
 /** Primer ingreso: solo CLIENTE con requiereCambioPassword puede visitar esta ruta. */
 export function ChangePassword() {
   const navigate = useNavigate();
+  const [params]=useSearchParams();
+  const loginDestino=rutaConRetorno('/login',params.get('retorno'));
   const actualRef = useRef<HTMLInputElement>(null);
   const [contrasenaActual, setContrasenaActual] = useState('');
   const [nuevaContrasena, setNuevaContrasena] = useState('');
@@ -29,7 +32,7 @@ export function ChangePassword() {
 
   function salir() {
     clearPortalSession();
-    navigate('/login', { replace: true });
+    navigate(loginDestino, { replace: true });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -141,7 +144,7 @@ export function ChangePassword() {
                   Inicia sesión con tu documento y la nueva contraseña.
                 </p>
               </div>
-              <button type="button" onClick={() => navigate('/login', { replace: true })}
+              <button type="button" onClick={() => navigate(loginDestino, { replace: true })}
                 className="flex h-11 w-full items-center justify-center rounded-field bg-ink-800 font-semibold text-white hover:bg-ink-700">
                 Ir a iniciar sesión
               </button>

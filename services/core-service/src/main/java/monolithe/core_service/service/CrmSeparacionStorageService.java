@@ -53,6 +53,23 @@ public class CrmSeparacionStorageService {
         this.serviceRoleKey = key != null ? key.trim() : "";
     }
 
+    public Map<String,Object> prepararCobroCuotas(Long actor,JsonNode request) {
+        JsonNode pre=ventaService.prepararCobroCuotas(actor,request);
+        JsonNode archivos=pre.path("archivos");
+        if(!archivos.isArray()||archivos.size()<1||archivos.size()>8)
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Carga múltiple inválida.");
+        java.util.List<EnlaceCargaVoucherCuotaResponse> firmas=new java.util.ArrayList<>();
+        for(int i=0;i<archivos.size();i++){
+            JsonNode archivo=archivos.get(i);
+            firmas.add(firmarCargaFinanciada(archivo,archivo.path("tipoMime").asString("")));
+        }
+        return Map.of("idCarga",pre.path("idCarga").asString(""),"archivos",firmas);
+    }
+
+    public EnlaceLecturaVoucherResponse prepararLecturaArchivoCuotas(Long actor,Long voucher,UUID archivo) {
+        return firmarComprobanteVenta(ventaService.rutaArchivoCobroCuotas(actor,voucher,archivo));
+    }
+
     /** 5.3.2: reserva una carga vinculada a venta/cuota y después firma
      * exclusivamente la ruta emitida por PostgreSQL, nunca una ruta del navegador.
      * La firma de Supabase puede durar más; el registro vence a los 30 minutos.
@@ -79,6 +96,12 @@ public class CrmSeparacionStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Formato no permitido.");
         return firmarCargaFinanciada(
             ventaService.prepararCargaVoucherInicial(actor,req),req.tipoMime());
+    }
+
+    public EnlaceCargaVoucherCuotaResponse prepararCargaSubsanacionComercial(Long actor,Long venta,UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+        if(mime==null||!MIMES_PERMITIDOS.contains(mime))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Formato no permitido.");
+        var firma=firmarCargaFinanciada(ventaService.prepararSubsanacionComercial(actor,venta,observacion,nombre,mime,tamano,referencia),mime);
+        return new EnlaceCargaVoucherCuotaResponse(firma.idCarga(),firma.bucket(),firma.claveArchivo(),firma.urlCarga(),firma.tipoMime(),firma.maxBytes(),900);
     }
 
     /** Reutiliza URL firmada existente; la clave viene de SQL y no del navegador. */
@@ -110,15 +133,27 @@ public class CrmSeparacionStorageService {
         return firmarCargaFinanciada(preautorizacion,tipoMime);
     }
 
+    public EnlaceCargaVoucherCuotaResponse prepararCargaEvidenciaObservacion(Long actor,Long venta,
+            monolithe.core_service.dto.PrepararEvidenciaObservacionRequest req) {
+        var firma=firmarCargaFinanciada(ventaService.prepararEvidenciaObservacion(actor,venta,req),req.tipoMime(),true);
+        return new EnlaceCargaVoucherCuotaResponse(firma.idCarga(),firma.bucket(),firma.claveArchivo(),firma.urlCarga(),firma.tipoMime(),firma.maxBytes(),900);
+    }
+    public EnlaceLecturaVoucherResponse prepararLecturaEvidenciaObservacion(Long actor,Long venta,UUID observacion) {
+        return firmarComprobanteVenta(ventaService.rutaEvidenciaObservacion(actor,venta,observacion),true);
+    }
+
+    private EnlaceCargaVoucherCuotaResponse firmarCargaFinanciada(JsonNode preautorizacion,String tipoMime) {
+        return firmarCargaFinanciada(preautorizacion,tipoMime,false);
+    }
     private EnlaceCargaVoucherCuotaResponse firmarCargaFinanciada(
-            JsonNode preautorizacion,String tipoMime) {
+            JsonNode preautorizacion,String tipoMime,boolean observacion) {
         String bucket=preautorizacion.path("bucket").asString("");
         String clave=preautorizacion.path("claveArchivo").asString("");
         String mime=preautorizacion.path("tipoMime").asString("");
         String idCarga=preautorizacion.path("idCarga").asString("");
         if(!BUCKET_VENTAS.equals(bucket)
                 ||!mime.equals(tipoMime)
-                ||!clave.matches("^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(pdf|jpg|png|webp)$")) {
+                ||!clave.matches((observacion?"^ventas/observaciones/v-[0-9]+/":"^ventas/p-[0-9]+/l-[0-9]+/")+"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(pdf|jpg|png|webp)$")) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Referencia de carga inválida.");
         }
@@ -352,12 +387,15 @@ public class CrmSeparacionStorageService {
     }
 
     private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info) {
+        return firmarComprobanteVenta(info,false);
+    }
+    private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info,boolean observacion) {
         String bucket = info.path("bucket").asString("");
         String clave = info.path("clave_archivo").asString("");
         String nombre = info.path("nombre_archivo").asString("");
         String mime = info.path("tipo_mime").asString("");
         if (!BUCKET_VENTAS.equals(bucket)
-                || !clave.matches("^ventas/p-[0-9]+/l-[0-9]+/[0-9a-fA-F\\-]{36}\\.(pdf|jpg|png|webp)$")
+                || !clave.matches((observacion?"^ventas/observaciones/v-[0-9]+/":"^ventas/p-[0-9]+/l-[0-9]+/")+"[0-9a-fA-F\\-]{36}\\.(pdf|jpg|png|webp)$")
                 || !MIMES_PERMITIDOS.contains(mime)) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Referencia de comprobante de venta invalida.");

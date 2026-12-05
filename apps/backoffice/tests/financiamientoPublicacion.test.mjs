@@ -139,3 +139,23 @@ test('publicación presenta errores financieros comprensibles y conserva borrado
   assert.match(sql,/JOIN public\.core_personas pe/);
   assert.doesNotMatch(sql,/UPDATE public\.cfg_fin_politicas_versiones/);
 });
+
+test('se conservan las tres modalidades de inicial y el mensaje de indisponibilidad MFA',()=>{
+  const ui=read('../src/components/financing/PublicarPoliticaFinancieraPanel.tsx');
+  const auth=read('../../../services/auth-service/src/main/java/monolithe/auth_service/service/FinancingPolicyPublicationService.java');
+  for(const modo of ['MINIMA','RANGO','FIJA']) assert.ok(ui.includes('<option value="'+modo+'">'));
+  assert.ok(ui.includes("modo==='MINIMA' || modo==='RANGO'"));
+  assert.ok(!auth.includes('Seleccione rango de inicial o inicial fija para una nueva política.'));
+  assert.ok(ui.includes("etapa === 'totp' && status === 503"));
+});
+
+test('compras agrupadas conserva el expediente como consulta y no crea ni vincula ventas',()=>{
+  const ui=read('../src/components/sales/OperacionesAgrupadasPanel.tsx');
+  const sales=read('../src/pages/Sales.tsx');
+  assert.ok(ui.includes('Expedientes de negociaciones agrupadas'));
+  assert.ok(ui.includes('crmBackend.listarOperacionesAgrupadas'));
+  assert.ok(ui.includes('Abrir expediente'));
+  for(const accion of ['crearOperacionAgrupada','vincularVentaAgrupada','onPrepararVenta','Planificar compra de varios lotes'])
+    assert.ok(!ui.includes(accion),accion);
+  assert.ok(sales.includes('<OperacionesAgrupadasPanel />'));
+});

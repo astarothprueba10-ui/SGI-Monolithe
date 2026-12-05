@@ -1,4 +1,4 @@
-import { coreApi } from '../lib/apiClient';
+import { coreApi, authSecuredApi } from '../lib/apiClient';
 import type { CondicionesFrancesas } from '../utils/financiamientoFrances';
 import { supabase } from '../lib/supabase';
 
@@ -10,7 +10,13 @@ export interface CrmEtapaOperacion {
   idLotes: number[];
 }
 
+export interface CrmSituacionComercial {
+  idProspecto:number; idCliente:number|null;
+  separacionesVigentes:number; separacionesPendientes:number;
+  ventasFinanzas:number; ventasContrato:number;
+}
 export interface CrmProspect {
+  situacionComercial?:CrmSituacionComercial;
   id_prospecto: number;
   id_persona: number;
   codigo: string;
@@ -89,6 +95,7 @@ export interface CrmBuyer {
   modalidad?: 'FINANCIADA' | 'CONTADO';
 }
 export interface CrmBuyerPortfolio {
+  situacionComercial?:CrmSituacionComercial;
   id_cliente: number;
   codigo_cliente: string;
   nombre_completo: string;
@@ -295,6 +302,7 @@ export interface CrmSearchPeriodo extends CrmSearch {
 
 
 export interface CrmSeparacionInput {
+  idCuentaFinanciera?:number|null;
   idProspecto: number;
   idLote: number;
   metodoPago: 'EFECTIVO' | 'DEPOSITO' | 'TRANSFERENCIA' | 'YAPE_PLIN' | 'OTRO';
@@ -348,6 +356,9 @@ export interface CrmSeparacionUpload {
 }
 
 export interface CrmSeparacionVoucherItem {
+  activo?:boolean; observado?:boolean; motivo_observacion?:string|null;
+  id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
+  proyecto?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
   id_voucher: number;
@@ -381,6 +392,7 @@ export interface CrmSeparacionVoucherItem {
 }
 
 export interface CrmPlanInicialDisponible {
+  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string;
   id_venta:number;
   codigo_venta:string;
   id_plan_pago:number;
@@ -414,6 +426,7 @@ export interface CrmCuotaDisponibleParaPago {
   fecha_vencimiento:string;
   monto_cuota:number;
   saldo_pendiente:number;
+  lote?:string; proyecto?:string; comprador?:string|null; moneda?:string; en_revision?:boolean;
 }
 export interface CrmMetodoPagoDisponible {
   idMetodoPago:number;
@@ -435,6 +448,12 @@ export interface CrmPrepararCargaCuotaInput {
   tipoMime:string;
   tamanioBytes:number;
 }
+export interface CrmPrepararCobroCuotasInput {
+  idSolicitud:string; idVenta:number; cuotas:number[]; montoEsperado:number;
+  idMetodoPago:number; idCuentaFinanciera:number; fechaOperacion:string; numeroOperacion:string|null;
+  archivos:Array<{nombreArchivo:string;tipoMime:string;tamanioBytes:number}>;
+}
+export interface CrmCargaCobroCuotas {idCarga:string; archivos:CrmCargaVoucherCuota[];}
 export interface CrmCargaVoucherCuota {
   idCarga:string;
   bucket:'vouchers-ventas-private';
@@ -578,6 +597,10 @@ export interface CrmOperacionAgrupadaVinculada {
   reutilizado:boolean;
 }
 export interface CrmCobroVentaPendiente {
+  idCuentaDeclarada?:number|null; cuentaReceptora?:string|null;
+  fechaOperacionDeclarada?:string|null;
+  subsanacionPendiente?:boolean;
+  comprobantesObservados?:number[];
   idVenta:number;
   codigoVenta:string;
   fechaVenta:string;
@@ -635,6 +658,8 @@ export interface CrmConciliacionDesgloseVenta {
   comprobantesRestantes:number;dineroConfirmado:true;
 }
 export interface CrmCobrosVentasPendientesPage {
+  cuentasFiltro?:{id:number;nombre:string}[];
+  proyectos?:{id:number;nombre:string}[];
   total:number;
   montoPendiente:number;
   pagina:number;
@@ -664,7 +689,13 @@ export interface CrmConciliacionCobroVenta {
   monto:number;
   codigoCategoria:string;
 }
+export interface CrmCuentaAdministrable {
+  idCuenta:number;codigo:string;nombre:string;tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';idMoneda:number;
+  banco:string|null;titular:string|null;terminaEn:string;cciTerminaEn:string;moneda:'PEN'|'USD';
+  activa:boolean;tieneMovimientos:boolean;revision:string;
+}
 export interface CrmCuentasVenta {
+  administracion?:CrmCuentaAdministrable[];
   puedeConfigurar:boolean;
   cuentas:Array<{
     idCuenta:number;codigo:string;nombre:string;tipo:string;idMoneda:number;
@@ -674,13 +705,26 @@ export interface CrmCuentasVenta {
 }
 export interface CrmCuentaReceptoraCreada {
   idCuenta:number;codigo:string;nombre:string;banco:string;
-  terminaEn:string;moneda:'PEN'|'USD';auditoriaRegistrada:true;
+  terminaEn:string|null;moneda:'PEN'|'USD';auditoriaRegistrada:true;
 }
+export interface CrmSubsanacionVentaPendiente {
+  idObservacion:string;
+  idComprobante:number|null;
+  motivo:string;
+  fecha:string;
+  nombreArchivo:string|null;
+  referencia:string|null;
+}
+export interface CrmSubsanacionesVenta { metodo:string|null;items:CrmSubsanacionVentaPendiente[]; }
+
 export interface CrmComprobanteSubsanado {
   idVenta:number;idComprobante:number;
   estadoRevision:'PENDIENTE';reutilizado:boolean;dineroConfirmado?:false;
 }
 export interface CrmReservaVencidaRevision {
+  cuentaReceptora?:string|null;
+  cliente?:string|null; estadoLoteNombre?:string;
+  metodosPago?:string;
   idReserva:number;
   codigo:string;
   fechaVencimiento:string;
@@ -695,6 +739,9 @@ export interface CrmReservaVencidaRevision {
   fechaReserva:string;
 }
 export interface CrmReservasVencidasRevision {
+  cuentasFiltro?:{id:number;nombre:string}[];
+  proyectos?:{id:number;nombre:string}[];
+  total?:number;paginas?:number;pagina?:number;tamano?:number;
   items:CrmReservaVencidaRevision[];
   soloConsulta:true;
 }
@@ -712,6 +759,24 @@ export interface CrmMovimientosFinanzasReal {
   meses:{mes:string;confirmado:number}[];
 }
 
+export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'|'tipo'> {
+  idPago:number|null; tipo:CrmMovimientoFinanzasReal['tipo']|'EGRESO'; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'|'RECHAZO_VENTA'; idVenta?:number|null;
+  codigoVisible?:string|null; comprobanteVisible?:string|null;
+  concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
+  reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
+  moneda:string; idVoucher:number|null;
+  motivoRechazo?:string|null; estadoPresentacion?:string; fechaOrdenDia?:string; fechaOrdenHora?:string; direccion?:'INGRESO'|'EGRESO'; idMovimiento?:number|null; idSolicitud?:number|null; idEvidencia?:number|null;
+  situacionLiquidacion?:string|null; liquidaciones?:{idSolicitud:number;recibido:number;devolucion:number;retencion:number;moneda:string}[];
+}
+export interface CrmHistorialCobros extends Omit<CrmMovimientosFinanzasReal,'items'> {
+  items:CrmHistorialCobro[]; proyectos:string[]; monedas:string[]; cuentasFiltro?:{id:number;nombre:string}[];
+}
+export interface CrmHistorialFinanciero extends Omit<CrmHistorialCobros,'resumen'> {
+  resumen:(CrmMovimientosFinanzasReal['resumen'] & {egresos:number;egresosPendientes:number;egresosAnulados:number;neto:number;rechazado:number})|null;
+  meses:{mes:string;confirmado:number;egresos:number}[];
+  graficos?:{grupo:string;nombre:string;monto:number}[];
+  categorias?:{direccion:string;concepto:string;monto:number}[]; conceptosEgreso?:{codigo:string;nombre:string}[];
+}
 export interface CrmImputacionPendiente {
   id_pago:number;
   codigo_pago:string;
@@ -772,6 +837,7 @@ export interface CrmReversionAplicacionResultado {
 
 export interface CrmRevisionVoucherCuotaInput {
   aprobar:boolean;
+  idCuentaFinanciera?:number;
   motivo?:string|null;
   observaciones?:string|null;
 }
@@ -784,12 +850,17 @@ export interface CrmRevisionVoucherCuotaResultado {
   estadoPago:'CONFIRMADO'|'ANULADO';
   accion:'APROBAR'|'RECHAZAR';
   reutilizado:boolean;
-  saldoAplicado:0;
-  resolucionAutomatica:false;
+  saldoAplicado:number;
+  resolucionAutomatica:boolean;
+  idMovimiento?:number;
 }
 
 export interface CrmVoucherCuotaItem {
+  cuenta_receptora?:string|null;
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
+  codigo_metodo?:string; moneda?:string; proyecto?:string|null; lote?:string|null;
+  numero_cuota?:number|null; id_cuota?:number|null; monto_aplicado?:number; conciliado?:boolean;
+  cuotas?:Array<{idCuota:number;numero:number;monto:number}>|null; archivos?:Array<{idArchivo:string;nombre:string}>|null; id_cuenta_declarada?:number|null;
   id_voucher: number;
   codigo_voucher: string;
   estado_voucher: 'PENDIENTE'|'APROBADO'|'RECHAZADO';
@@ -816,6 +887,7 @@ export interface CrmVoucherCuotaItem {
 }
 
 export interface CrmVouchersCuotasResponse {
+  cuentasFiltro?:{id:number;nombre:string}[]; proyectos?:{id:number;nombre:string}[];
   items:CrmVoucherCuotaItem[];
   total:number;
   pagina:number;
@@ -824,6 +896,8 @@ export interface CrmVouchersCuotasResponse {
 }
 
 export interface CrmSeparacionVouchersResponse {
+  cuentasFiltro?:{id:number;nombre:string}[];
+  proyectos?:{id:number;nombre:string}[];
   items: CrmSeparacionVoucherItem[];
   total: number;
   pagina: number;
@@ -833,7 +907,10 @@ export interface CrmSeparacionVouchersResponse {
 
 export interface CrmAbonosSeparacion {
   agrupada:boolean;
-  items:{idVoucher:number;nombreArchivo:string;tipoMime:string;montoAbono:number;montoLote:number;metodo:string;estado:string}[];
+  items:{idVoucher:number;nombreArchivo:string;tipoMime:string;montoAbono:number;montoLote:number;metodo:string;estado:string;motivo?:string|null}[];
+}
+export interface CrmObservacionCobroVenta {
+  idObservacion:string;idComprobante:number|null;idDesglose:number|null;motivo:string;fecha:string;nombreArchivo:string|null;
 }
 export interface CrmVoucherReadUrl {
   bucket: string;
@@ -846,12 +923,15 @@ export interface CrmVoucherReadUrl {
 
 export interface CrmRevisarVoucherInput {
   aprobar: boolean;
+  idCuentaFinanciera?:number;
   motivo?: string | null;
   observaciones?: string | null;
 }
 
 
 export interface CrmOperacionItem {
+  estado_visible?:string;
+  motivo_observacion?:string|null;
   id_grupo?:string;
   lotes_grupo?:{idReserva:number;codigo:string;lote:string;monto:number;estado:string;fechaVencimiento:string}[];
   id: number;
@@ -971,12 +1051,14 @@ export interface CrmRevisionesResolutorias {
 export type CrmTipoAlertaCuota = 'TODAS'|'CUOTA_PROXIMA'|'CUOTA_VENCIDA';
 
 export interface CrmAlertaCuota {
+  cuentaReceptora?:string|null; metodosPago?:string|null;
   idCuota:number;
   idPlanPago:number;
   idVenta:number;
   codigoVenta:string;
   idCliente:number|null;
   comprador:string|null;
+  lote?:string|null; proyecto?:string|null;
   numeroCuota:number;
   fechaVencimiento:string;
   montoCuota:number;
@@ -989,6 +1071,7 @@ export interface CrmAlertaCuota {
 }
 
 export interface CrmAlertasCuotas {
+  cuentasFiltro?:{id:number;nombre:string}[]; proyectos?:{id:number;nombre:string}[];
   fechaCorte:string;
   tipo:CrmTipoAlertaCuota;
   pagina:number;
@@ -1175,6 +1258,7 @@ export interface CrmVoucherVenta {
   tamanioBytes: number;
 }
 export interface CrmDatosPagoVenta {
+  idCuentaFinanciera?:number|null;
   /** Versión aceptada, revalidada atómicamente en PostgreSQL antes de registrar. */
   idPoliticaEsperada?: number;
   metodoPago: 'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO';
@@ -1305,6 +1389,8 @@ export interface CrmCancelPendingSaleResult {
 }
 
 export interface CrmConciliacionSeparacion {
+  id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
+  proyecto?:string; nombre_metodo_pago?:string;
   id_grupo?:string|null;
   lotes_grupo?:string|null;
   id_pago: number;
@@ -1343,6 +1429,8 @@ export interface CrmConciliarPagoResponse {
 }
 
 export interface CrmConciliacionesResponse {
+  cuentasFiltro?:{id:number;nombre:string}[];
+  proyectos?:{id:number;nombre:string}[];
   items: CrmConciliacionSeparacion[];
   total: number;
   pagina: number;
@@ -1399,6 +1487,7 @@ export interface CrmContractEvidence {
 
 
 export interface CrmPendingContract {
+  habilitadoFinanzas?:boolean;
   idContrato: number;
   codigoContrato: string;
   idVenta: number;
@@ -1616,6 +1705,7 @@ export const crmBackend = {
     ),
 
   asesores: () => coreApi.get<CrmAdvisor[]>('/crm/asesores'),
+  situacionesComerciales:()=>coreApi.get<CrmSituacionComercial[]>('/crm/situaciones-comerciales'),
   prospectos: () => coreApi.get<CrmProspect[]>('/crm/prospectos'),
   buscar: (f: CrmSearch) => coreApi.get<CrmPage<CrmProspect>>(`/crm/prospectos/buscar${qs({
     consulta: f.consulta?.trim(), etapa: f.etapa, origen: f.origen,
@@ -1945,7 +2035,7 @@ export const crmBackend = {
       {}
     ),
 
-  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number} = {}) =>
+  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string} = {}) =>
     coreApi.get<CrmCobrosVentasPendientesPage>(
       `/crm/finanzas/ventas/cobros-pendientes${qs(f)}`
     ),
@@ -1978,6 +2068,27 @@ export const crmBackend = {
     `/crm/finanzas/ventas/desgloses/${idDesglose}/conciliar`,body
   ),
 
+  observarCobroVenta:async(idVenta:number,idComprobante:number|null,idDesglose:number|null,motivo:string,archivo?:File|null)=>{
+    let idCarga:string|null=null;
+    if(archivo){
+      if(archivo.size<1||archivo.size>5242880||!archivo.name.trim()||archivo.name.length>255||!['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type))
+        throw new Error('Selecciona un PDF o imagen de hasta 5 MB.');
+      const firma=await coreApi.post<CrmCargaVoucherCuota>(
+        `/crm/finanzas/ventas/${idVenta}/observaciones/preparar-carga`,
+        {idComprobante,idDesglose,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size});
+      const token=new URL(firma.urlCarga).searchParams.get('token');
+      if(!token||firma.bucket!=='vouchers-ventas-private'||firma.tipoMime!==archivo.type||!firma.idCarga||!firma.claveArchivo.startsWith(`ventas/observaciones/v-${idVenta}/`))
+        throw new Error('Autorización de evidencia inválida.');
+      const {error}=await supabase.storage.from(firma.bucket).uploadToSignedUrl(firma.claveArchivo,token,archivo,{contentType:archivo.type,upsert:false});
+      if(error)throw new Error('No se pudo cargar la evidencia privada: '+error.message);
+      idCarga=firma.idCarga;
+    }
+    return coreApi.post<{idObservacion:string;estado:'OBSERVADO'}>(`/crm/finanzas/ventas/${idVenta}/observaciones`,
+      {idComprobante,idDesglose,motivo:motivo.trim(),idCarga});
+  },
+  observacionesCobroVenta:(idVenta:number)=>coreApi.get<{items:CrmObservacionCobroVenta[]}>(`/crm/finanzas/ventas/${idVenta}/observaciones`),
+  obtenerEvidenciaObservacion:(idVenta:number,idObservacion:string)=>coreApi.get<CrmVoucherReadUrl>(`/crm/finanzas/ventas/${idVenta}/observaciones/${idObservacion}/url-firmada`),
+
   revisarComprobanteVenta: (idVenta:number,idComprobante:number,body:{
     aprobar:boolean;motivo?:string|null
   }) => coreApi.put<CrmRevisionComprobanteVenta>(
@@ -1997,18 +2108,33 @@ export const crmBackend = {
     `/crm/finanzas/ventas/${idVenta}/conciliar`,body
   ),
 
+  cuentasReceptorasComercial: () => coreApi.get<CrmCuentasVenta>('/crm/ventas/cuentas-receptoras'),
+
   cuentasReceptorasVenta: () => coreApi.get<CrmCuentasVenta>(
     '/crm/finanzas/ventas/cuentas-receptoras'
   ),
 
-  crearCuentaReceptora: (datos:{
-    nombre:string;banco:string;titular:string;numeroCuenta:string;cci:string|null;
-    moneda:'PEN'|'USD'
-  })=>coreApi.post<CrmCuentaReceptoraCreada>(
-    '/crm/finanzas/ventas/cuentas-receptoras',datos
-  ),
+  gestionarCuentaReceptora: (datos: {accion:'ALTA'|'EDITAR';idCuenta?:number;revision?:string;tipo:'BANCO'|'CAJA'|'BILLETERA_DIGITAL';nombre:string;entidad:string;titular:string;numero:string|null;cci:string|null;moneda:'PEN'|'USD';codigo:string}) =>
+    authSecuredApi.post<CrmCuentaReceptoraCreada>('/financing-mfa/cuentas-receptoras',datos),
+  desactivarCuentaReceptora: (idCuenta:number,codigo:string,revision:string) =>
+    authSecuredApi.post<{idCuenta:number;nombre:string;activa:boolean;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'BAJA',idCuenta,codigo,revision}),
+  reactivarCuentaReceptora: (idCuenta:number,codigo:string,revision:string) =>
+    authSecuredApi.post<{idCuenta:number;nombre:string;activa:boolean;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'REACTIVAR',idCuenta,codigo,revision}),
 
-  /** La evidencia debe existir en Storage privado antes de registrarse en la venta. */
+  subsanacionesVenta:(idVenta:number)=>coreApi.get<CrmSubsanacionesVenta>(`/crm/ventas/${idVenta}/subsanaciones`),
+  subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null)=>{
+    if(!Number.isSafeInteger(idVenta)||idVenta<=0||!idObservacion||!archivo||archivo.size<1||archivo.size>5242880||!archivo.name.trim()||archivo.name.length>255||!['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type))
+      throw new Error('Selecciona un PDF o imagen de hasta 5 MB.');
+    const firma=await coreApi.post<CrmCargaVoucherCuota>(`/crm/ventas/${idVenta}/subsanaciones/preparar-carga`,{idObservacion,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size,numeroOperacion:referencia});
+    const token=new URL(firma.urlCarga).searchParams.get('token');
+    if(!token||firma.bucket!=='vouchers-ventas-private'||firma.tipoMime!==archivo.type||!firma.idCarga||!/^ventas\/p-[0-9]+\/l-[0-9]+\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/.test(firma.claveArchivo))
+      throw new Error('Autorización de carga no válida.');
+    const {error}=await supabase.storage.from(firma.bucket).uploadToSignedUrl(firma.claveArchivo,token,archivo,{contentType:firma.tipoMime,upsert:false});
+    if(error)throw new Error('Error al subir evidencia: '+error.message);
+    return coreApi.post<CrmComprobanteSubsanado>('/crm/ventas/subsanaciones/confirmar',{idCarga:firma.idCarga});
+  },
+
+  /** Ruta anterior de Finanzas, conservada únicamente como referencia histórica. */
   subirComprobanteFaltanteVenta: async (idVenta:number,archivo:File):
     Promise<CrmComprobanteSubsanado> => {
     const mimes=['application/pdf','image/jpeg','image/png','image/webp'];
@@ -2045,8 +2171,22 @@ export const crmBackend = {
   decidirCambioReserva: (idSolicitud:number,data:{aprobar:boolean;motivo:string}) =>
     coreApi.post<{idSolicitud:number;estado:string}>(`/crm/cambios-reserva/${idSolicitud}/decision`,data),
 
-  reservasVencidasRevision: () => coreApi.get<CrmReservasVencidasRevision>(
-    '/crm/finanzas/separaciones/vencidas-revision'
+  reservasVencidasRevision: (params:{estado?:string;busqueda?:string;pagina?:number;tamano?:number;metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string}={}) => coreApi.get<CrmReservasVencidasRevision>(
+    `/crm/finanzas/separaciones/vencidas-revision${qs(params)}`
+  ),
+
+  listarHistorialCobros: (params:{
+    busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;
+  }={}) => coreApi.get<CrmHistorialCobros>(
+    `/crm/finanzas/historial-cobros${qs({...params,busqueda:params.busqueda?.trim()})}`
+  ),
+
+  listarHistorialFinanciero: (params:{
+    busqueda?:string;concepto?:string;estado?:string;desde?:string;hasta?:string;
+    proyecto?:string;moneda?:string;pagina?:number;tamano?:number;metodo?:string;idCuenta?:string;direccion?:string;periodo?:boolean;
+  }={}) => coreApi.get<CrmHistorialFinanciero>(
+    `/crm/finanzas/historial-financiero${qs({...params,busqueda:params.busqueda?.trim()})}`
   ),
 
   listarMovimientosFinanzasReal: (params: {
@@ -2059,6 +2199,13 @@ export const crmBackend = {
   ),
 
   /** Cartera autorizada: alertas reales, calculadas sin usar mocks ni RLS del navegador. */
+  listarCuotasVencidasFinanzas: (params:{pagina?:number;tamano?:number;busqueda?:string;idProyecto?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string}={}) => {
+    const pagina=params.pagina??1,tamano=params.tamano??15;
+    if(!Number.isSafeInteger(pagina)||pagina<1||pagina>10000||!Number.isSafeInteger(tamano)||tamano<1||tamano>100)
+      throw new Error('Paginación inválida.');
+    return coreApi.get<CrmAlertasCuotas>(`/crm/finanzas/cuotas/vencidas${qs({...params,pagina,tamano})}`);
+  },
+
   listarAlertasCuotas: (params: {
     tipo?:CrmTipoAlertaCuota;pagina?:number;tamano?:number;
   }={}) => {
@@ -2189,7 +2336,7 @@ export const crmBackend = {
     | 'PENDIENTE'
     | 'CONCILIADO'
     | 'REQUIERE_REVISION';
-    busqueda?: string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string;
     pagina?: number;
     tamano?: number;
   }) =>
@@ -2197,6 +2344,7 @@ export const crmBackend = {
       `/crm/finanzas/conciliaciones/separaciones${qs({
         estado: params?.estado ?? 'TODOS',
         busqueda: params?.busqueda?.trim(),
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,idCuenta:params?.idCuenta,
         pagina: params?.pagina ?? 1,
         tamano: params?.tamano ?? 20
       })}`
@@ -2207,18 +2355,18 @@ export const crmBackend = {
     if(busqueda.trim().length>120||!Number.isSafeInteger(limite)
       ||limite<1||limite>100)throw new Error('Filtro de iniciales inválido.');
     return coreApi.get<CrmOpcionesRegistroInicial>(
-      `/crm/finanzas/vouchers/inicial/opciones${qs({busqueda:busqueda.trim(),limite})}`);
+      `/crm/finanzas/ventas/iniciales/opciones${qs({busqueda:busqueda.trim(),limite})}`);
   },
 
   prepararCargaVoucherInicial:(datos:CrmPrepararCargaInicialInput)=>
     coreApi.post<CrmCargaVoucherCuota>(
-      '/crm/finanzas/vouchers/inicial/preparar-carga',{...datos}),
+      '/crm/finanzas/ventas/iniciales/preparar-carga',{...datos}),
 
   registrarVoucherInicialPendiente:(idCarga:string)=>{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idCarga))
       throw new Error('Referencia de carga de inicial inválida.');
-    return coreApi.post<CrmRegistroVoucherCuota>(
-      '/crm/finanzas/vouchers/inicial/registrar',{idCarga});
+    return coreApi.post<{idVenta:number;idComprobante:number;reutilizado:boolean}>(
+      '/crm/finanzas/ventas/iniciales/registrar',{idCarga});
   },
 
   /** Retorna únicamente cuotas exigibles de contratos firmados y medios activos. */
@@ -2230,6 +2378,11 @@ export const crmBackend = {
       `/crm/finanzas/vouchers/cuotas/opciones${qs({busqueda:busqueda.trim(),limite})}`
     );
   },
+
+  prepararCobroCuotas:(datos:CrmPrepararCobroCuotasInput)=>
+    coreApi.post<CrmCargaCobroCuotas>('/crm/finanzas/vouchers/cuotas/preparar-cobro',{...datos}),
+  prepararLecturaArchivoCuotas:(idVoucher:number,idArchivo:string)=>
+    coreApi.get<CrmVoucherReadUrl>(`/crm/finanzas/vouchers/cuotas/${idVoucher}/archivos/${encodeURIComponent(idArchivo)}/url-firmada`),
 
   /** Preautorización vinculada por el servidor al actor y la cuota. */
   prepararCargaVoucherCuota: (datos:CrmPrepararCargaCuotaInput) =>
@@ -2269,7 +2422,7 @@ export const crmBackend = {
 
   /** Conciliación sin efectos contables, filtrada y paginada en PostgreSQL. */
   conciliacionIntegral:(params?:{
-    estado?:CrmEstadoConciliacion;busqueda?:string;pagina?:number;tamano?:number;
+    estado?:CrmEstadoConciliacion;busqueda?:string;pagina?:number;tamano?:number;ambito?:'TODOS'|'SEPARACION'|'VENTA'|'CUOTA';
   })=>{
     const estado=params?.estado??'TODOS';
     const busqueda=(params?.busqueda??'').trim();
@@ -2280,7 +2433,7 @@ export const crmBackend = {
        ||pagina>10000||!Number.isSafeInteger(tamano)||tamano<1||tamano>100)
       throw new Error('Filtros de conciliación inválidos.');
     return coreApi.get<CrmConciliacionIntegral>(
-      `/crm/finanzas/conciliacion-integral${qs({estado,busqueda,pagina,tamano})}`
+      `/crm/finanzas/conciliacion-integral${qs({estado,busqueda,pagina,tamano,ambito:params?.ambito})}`
     );
   },
 
@@ -2357,7 +2510,8 @@ export const crmBackend = {
       `/crm/finanzas/vouchers/cuotas/${idVoucher}/decision`,{
         aprobar:decision.aprobar,
         motivo:decision.aprobar?null:decision.motivo?.trim()??null,
-        observaciones:decision.observaciones?.trim()||null
+        observaciones:decision.observaciones?.trim()||null,
+        idCuentaFinanciera:decision.idCuentaFinanciera??null
       }
     );
   },
@@ -2365,7 +2519,8 @@ export const crmBackend = {
   /** Solo Finanzas: comprobantes de cuotas, nunca separaciones ni mocks. */
   listarVouchersCuotas: (params:{
     estado?:'TODOS'|'PENDIENTE'|'APROBADO'|'RECHAZADO';
-    busqueda?:string; pagina?:number; tamano?:number;
+    destino?:'TODOS'|'CUOTA'|'INICIAL'|'HISTORICO';
+    busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string;
   }={}) => {
     const estado=params.estado??'TODOS';
     const pagina=params.pagina??1;
@@ -2376,7 +2531,7 @@ export const crmBackend = {
        ||!Number.isSafeInteger(tamano)||tamano<1||tamano>100
        ||busqueda.length>120) throw new Error('Filtros de vouchers inválidos.');
     return coreApi.get<CrmVouchersCuotasResponse>(
-      `/crm/finanzas/vouchers/cuotas${qs({estado,busqueda,pagina,tamano})}`
+      `/crm/finanzas/vouchers/cuotas${qs({...params,estado,busqueda,pagina,tamano,destino:params.destino})}`
     );
   },
 
@@ -2391,13 +2546,14 @@ export const crmBackend = {
 
   listarVouchersSeparacion: (params?: {
     estado?: string;
-    busqueda?: string;
+    busqueda?: string; metodo?:string;desde?:string;hasta?:string;idProyecto?:string;idCuenta?:string;
     pagina?: number;
     tamano?: number;
   }) => {
     const query = qs({
       estado: params?.estado,
       busqueda: params?.busqueda,
+      metodo:params?.metodo,desde:params?.desde,hasta:params?.hasta,idProyecto:params?.idProyecto,idCuenta:params?.idCuenta,
       pagina: params?.pagina,
       tamano: params?.tamano
     });
@@ -2407,6 +2563,7 @@ export const crmBackend = {
     );
   },
 
+  observarSeparacionIndividual:(idVoucher:number,motivo:string)=>coreApi.post<{success:boolean;estado:string}>(`/crm/separaciones/vouchers/${idVoucher}/observar`,{motivo:motivo.trim()}),
   revisarVoucherSeparacion: (idVoucher: number, body: CrmRevisarVoucherInput) =>
     coreApi.put<any>(
       `/crm/separaciones/vouchers/${idVoucher}/decision`,
@@ -2450,6 +2607,7 @@ export const crmBackend = {
         datosPago: body.datosPago ?? null
       }
     ),
+  rechazarVentaPendienteFinanzas:(idVenta:number,motivo:string)=>coreApi.post<CrmCancelPendingSaleResult>(`/crm/ventas/${idVenta}/rechazar-finanzas`,{motivo:motivo.trim()}),
   cancelarVentaPendiente: (
     idVenta: number,
     motivo: string

@@ -69,7 +69,13 @@ test('Temporary CLIENTE credentials require password change before any portal pa
   const session = read('../src/lib/portalSession.ts');
   const coreGuard = read('../../../services/core-service/src/main/java/monolithe/core_service/config/SecurityConfig.java');
   const authGuard = read('../../../services/auth-service/src/main/java/monolithe/auth_service/config/SecurityConfig.java');
-  assert.match(login, /data\.requiereCambioPassword \? '\/cambiar-contrasena' : '\/portal'/);
+  const retorno = read('../src/lib/portalReturnPath.ts');
+  assert.match(login, /const retorno=destinoPortalPermitido\(params\.get\('retorno'\)\)/);
+  assert.match(login, /navigate\(data\.requiereCambioPassword \? rutaConRetorno\('\/cambiar-contrasena',retorno\) : retorno/);
+  assert.match(routes, /estado === 'password-change-required'[\s\S]*rutaConRetorno\('\/cambiar-contrasena',retorno\)/);
+  assert.match(retorno, /path==='\/portal\/pagos'/);
+  assert.match(retorno, /return '\/portal'/);
+  assert.match(retorno, /encodeURIComponent\(seguro\)/);
   assert.match(login, /data\.autoridades\.includes\('ROLE_CLIENTE'\)/);
   assert.match(routes, /path="\/cambiar-contrasena"/);
   assert.match(routes, /RequirePasswordChange/);

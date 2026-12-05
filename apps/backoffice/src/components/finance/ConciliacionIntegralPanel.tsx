@@ -1,8 +1,9 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
-import {AlertTriangle,ClipboardCheck,FileWarning,RefreshCw,Search,ShieldCheck} from 'lucide-react';
+import {AlertTriangle,ClipboardCheck,FileWarning,RefreshCw,ShieldCheck} from 'lucide-react';
 import {toast} from 'sonner';
 import {useAuth} from '../../contexts/AuthContext';
 import {currency} from '../../utils/format';
+import {SearchInput} from '../ui/Field';
 import {
  crmBackend,type CrmConciliacionIntegral,
  type CrmEstadoConciliacion,type CrmPagoConciliado
@@ -24,10 +25,10 @@ const filtros:{value:CrmEstadoConciliacion;label:string}[]=[
  {value:'SIN_ALERTA',label:'Sin incidencia'}
 ];
 
-export function ConciliacionIntegralPanel(){
+export function ConciliacionIntegralPanel({ambito='TODOS'}:{ambito?:'TODOS'|'SEPARACION'|'VENTA'|'CUOTA'}={}){
  const {can}=useAuth();
  const [datos,setDatos]=useState<CrmConciliacionIntegral|null>(null);
- const [estado,setEstado]=useState<CrmEstadoConciliacion>('TODOS');
+ const [estado,setEstado]=useState<CrmEstadoConciliacion>('CON_ALERTA');
  const [buscar,setBuscar]=useState('');
  const [consulta,setConsulta]=useState('');
  const [pagina,setPagina]=useState(1);
@@ -40,14 +41,18 @@ export function ConciliacionIntegralPanel(){
  const [comentario,setComentario]=useState('');
 
  useEffect(()=>{
+  const timer=window.setTimeout(()=>{setPagina(1);setConsulta(buscar.trim().slice(0,120));},350);
+  return()=>window.clearTimeout(timer);
+ },[buscar]);
+ useEffect(()=>{
   let vivo=true;setCargando(true);setError(null);
-  void crmBackend.conciliacionIntegral({estado,busqueda:consulta,pagina,tamano:20})
+  void crmBackend.conciliacionIntegral({estado,busqueda:consulta,pagina,tamano:20,ambito})
    .then(x=>{if(vivo)setDatos(x);})
    .catch((e:unknown)=>{if(vivo){setDatos(null);setError(e instanceof Error?
      e.message:'No se pudo conciliar la cartera financiera.');}})
    .finally(()=>{if(vivo)setCargando(false);});
   return()=>{vivo=false;};
- },[estado,consulta,pagina,revision]);
+ },[estado,consulta,pagina,revision,ambito]);
  const informes=useMemo(()=>datos?.planesConDiferenciasHistoricas??[],[datos]);
  const anotar=(p:CrmPagoConciliado)=>{
   setItem(p);setNuevoEstado(p.estado_revision??'EN_REVISION');
@@ -75,7 +80,7 @@ export function ConciliacionIntegralPanel(){
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div>
      <h2 className="flex items-center gap-2 font-bold text-brand-900">
-      <ClipboardCheck className="h-5 w-5"/>Conciliación de comprobantes, pagos y saldos
+      <ClipboardCheck className="h-5 w-5"/>Control de incidencias financieras
      </h2>
      <p className="mt-1 text-xs text-brand-600">
       Comparación real de vouchers, aplicaciones y pagos confirmados.
@@ -89,7 +94,7 @@ export function ConciliacionIntegralPanel(){
     </button>
    </div>
 
-   {datos&&<div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+   {datos&&ambito==='TODOS'&&<div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
     {[
       {name:'Pagos confirmados',value:currency(datos.montoConfirmado)},
       {name:'Confirmado no imputado',value:currency(datos.confirmadoSinAplicar)},
@@ -115,20 +120,10 @@ export function ConciliacionIntegralPanel(){
       {filtros.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}
      </select>
     </label>
-    <form className="flex flex-1 gap-2" onSubmit={e=>{
-      e.preventDefault();setPagina(1);setConsulta(buscar.trim());
-    }}>
-     <label className="min-w-[175px] flex-1 text-xs text-brand-700">
-      Código de pago, voucher o ID
-      <input type="search" maxLength={120} value={buscar}
-       onChange={e=>setBuscar(e.target.value)}
-       className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
-       placeholder="PAG-…"/>
-     </label>
-     <button type="submit" title="Buscar" className="mt-5 rounded-lg bg-brand-900 px-3 text-white">
-      <Search className="h-4 w-4"/>
-     </button>
-    </form>
+    <div className="min-w-[175px] flex-1">
+     <span className="mb-1 block text-xs text-brand-700">Código de pago, voucher o ID</span>
+     <SearchInput label="Buscar incidencia por código de pago, voucher o ID" value={buscar} onValueChange={setBuscar} placeholder="PAG-…"/>
+    </div>
    </div>
    {cargando&&<p className="mt-4 text-xs text-brand-600">Conciliando movimientos…</p>}
    {error&&<p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}
@@ -220,7 +215,7 @@ export function ConciliacionIntegralPanel(){
     </form>}
   </div>
 
-  <div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
+  {ambito==='TODOS'&&<div className="rounded-xl border border-brand-100 bg-white p-4 sm:p-5">
    <h3 className="flex items-center gap-2 font-semibold text-brand-900">
     <AlertTriangle className="h-5 w-5"/>Diferencias históricas en cronogramas
    </h3>
@@ -249,6 +244,6 @@ export function ConciliacionIntegralPanel(){
     La cifra de cargas sin archivo es solo una lista de posibles candidatos
     a limpieza; ningún archivo de Storage se elimina desde este módulo.
    </p>
-  </div>
+  </div>}
  </section>;
 }
