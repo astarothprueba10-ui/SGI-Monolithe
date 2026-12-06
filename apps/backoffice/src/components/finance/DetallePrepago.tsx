@@ -8,12 +8,8 @@ import { Table,TH,TR,TD } from '../ui/Table';
 import { StatusBadge } from '../ui/Badge';
 import { prepagoBackend } from '../../services/prepagoBackend';
 import { useConsultaPrepago } from '../../hooks/useConsultaPrepago';
-import { importePrepago,type ResumenPrepago,type RegularizacionPrepago,type DiagnosticoPlan } from '../../types/prepago';
+import { importePrepago,type ResumenPrepago,type DiagnosticoPlan } from '../../types/prepago';
 
-const motivos:Record<string,string>={DIFERENCIA_CRONOGRAMA:'Diferencia de cronograma',SIN_CUOTAS:'Sin cuotas',
-  CONTRATO_SIN_SNAPSHOT:'Condiciones históricas sin snapshot',CUOTAS_PARCIALES:'Cuotas parciales',
-  CUOTAS_EXIGIBLES:'Cuotas exigibles',CUOTAS_ADELANTADAS:'Cuotas adelantadas',PAGOS_SIN_IMPUTAR:'Pagos sin imputar',
-  INICIAL_POR_CONCILIAR:'Inicial por conciliar',RECONSTRUCCION_MULTIVERSION_PENDIENTE:'Reconstrucción multiversión pendiente'};
 function Resumen({r}:{r:ResumenPrepago}) {
   const valores=[['Capital contractual',r.capitalContractual],['Capital de apertura',r.capitalApertura],
     ['Capital pendiente',r.capitalPendiente],['Saldo exigible',r.saldoExigible],['Capital extraordinario',r.capitalExtraordinarioConfirmado],
@@ -37,24 +33,13 @@ function Cuotas({r}:{r:ResumenPrepago}) {
       <TD align="right">{importePrepago(c.importe)}</TD><TD align="right">{importePrepago(c.abonadoConfirmado)}</TD>
       <TD align="right">{importePrepago(c.saldoExigible)}</TD></TR>)}</Table></Card>;
 }
-function Regularizacion({r}:{r:RegularizacionPrepago}) {
-  return <Card className="p-4"><h3 className="text-sm font-semibold text-brand-900">Regularización contractual y financiera</h3>
-    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-      <span>Diferencia capital: {importePrepago(r.diferenciaCapital)}</span><span>Diferencia interés: {importePrepago(r.diferenciaInteres)}</span>
-      <span>Diferencia total: {importePrepago(r.diferenciaTotal)}</span></div>
-    <div className="mt-3 flex flex-wrap gap-2">{r.motivos.length?r.motivos.map(m=><StatusBadge key={m} status={motivos[m]??m}
-      className="bg-amber-50 text-amber-800 border-amber-200"/>):<span className="text-sm text-brand-500">Sin observaciones detectadas; no equivale a elegibilidad.</span>}</div>
-  </Card>;
-}
 export function DetallePrepago({plan,onClose}:{plan:DiagnosticoPlan;onClose:()=>void}) {
-  const consultar=useCallback((signal:AbortSignal)=>Promise.all([prepagoBackend.resumen(plan.id_venta,signal),
-    prepagoBackend.regularizacion(plan.id_venta,signal)]),[plan.id_venta]);
+  const consultar=useCallback((signal:AbortSignal)=>prepagoBackend.resumen(plan.id_venta,signal),[plan.id_venta]);
   const {datos,error,cargando}=useConsultaPrepago(consultar,0);
   return <Modal open onClose={onClose} width="max-w-5xl" title={'Diagnóstico · '+plan.codigo_venta}
     description="Importes expresados en la moneda del contrato. Lectura no vinculante." footer={<Button onClick={onClose}>Cerrar</Button>}>
     <div className="space-y-4">{cargando&&<p role="status" className="text-sm text-brand-500">Consultando financiamiento…</p>}
       {error&&<Alert tone="danger" title="No se pudo consultar">{error}</Alert>}
-      <SimuladorPrepago idVenta={plan.id_venta}/>
-      {datos&&<><Regularizacion r={datos[1]}/><Resumen r={datos[0]}/><Versiones r={datos[0]}/><Cuotas r={datos[0]}/></>}
+      {datos&&<><SimuladorPrepago idVenta={plan.id_venta} resumen={datos} sinCondiciones={!plan.tiene_snapshot}/><Resumen r={datos}/><Versiones r={datos}/><Cuotas r={datos}/></>}
     </div></Modal>;
 }

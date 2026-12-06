@@ -103,8 +103,10 @@ public class AtencionPrepagoService {
         if (msg.contains("PREPAGO_NO_ENCONTRADO|"))
             return new ResponseStatusException(HttpStatus.NOT_FOUND,"Solicitud no disponible.",ex);
         if (msg.contains("PREPAGO_CONCILIACION|"))
-            return new ResponseStatusException(HttpStatus.CONFLICT,"El financiamiento requiere regularización antes de simular.",ex);
-        if (msg.contains("PREPAGO_CONFLICTO|") || msg.contains("PREPAGO_NO_ELEGIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,MensajeElegibilidadPrepago.describir(msg),ex);
+        if (msg.contains("PREPAGO_NO_ELEGIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,MensajeElegibilidadPrepago.describir(msg),ex);
+        if (msg.contains("PREPAGO_CONFLICTO|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"Solicitud duplicada, desactualizada o financiamiento no elegible.",ex);
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No fue posible procesar la solicitud.",ex);
     }

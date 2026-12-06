@@ -43,7 +43,7 @@ public class ProyeccionFechaPrepagoService {
         if(msg.contains("PREPAGO_DATOS_INVALIDOS|"))
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los datos de la proyección.",ex);
         if(msg.contains("PREPAGO_CONCILIACION|") || msg.contains("PREPAGO_NO_ELEGIBLE|"))
-            return new ResponseStatusException(HttpStatus.CONFLICT,"Se requiere atención de Finanzas.",ex);
+            return new ResponseStatusException(HttpStatus.CONFLICT,MensajeElegibilidadPrepago.describir(msg),ex);
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se pudo consultar el financiamiento.",ex);
     }
 }

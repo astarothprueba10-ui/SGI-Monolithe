@@ -32,3 +32,21 @@ test('resumen de atencion no se presenta como comprobante ni cotizacion',()=>{
  const t=textoAtencion({idSolicitud:'test',modalidad:'LIQUIDACION_TOTAL',montoReferencial:null,estado:'RECIBIDA',versionRevision:1,actualizadoEn:'2026-12-06',mensajeFinanzas:null},'VTA-TEST');
  assert.match(t,/No constituye contrato, cotización vinculante, recibo ni constancia de pago/);assert.match(t,/Por evaluar/);
 });
+
+const fuenteCuotas=readFileSync(new URL('../src/utils/cuotasPrepago.ts',import.meta.url),'utf8');
+const jsCuotas=ts.transpileModule(fuenteCuotas,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
+const {opcionesCuotas}=await import('data:text/javascript;base64,'+Buffer.from(jsCuotas).toString('base64'));
+
+const corte='2026-12-06';
+const cuotas=[
+ {numero:1,vencimiento:'2026-12-15',importe:2197.90,capital:1989.57,saldo:2197.90,abonado:0,estado:'PENDIENTE'},
+ {numero:2,vencimiento:'2027-01-15',importe:2197.91,capital:2006.14,saldo:2197.91,abonado:0,estado:'PENDIENTE'},
+ {numero:3,vencimiento:'2027-02-15',importe:2197.89,capital:2022.85,saldo:2197.89,abonado:0,estado:'PENDIENTE'}
+];
+test('selección de cuotas: suma exacta, adelanto separado y capital sin exceso',()=>{
+ assert.deepEqual(opcionesCuotas(cuotas,corte,true).map(o=>o.importe),[2197.9,4395.81,6593.7]);
+ assert.deepEqual(opcionesCuotas(cuotas,corte,false).map(o=>o.importe),[2197.9,4395.81]);
+ assert.deepEqual(opcionesCuotas([cuotas[0],{...cuotas[1],estado:'PAGADA',saldo:0},{...cuotas[2],estado:'PARCIAL',saldo:100}],corte,true).map(o=>o.cantidad),[1]);
+ assert.equal(opcionesCuotas(cuotas,'2027-02-15',true).length,0);
+ assert.equal(opcionesCuotas([{...cuotas[0],estado:'SUSTITUIDA'}],corte,true).length,0);
+});

@@ -54,7 +54,6 @@ export function AmortizacionesFinanzasPanel() {
   const d=useConsultaPrepago(prepagoBackend.diagnostico,revision);
   const recargar=()=>setRevision(v=>v+1);
   return <div className="space-y-4">
-    <Alert tone="warning" title="Amortizaciones · atención no vinculante">La aplicación de dinero, cotización definitiva y rectificación monetaria siguen bloqueadas. Esta sección permite atención y diagnóstico.</Alert>
     <Indicadores datos={a.datos}/>
     <Card><CardHeader title="Solicitudes de atención" description="Bandeja de solicitudes abiertas; máximo 100 registros. Importes en moneda del contrato."
       actions={<Button icon={RefreshCw} disabled={a.cargando||d.cargando} onClick={recargar}>Actualizar</Button>}/>
