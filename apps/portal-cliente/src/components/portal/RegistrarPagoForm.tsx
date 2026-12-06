@@ -49,7 +49,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     o.planActivo && (o.cuotas.some(c => c.saldo > 0) || o.saldoInicial > 0));
   const operacion = elegibles.find(o => String(o.idVenta) === ventaElegida)
     ?? (reintento?null:elegibles[0]??null);
-  const cuotasDisponibles = operacion?.cuotas.filter(c => c.saldo > 0) ?? [];
+  const cuotasDisponibles = operacion?.cuotas.filter(c => c.saldo > 0 && !c.enRevision) ?? [];
   const cuota = cuotasDisponibles.find(c => String(c.idCuota) === cuotaElegida)
     ?? (reintento ? null : cuotasDisponibles[0] ?? null);
   const tieneInicial = (operacion?.saldoInicial ?? 0) > 0;
@@ -152,7 +152,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     <form onSubmit={e => void registrar(e)} className="space-y-4 p-5">
       {reintento&&<div className="rounded-field bg-danger-50 p-3 text-xs text-danger-700"><strong>Nuevo registro de comprobante</strong><p className="mt-1">Motivo anterior: {reintento.motivo}</p><p className="mt-2">Completa los datos reales y adjunta la evidencia correcta. No realices otra transferencia si el dinero ya fue enviado.</p></div>}
       {!puedeCargar && !pendiente && <p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">
-        No hay cuotas o inicial adicional pendientes con contrato vigente, o no existen métodos de pago habilitados.
+        No hay cuotas disponibles para registrar otro pago. Si tienes un comprobante en revisión, espera su resultado antes de volver a pagar.
       </p>}
       <fieldset disabled={!puedeCargar || actualizando || ocupado || !!pendiente} className="space-y-4 disabled:opacity-70">
         {!tipoPago&&<label className="block text-xs font-semibold text-slateux-600">Mi compra

@@ -5,6 +5,8 @@ import {portalCoreGet} from '../../lib/portalCoreApi';
 import {ApiError} from '../../lib/apiClient';
 import type {PortalAlertasResponse,PortalAlertaReal,NivelAlertaPortal} from '../../types/portal-documentos-alertas';
 import {Card} from '../ui/Card';
+import {getPortalSessionUser} from '../../lib/portalSession';
+import {leerAlertas,eventoLecturas} from '../../lib/alertasLeidas';
 
 const estilos:Record<NivelAlertaPortal,string>={
  critico:'border-l-danger-500 bg-danger-50/40',
@@ -42,6 +44,10 @@ function Aviso({a}:{a:PortalAlertaReal}){
 }
 export function AlertasPanel(){
  const navigate=useNavigate();
+ const usuario=getPortalSessionUser()?.idUsuario;
+ const [leidas,setLeidas]=useState<string[]>(()=>usuario?leerAlertas(usuario):[]);
+ useEffect(()=>{const sync=()=>setLeidas(usuario?leerAlertas(usuario):[]);sync();window.addEventListener(eventoLecturas,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(eventoLecturas,sync);window.removeEventListener('storage',sync)}},[usuario]);
+ const visibles=(datos:PortalAlertasResponse|null)=>(datos?.items??[]).filter(x=>x.tipo!=='ATENCION_PREPAGO'&&!(x.tipo==='VOUCHER_RECHAZADO'&&leidas.includes(x.id+':'+x.tipo)));
  const [datos,setDatos]=useState<PortalAlertasResponse|null>(null);
  const [error,setError]=useState<string|null>(null);
  const [cargando,setCargando]=useState(true);
@@ -64,18 +70,18 @@ export function AlertasPanel(){
  },[version,navigate]);
  const grupos=useMemo(()=>{
   const mapa=new Map<string,PortalAlertaReal[]>();
-  for(const a of (datos?.items??[]).filter(x=>x.tipo!=='ATENCION_PREPAGO')){const key=fechaValida(a.fechaEvento)??'';mapa.set(key,[...(mapa.get(key)??[]),a])}
+  for(const a of visibles(datos)){const key=fechaValida(a.fechaEvento)??'';mapa.set(key,[...(mapa.get(key)??[]),a])}
   return [...mapa.entries()].sort(([a],[b])=>b.localeCompare(a));
- },[datos]);
+ },[datos,leidas]);
  return <Card as="section" className="overflow-hidden">
   <div className="flex items-center justify-between gap-2 bg-ink-800 px-4 py-3 text-white">
    <div className="flex min-w-0 items-center gap-2"><BellRingIcon className="h-4 w-4 shrink-0 text-brass-400"/><h2 className="text-sm font-semibold">Notificaciones y alertas</h2></div>
    <button type="button" aria-label="Actualizar notificaciones" disabled={cargando} onClick={()=>setVersion(v=>v+1)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-white/10 disabled:opacity-60"><RefreshCwIcon className={'h-4 w-4 '+(cargando?'animate-spin':'')}/></button>
   </div>
-  <div className="flex items-center justify-between gap-2 border-b border-slateux-200 px-4 py-2 text-xs text-slateux-600"><span>Avisos de tus compras</span>{datos&&<span className="font-semibold text-ink-800">{datos.items.filter(x=>x.tipo!=='ATENCION_PREPAGO').length} activos</span>}</div>
+  <div className="flex items-center justify-between gap-2 border-b border-slateux-200 px-4 py-2 text-xs text-slateux-600"><span>Avisos de tus compras</span>{datos&&<span className="font-semibold text-ink-800">{visibles(datos).length} activos</span>}</div>
   {error&&<p role="alert" className="px-4 py-3 text-xs text-danger-700">{error}{datos?' Se muestran los últimos avisos consultados.':''}</p>}
   {cargando&&!datos&&<p role="status" className="p-4 text-sm text-slateux-600">Consultando avisos…</p>}
-  {!cargando&&!error&&datos&&datos.items.every(x=>x.tipo==='ATENCION_PREPAGO')&&<p className="p-4 text-sm text-slateux-600">No tienes alertas activas.</p>}
+  {!cargando&&!error&&datos&&visibles(datos).length===0&&<p className="p-4 text-sm text-slateux-600">No tienes alertas activas.</p>}
   {grupos.length>0&&<div tabIndex={0} aria-label="Lista de notificaciones por fecha" className="max-h-[min(64vh,520px)] overflow-y-auto overscroll-contain bg-slateux-50 [scrollbar-gutter:stable] focus-visible:outline-brass-500">
    {grupos.map(([fecha,items])=><section key={fecha||'sin-fecha'}>
     <button type="button" aria-expanded={!cerrados.includes(fecha)} onClick={()=>setCerrados(v=>v.includes(fecha)?v.filter(x=>x!==fecha):[...v,fecha])} className="sticky top-0 z-10 flex w-full items-center justify-between gap-2 border-b border-slateux-200 bg-white px-4 py-2 text-left text-xs font-bold text-ink-800"><span>{fechaMostrar(fecha)}</span><span className="flex items-center gap-2 text-slateux-600">{items.length}{cerrados.includes(fecha)?<ChevronDownIcon className="h-4 w-4"/>:<ChevronUpIcon className="h-4 w-4"/>}</span></button>

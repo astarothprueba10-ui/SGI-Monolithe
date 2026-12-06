@@ -4,7 +4,7 @@ import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../src/utils/estadoFinancieroPrepago.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
-const {avanceCapital,saldoVersionado,liquidacionVersionada,progresoOperacion,destinoReintentoSeguro,textoAtencion}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {avanceCapital,saldoVersionado,liquidacionVersionada,progresoOperacion,destinoReintentoSeguro,textoAtencion,rechazosAccionables}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 const base={idPlan:2,estadoPlan:'ACTIVO',capitalContractual:25000,capitalPendiente:16416.73,interesesPendientes:400,saldoExigible:16816.73,inicialPorConciliar:0,pagosConfirmadosSinAplicar:0,versiones:[{idPlan:2,vigente:true,estado:'ACTIVO'}]};
 test('avance y saldo toman capital y obligaciones de la version actual',()=>{
  assert.ok(Math.abs(avanceCapital(base)-34.33308)<0.000001);assert.equal(saldoVersionado(base),16816.73);
@@ -49,4 +49,13 @@ test('selección de cuotas: suma exacta, adelanto separado y capital sin exceso'
  assert.deepEqual(opcionesCuotas([cuotas[0],{...cuotas[1],estado:'PAGADA',saldo:0},{...cuotas[2],estado:'PARCIAL',saldo:100}],corte,true).map(o=>o.cantidad),[1]);
  assert.equal(opcionesCuotas(cuotas,'2027-02-15',true).length,0);
  assert.equal(opcionesCuotas([{...cuotas[0],estado:'SUSTITUIDA'}],corte,true).length,0);
+});
+
+test('rechazo anterior deja de requerir atención y cuota en revisión no admite otro intento',()=>{
+ const op={idVenta:1,idPlan:2,planActivo:true,saldoInicial:0,cuotas:[{idCuota:7,saldo:40}]};
+ const v={idVoucher:1,idVenta:1,idPlan:2,idCuota:7,destino:'CUOTA',estadoVoucher:'RECHAZADO'};
+ assert.equal(rechazosAccionables([v],[op]).length,1);
+ assert.equal(rechazosAccionables([v,{...v,idVoucher:2,estadoVoucher:'PENDIENTE'}],[op]).length,0);
+ assert.equal(rechazosAccionables([v,{...v,idVoucher:2}], [op])[0].idVoucher,2);
+ assert.equal(destinoReintentoSeguro(v,[{...op,cuotas:[{idCuota:7,saldo:40,enRevision:true}]}]),undefined);
 });

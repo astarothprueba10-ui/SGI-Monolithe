@@ -7,6 +7,7 @@ export interface PortalOpcionCuota {
   numero: number;
   fechaVencimiento: string;
   saldo: number;
+  enRevision?: boolean;
 }
 export interface PortalOpcionOperacion {
   idVenta: number;

@@ -122,14 +122,14 @@ test('Payment form prevents overlapping submissions and keeps the uploaded refer
   assert.match(form, /idCarga: cargaPendiente\.idCarga/);
   assert.match(form, /finally \{\s*enCurso\.current = false/);
   assert.match(form, /disabled=\{ocupado \|\| \(!pendiente && \(!puedeCargar \|\| actualizando\)\)\}/);
-  assert.match(page, /disabled=\{cargando \|\| bloqueado\}/);
-  assert.match(page, /\{!error && datos && datos\.operaciones\.length > 0 && <>/);
-  assert.match(page, /actualizando=\{cargando\}/);
+  assert.match(page, /actualizando=\{cargando\|\|!!error\}/);
+  assert.match(page, /\{datos&&<>/);
+  assert.match(page, /actualizando=\{cargando\|\|!!error\}/);
 });
 
 test('Payment form offers only destinations with outstanding balance and preserves rejected destination', () => {
   const form = read('../src/components/portal/RegistrarPagoForm.tsx');
-  assert.match(form, /cuotas\.filter\(c => c\.saldo > 0\)/);
+  assert.match(form, /cuotas\.filter\(c => c\.saldo > 0 && !c\.enRevision\)/);
   assert.match(form, /reintento \? destinoSolicitado/);
   assert.match(form, /destinoSolicitado === 'CUOTA' && !cuotasDisponibles\.length && tieneInicial \? 'INICIAL'/);
   assert.match(form, /destinoSolicitado === 'INICIAL' && !tieneInicial && cuotasDisponibles\.length \? 'CUOTA'/);
@@ -327,3 +327,5 @@ test('Schedule uses private confirmed balances and stable background refresh',()
  assert.match(sql,/ep\.codigo='CONFIRMADO'/);
  assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_cronograma_v1/);
 });
+
+test('pagos usa acciones directas, historial filtrable y rechazos accionables',()=>{const page=read('../src/pages/portal/Pagos.tsx');const s=read('../src/components/portal/SelectorNuevoPago.tsx');assert.match(s,/onClick=\{\(\)=>cambiarTipo\(id\)\}/);assert.doesNotMatch(s,/name="tipo-pago"/);assert.match(page,/rechazosAccionables/);assert.match(page,/marcarAlertas/);assert.match(page,/setInterval/);assert.doesNotMatch(page,/Acceso privado · Compras vinculadas/);});

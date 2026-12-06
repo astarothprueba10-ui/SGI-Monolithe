@@ -32,7 +32,7 @@ export function destinoReintentoSeguro(v:PortalVoucher,ops:PortalOpcionOperacion
  const op=ops.find(o=>o.idVenta===v.idVenta&&o.planActivo&&o.idPlan===v.idPlan);
  if(!op)return;
  const cuota=op.cuotas.find(c=>c.idCuota===v.idCuota);
- if(v.destino==='CUOTA'?(!cuota||cuota.saldo<=0):op.saldoInicial<=0)return;
+ if(v.destino==='CUOTA'?(!cuota||cuota.saldo<=0||cuota.enRevision):op.saldoInicial<=0)return;
  return {idVenta:v.idVenta,destino:v.destino,idCuota:v.destino==='CUOTA'?cuota!.idCuota:null,motivo:v.motivoRechazo??'Consulta con Finanzas.'};
 }
 export function textoAtencion(a:AtencionPrepago,codigoVenta:string):string {
@@ -41,4 +41,12 @@ export function textoAtencion(a:AtencionPrepago,codigoVenta:string):string {
  'Capital referencial: '+(a.montoReferencial==null?'Por evaluar':'S/ '+a.montoReferencial.toFixed(2)),
  'Estado: '+a.estado,'Revisión: '+a.versionRevision,'Actualización: '+a.actualizadoEn,
  'Mensaje de Finanzas: '+(a.mensajeFinanzas??'Sin mensaje registrado')].join('\n');
+}
+
+/** Rechazos históricos no son alertas activas si otro intento ya los sustituyó. */
+export function rechazosAccionables(vouchers:PortalVoucher[],ops:PortalOpcionOperacion[]):PortalVoucher[]{
+ return vouchers.filter(v=>!!destinoReintentoSeguro(v,ops)&&!vouchers.some(n=>
+ n.idVoucher!==v.idVoucher&&n.idVenta===v.idVenta&&n.idPlan===v.idPlan&&n.destino===v.destino&&
+ (v.destino==='INICIAL'||n.idCuota===v.idCuota)&&
+ (n.estadoVoucher==='PENDIENTE'||n.idVoucher>v.idVoucher)));
 }
