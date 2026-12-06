@@ -109,7 +109,7 @@ BEGIN
  RETURN b||jsonb_build_object('ahorroAcumuladoEscenario',ahorro_anterior+(b->>'ahorroEstimado')::numeric,
  'cuotasPagadasEntreEscenarios',p_cuotas_pagadas,'escenarioHipotetico',true);
 END $$;
-REVOKE ALL ON FUNCTION sgi_finanzas_privado.fn_prepago_proyeccion_fecha_v2(numeric,numeric,numeric,numeric,date,date,date[],numeric,text),
+REVOKE ALL ON FUNCTION sgi_finanzas_privado.fn_prepago_proyeccion_fecha_v2(numeric,numeric,numeric,numeric,date,date,date,date[],numeric,text),
  sgi_finanzas_privado.fn_prepago_continuar_proyeccion_v1(jsonb,integer,numeric,date,text)
  FROM PUBLIC,anon,authenticated,service_role,sigi_app_user,sgi_backend_user;
 COMMIT;

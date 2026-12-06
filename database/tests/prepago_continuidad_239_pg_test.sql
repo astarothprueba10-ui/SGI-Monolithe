@@ -3,7 +3,7 @@ DECLARE a jsonb; b jsonb; c jsonb; f date[]:=ARRAY['2027-02-01','2027-03-01','20
  r text;
 BEGIN
  -- 12000 a 12% anual: primer abono 2000 el dia 11; otro 2000 el dia 21.
- a:=sgi_finanzas_privado.fn_prepago_proyeccion_fecha_v2(12000,2000,12,3100,'2027-01-01','2027-01-01','2027-01-11',f,400,'REDUCIR_PLAZO');
+ a:=sgi_finanzas_privado.fn_prepago_proyeccion_fecha_v2(12000,2000,12,3100,'2027-01-01','2027-01-01','2027-01-11',f,300,'REDUCIR_PLAZO');
  PERFORM sgi_finanzas_privado.fn_prepago_validar_resultado_v1(a);
  b:=sgi_finanzas_privado.fn_prepago_continuar_proyeccion_v1(a,0,2000,'2027-01-21','REDUCIR_PLAZO');
  IF (b->>'capitalAntes')::numeric<>10000 OR (b->>'capitalDespues')::numeric<>8000
