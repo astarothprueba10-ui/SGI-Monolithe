@@ -1,0 +1,64 @@
+export type EstadoAtencion = 'RECIBIDA' | 'EN_REVISION' | 'REQUIERE_INFORMACION' | 'ATENDIDA' | 'CANCELADA';
+export type EstadoRevision = Exclude<EstadoAtencion, 'RECIBIDA'>;
+export type ModalidadPrepago = 'REDUCIR_PLAZO' | 'REDUCIR_CUOTA' | 'LIQUIDACION_TOTAL';
+
+export interface AtencionPrepago {
+  idSolicitud: string; idVenta: number; idPlan: number; codigoVenta: string;
+  modalidad: ModalidadPrepago; montoReferencial: number | null;
+  estado: EstadoAtencion; versionRevision: number; mensajeFinanzas: string | null;
+  creadoEn: string; actualizadoEn: string; requiereVerificacionContractual: boolean; planVigente: boolean;
+}
+export interface BandejaPrepago { items: AtencionPrepago[]; limite: number }
+export interface DiagnosticoPlan {
+  id_plan_pago: number; id_venta: number; codigo_venta: string; numero_version: number;
+  tasa_interes_pct: number | null; tiene_snapshot: boolean; contrato_firmado: boolean;
+  evidencia_firma: boolean; parciales: number; exigibles: number; adelantadas: number;
+  pagos_por_conciliar: boolean; requiereRevisionContractual: boolean;
+}
+export interface DiagnosticoPrepago { items: DiagnosticoPlan[]; total: number; advertencia: string }
+export interface VersionPrepago {
+  idPlan: number; version: number; vigente: boolean; estado: string; capitalContractual: number;
+  capitalApertura: number; interesPlan: number | null; totalPlan: number | null;
+  fechaCierre: string | null; motivoCierre: string | null;
+}
+export interface CuotaPrepago {
+  idCuota: number; numero: number; vencimiento: string; capital: number; interes: number;
+  importe: number; estadoRegistrado: string; abonadoConfirmado: number; saldoExigible: number;
+}
+export interface ResumenPrepago {
+  idVenta: number; idPlan: number; version: number; capitalContractual: number; capitalApertura: number;
+  capitalPendiente: number | null; interesesPendientes: number | null; saldoExigible: number;
+  inicialPorConciliar: number; pagosConfirmadosSinAplicar: number; capitalExtraordinarioConfirmado: number;
+  interesDevengadoConfirmado: number; ahorroIntereses: number; versiones: VersionPrepago[]; cuotas: CuotaPrepago[];
+}
+export interface RegularizacionPrepago {
+  idVenta: number; idPlan: number; version: number; motivos: string[];
+  diferenciaCapital: number | null; diferenciaInteres: number | null; diferenciaTotal: number | null;
+  cuotasParciales: number; cuotasExigiblesAlCorte: number; cuotasAdelantadas: number;
+}
+export const estadosAtencion: Record<EstadoAtencion,string> = {
+  RECIBIDA:'Recibida', EN_REVISION:'En revisión', REQUIERE_INFORMACION:'Requiere información',
+  ATENDIDA:'Atendida', CANCELADA:'Cancelada'
+};
+export const modalidadesPrepago: Record<ModalidadPrepago,string> = {
+  REDUCIR_PLAZO:'Reducir plazo', REDUCIR_CUOTA:'Reducir cuota', LIQUIDACION_TOTAL:'Liquidación total'
+};
+export function transicionesAtencion(estado: EstadoAtencion): EstadoRevision[] {
+  if (estado==='RECIBIDA' || estado==='REQUIERE_INFORMACION') return ['EN_REVISION','CANCELADA'];
+  if (estado==='EN_REVISION') return ['REQUIERE_INFORMACION','ATENDIDA','CANCELADA'];
+  return [];
+}
+export function revisionValida(estado: EstadoRevision, mensaje: string): boolean {
+  return mensaje.trim().length<=500 && (estado==='EN_REVISION' || mensaje.trim().length>0);
+}
+export function filtrarAtenciones(items: AtencionPrepago[], texto: string, estado: string): AtencionPrepago[] {
+  const q=texto.trim().toLocaleLowerCase('es-PE');
+  return items.filter(a=>(estado==='TODOS'||a.estado===estado)&&
+    [a.codigoVenta,String(a.idVenta),modalidadesPrepago[a.modalidad],a.idSolicitud].some(v=>v.toLocaleLowerCase('es-PE').includes(q)));
+}
+export function indicadoresAtencion(items: AtencionPrepago[]) {
+  return {total:items.length,recibidas:items.filter(a=>a.estado==='RECIBIDA').length,
+    revision:items.filter(a=>a.estado==='EN_REVISION').length,
+    informacion:items.filter(a=>a.estado==='REQUIERE_INFORMACION').length};
+}
+export const importePrepago=(n:number|null|undefined)=>n==null?'—':new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);

@@ -54,6 +54,24 @@ public class AtencionPrepagoController {
         return respuesta(service.revisar(actor(jwt),idSolicitud,req.versionRevision(),req.estado().name(),req.mensaje()));
     }
 
+    @GetMapping("/finanzas/prepagos/diagnostico")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> diagnostico(@AuthenticationPrincipal Jwt jwt) {
+        return respuesta(service.diagnostico(actor(jwt)));
+    }
+
+    @GetMapping("/finanzas/prepagos/ventas/{idVenta}/regularizacion")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> regularizacion(@AuthenticationPrincipal Jwt jwt,@PathVariable long idVenta) {
+        return respuesta(service.regularizacion(actor(jwt),idVenta));
+    }
+
+    @GetMapping("/finanzas/prepagos/ventas/{idVenta}/resumen")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> resumen(@AuthenticationPrincipal Jwt jwt,@PathVariable long idVenta) {
+        return respuesta(service.resumen(actor(jwt),idVenta));
+    }
+
     private static ResponseEntity<JsonNode> respuesta(JsonNode json) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(json);
     }

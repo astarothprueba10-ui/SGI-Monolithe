@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test:prepago": "node --require ./tests/register-types.cjs --test tests/prepago.test.cjs",
     "test:financing": "node --require ./tests/register-types.cjs --test tests/financiamientoFrances.test.cjs",
     "test:projects": "node --require ./tests/register-types.cjs --test tests/projectForm.test.mjs tests/projectImport.test.cjs tests/projectTariffMatrix.test.cjs tests/projectConfigurationUX.test.cjs tests/projectLotSearch.test.cjs tests/projectCommercialPresentation.test.cjs tests/projectSvg.test.cjs tests/lotMapUX.test.cjs tests/projectCadStorageUX.test.cjs tests/lotVisualPicker.test.cjs",
     "test:workers": "node --require ./tests/register-types.cjs --test tests/workers.test.cjs tests/newWorkerPolicy.test.cjs tests/editWorkerPolicy.test.cjs",

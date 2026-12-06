@@ -46,6 +46,27 @@ public class AtencionPrepagoService {
                 actor,solicitud,version,estado,mensaje);
     }
 
+    @Transactional(readOnly = true)
+    public JsonNode diagnostico(long actor) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_diagnostico_v1(CAST(? AS bigint))::text",actor);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode regularizacion(long actor, long venta) {
+        validarVenta(venta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_regularizacion_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,venta);
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode resumen(long actor, long venta) {
+        validarVenta(venta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_resumen_versionado_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,venta);
+    }
+
+    private static void validarVenta(long venta) {
+        if (venta<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Venta inválida.");
+    }
+
     private JsonNode ejecutar(String sql, Object... args) {
         try {
             String json = jdbc.queryForObject(sql,String.class,args);

@@ -23,6 +23,7 @@ import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from 
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
+import { AmortizacionesFinanzasPanel } from '../components/finance/AmortizacionesFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
 const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado'};
@@ -35,7 +36,8 @@ const hora=(v:string|null|undefined)=>v?new Date(v).toLocaleTimeString('es-PE',{
 const opcionesIngresos=[
  {id:'separaciones',label:'Separaciones',description:'Comprobantes y conciliación',icon:House},
  {id:'ventas',label:'Ventas',description:'Iniciales y pagos al contado',icon:Receipt},
- {id:'cuotas',label:'Cuotas',description:'Cobros y vencimientos',icon:CalendarDays}
+ {id:'cuotas',label:'Cuotas',description:'Cobros y vencimientos',icon:CalendarDays},
+ {id:'amortizaciones',label:'Amortizaciones',description:'Atención y diagnóstico',icon:Wallet}
 ] as const;
 const esEfectivo=(metodo:string|null)=>metodo?.trim().toLocaleLowerCase('es-PE')==='efectivo';
 const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',RECHAZADO:'Rechazado',SIN_EFECTO:'Sin efecto',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
@@ -240,7 +242,7 @@ export function Finance() {
     </Modal>
     {tab==='ingresos'&&<Gate permission="finance.view">
       <div className="mb-4"><h2 className="mb-3 text-sm font-semibold text-brand-900">Gestión de ingresos</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Gestión de ingresos">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Gestión de ingresos">
           {opcionesIngresos.map(o=>{const Icon=o.icon;const activa=subtab===o.id;return <button key={o.id} type="button" aria-pressed={activa} onClick={()=>setSubtab(o.id)} className={'flex items-center gap-3 rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 '+(activa?'border-brand-900 bg-brand-900 text-white':'border-brand-100 bg-white text-brand-900 hover:border-brand-300')}>
             <span className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg '+(activa?'bg-white/10 text-white':'bg-blue-50 text-blue-700')}><Icon className="h-5 w-5" aria-hidden="true"/></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{o.label}</span><span className={'mt-1 block text-xs '+(activa?'text-brand-200':'text-brand-400')}>{o.description}</span></span>
@@ -249,6 +251,7 @@ export function Finance() {
         </div>
       </div>
       {subtab==='separaciones'&&<SeparacionesFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='ventas'&&<VentasFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='cuotas'&&<CuotasFinanzasPanel onCambio={actualizarResumen}/>}
+      {subtab==='amortizaciones'&&<AmortizacionesFinanzasPanel/>}
     </Gate>}
 
   </div>;
