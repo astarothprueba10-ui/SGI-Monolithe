@@ -1,4 +1,4 @@
-import {useRef,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Button} from '../ui/Button';
 import {portalFlujoPrepago,type CotizacionPrepago} from '../../lib/portalFlujoPrepago';
 import {supabase} from '../../lib/supabase';
@@ -15,7 +15,7 @@ async function subir(carga:PortalCargaVoucher,archivo:File){
  const res=await supabase.storage.from(carga.bucket).uploadToSignedUrl(carga.claveArchivo,token,archivo,{contentType:archivo.type,upsert:false});
  if(res.error)throw new Error('No se pudo subir el comprobante: '+res.error.message);
 }
-export function ComprobanteAmortizacion({q,metodos,onCambio}:{q:CotizacionPrepago;metodos:PortalMetodoPago[];onCambio:()=>void}){
+export function ComprobanteAmortizacion({q,metodos,onCambio,onBloqueoCambio}:{q:CotizacionPrepago;metodos:PortalMetodoPago[];onCambio:()=>void;onBloqueoCambio?:(v:boolean)=>void}){
  const [metodo,setMetodo]=useState(q.evidencia?.idMetodoPago?String(q.evidencia.idMetodoPago):'');
  const [fecha,setFecha]=useState(q.evidencia?.fechaDeclarada??fechaLima());
  const [numero,setNumero]=useState(q.evidencia?.numeroOperacion??'');
@@ -24,6 +24,7 @@ export function ComprobanteAmortizacion({q,metodos,onCambio}:{q:CotizacionPrepag
  const [error,setError]=useState<string|null>(null);const [ocupado,setOcupado]=useState(false);
  const id=useRef(q.evidencia?.estado==='PREPARADA'&&Date.parse(q.evidencia.expiraEn)>Date.now()?q.evidencia.idCarga:crypto.randomUUID());
  const subido=useRef(false),enCurso=useRef(false),preparado=useRef(q.evidencia?.estado==='PREPARADA'&&Date.parse(q.evidencia.expiraEn)>Date.now());
+ useEffect(()=>{onBloqueoCambio?.(ocupado||subido.current);},[ocupado,onBloqueoCambio]);
  const cargaPrevia=q.evidencia?.estado==='PREPARADA'&&Date.parse(q.evidencia.expiraEn)>Date.now();
  async function registrar(reintento=false){
   if(enCurso.current)return;enCurso.current=true;setOcupado(true);setError(null);
@@ -34,14 +35,14 @@ export function ComprobanteAmortizacion({q,metodos,onCambio}:{q:CotizacionPrepag
     const carga=await portalFlujoPrepago.preparar({idSolicitud:q.idSolicitud,idCarga:id.current,idMetodoPago:Number(metodo),fechaOperacion:fecha,numeroOperacion:numero.trim(),monto:Number(monto),nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size});
     await subir(carga,archivo);subido.current=true;
    }
-   await portalFlujoPrepago.registrar(id.current);onCambio();
+   await portalFlujoPrepago.registrar(id.current);subido.current=false;onBloqueoCambio?.(false);onCambio();
   }catch(e){setError(e instanceof Error?e.message:'No se pudo registrar.');}
   finally{enCurso.current=false;setOcupado(false);}
  }
  const campo='mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm';
  return <form className="space-y-3 rounded-xl border border-slateux-200 p-4" onSubmit={(e:FormEvent)=>{e.preventDefault();void registrar();}}>
  <h3 className="font-semibold">Comprobante de amortización</h3>
- <p className="text-sm">Importe aceptado: <strong>{formatCurrency(q.montoCotizado)}</strong>. Registra los datos bancarios reales; no realices otra transferencia para subsanar un comprobante.</p>
+ <p className="text-sm">Importe a pagar: <strong>{formatCurrency(q.montoCotizado)}</strong>. Registra los datos bancarios reales; no realices otra transferencia para subsanar un comprobante.</p>
  {!q.vigenteHoy&&<p className="text-sm text-warn-700">La fecha de la propuesta cambió. Finanzas deberá resolver la conciliación antes de aplicar.</p>}
  <fieldset disabled={ocupado||subido.current} className="grid gap-3 sm:grid-cols-2">
  <label className="text-sm">Medio de pago<select className={campo} value={metodo} disabled={preparado.current} onChange={e=>setMetodo(e.target.value)} required><option value="">Seleccionar</option>{metodos.map(m=><option key={m.idMetodoPago} value={m.idMetodoPago}>{m.nombre}</option>)}</select></label>

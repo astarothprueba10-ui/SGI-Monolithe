@@ -16,7 +16,7 @@ export function ComparacionPrepago({operacion,r}:{operacion:PortalCronogramaOper
  const anteriores=cuotasComparables(operacion,r);
  if(!anteriores)return <p role="alert" className="rounded-field bg-warn-50 p-4 text-sm text-warn-700">El cronograma cambió o no coincide con la proyección. Actualiza la página y vuelve a simular.</p>;
  const valores=[['Capital pendiente actual',r.capitalAntes],['Abono a capital',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
- ['Interés devengado',r.interesDevengado],['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
+ ['Interés devengado',r.interesDevengado],['Importe a pagar',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
  return <div className="space-y-3">
  <p className="text-xs text-slateux-600">Estimación al {formatDate(r.fechaCorte)} · Cronograma V{r.version}. {r.advertencia}</p>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{valores.map(([t,n])=><Card key={t} className="p-3">
@@ -26,7 +26,7 @@ export function ComparacionPrepago({operacion,r}:{operacion:PortalCronogramaOper
  <p className="mt-2">Cuota de referencia: <strong>{formatCurrency(anteriores[0].montoCuota)} → {formatCurrency(r.cuotaReferencia)}</strong></p>
  <p className="mt-2">Interés futuro desde el corte: <strong>{formatCurrency(r.interesFuturoOriginal)} → {formatCurrency(r.interesFuturoNuevo)}</strong></p>
  <p className="mt-2 text-xs text-slateux-600">La cuota final puede variar. El devengo del período en curso se muestra por separado. La propuesta no sustituye el cronograma oficial.</p></div>
- <Tabla titulo="Cronograma pendiente actual" cuotas={anteriores.map(c=>({numero:c.numero,fecha:c.fechaVencimiento,capital:c.capital,interes:c.interes,importe:c.montoCuota}))}/>
- <Tabla titulo="Propuesta de cronograma" cuotas={r.cuotas.map(c=>({...c,fecha:c.vencimiento}))}/>
+ <details className="rounded-xl border border-slateux-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Ver cronograma actual</summary><Tabla titulo="Cronograma pendiente actual" cuotas={anteriores.map(c=>({numero:c.numero,fecha:c.fechaVencimiento,capital:c.capital,interes:c.interes,importe:c.montoCuota}))}/></details>
+ <Tabla titulo="Así quedaría tu cronograma" cuotas={r.cuotas.map(c=>({...c,fecha:c.vencimiento}))}/>
  </div>;
 }

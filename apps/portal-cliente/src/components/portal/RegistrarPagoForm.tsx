@@ -21,16 +21,17 @@ function fechaHoyPeru(): string {
   return `${valor('year')}-${valor('month')}-${valor('day')}`;
 }
 
-export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false }: {
+export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago }: {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   onRegistrado: () => void;
   reintento?:{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string};
   onBloqueoCambio?:(bloqueado:boolean)=>void;
   actualizando?: boolean;
+  tipoPago?: 'CUOTA'|'INICIAL'|'ADELANTO';
 }) {
   const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
-  const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??'CUOTA');
+  const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??(tipoPago==='INICIAL'?'INICIAL':'CUOTA'));
   const [cuotaElegida, setCuotaElegida] = useState(reintento?.idCuota?String(reintento.idCuota):'');
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState('');
@@ -57,7 +58,9 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     : destinoSolicitado === 'CUOTA' && !cuotasDisponibles.length && tieneInicial ? 'INICIAL'
     : destinoSolicitado === 'INICIAL' && !tieneInicial && cuotasDisponibles.length ? 'CUOTA'
     : destinoSolicitado;
-  const saldo = destino === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
+  const destinoFinal=tipoPago==='INICIAL'?'INICIAL':tipoPago?'CUOTA':destino;
+  const saldo = destinoFinal === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
+  const montoEfectivo=tipoPago==='ADELANTO'?saldo.toFixed(2):monto;
   const puedeCargar = !!operacion && saldo > 0 && metodos.length > 0;
 
   async function registrar(e: FormEvent<HTMLFormElement>) {
@@ -72,8 +75,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
       let cargaPendiente = pendiente;
       if (!cargaPendiente) {
         if (!operacion) return;
-        const cantidad = Number(monto);
-        if (!Number.isFinite(cantidad) || !/^\d+(\.\d{1,2})?$/.test(monto)
+        const cantidad = Number(montoEfectivo);
+        if (!Number.isFinite(cantidad) || !/^\d+(\.\d{1,2})?$/.test(montoEfectivo)
             || cantidad <= 0 || cantidad > saldo) {
           throw new Error('Ingrese un importe válido, hasta ' + formatCurrency(saldo) + '.');
         }
@@ -93,8 +96,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         }
 
         const solicitud: PortalPrepararVoucherInput = {
-          idVenta: operacion.idVenta, destino,
-          idCuota: destino === 'CUOTA' ? cuota?.idCuota ?? null : null,
+          idVenta: operacion.idVenta, destino:destinoFinal,
+          idCuota: destinoFinal === 'CUOTA' ? cuota?.idCuota ?? null : null,
           monto: cantidad, idMetodoPago: Number(metodo),
           fechaOperacion: fecha, numeroOperacion: numero.trim() || null,
           nombreArchivo: archivo.name, tipoMime: archivo.type,
@@ -119,7 +122,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
             contentType: archivo.type, upsert: false
           });
         if (errorSubida) throw new Error('No se pudo subir el archivo: ' + errorSubida.message);
-        cargaPendiente = { idCarga: carga.idCarga, destino };
+        cargaPendiente = { idCarga: carga.idCarga, destino:destinoFinal };
         setPendiente(cargaPendiente);
       }
       const resultado = await portalCorePost<PortalRegistroVoucher>(
@@ -152,7 +155,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         No hay cuotas o inicial adicional pendientes con contrato vigente, o no existen métodos de pago habilitados.
       </p>}
       <fieldset disabled={!puedeCargar || actualizando || ocupado || !!pendiente} className="space-y-4 disabled:opacity-70">
-        <label className="block text-xs font-semibold text-slateux-600">Mi compra
+        {!tipoPago&&<label className="block text-xs font-semibold text-slateux-600">Mi compra
           <select disabled={!!reintento} value={operacion?.idVenta ?? ''} onChange={e => {
             setVentaElegida(e.target.value); setCuotaElegida(''); setMonto('');
           }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
@@ -160,16 +163,16 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
               {o.codigoVenta} · {o.proyecto} · Lote {o.numeroLote}
             </option>)}
           </select>
-        </label>
-        <label className="block text-xs font-semibold text-slateux-600">Destino del pago
+        </label>}
+        {!tipoPago&&<label className="block text-xs font-semibold text-slateux-600">Destino del pago
           <select disabled={!!reintento} value={destino} onChange={e => {
             setDestino(e.target.value as DestinoVoucher); setMonto('');
           }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             <option value="CUOTA" disabled={!cuotasDisponibles.length}>Cuota de financiamiento</option>
             <option value="INICIAL" disabled={!tieneInicial}>Inicial adicional</option>
           </select>
-        </label>
-        {destino === 'CUOTA' && <label className="block text-xs font-semibold text-slateux-600">
+        </label>}
+        {destinoFinal === 'CUOTA' && <label className="block text-xs font-semibold text-slateux-600">
           Cuota
           <select disabled={!!reintento} value={cuota?.idCuota ?? ''} onChange={e => {
             setCuotaElegida(e.target.value); setMonto('');
@@ -182,7 +185,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         <p className="text-xs text-slateux-600">Saldo disponible para documentar: <strong>{formatCurrency(saldo)}</strong></p>
         <label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)
           <input type="number" min="0.01" max={saldo} step="0.01" required
-            value={monto} onChange={e => setMonto(e.target.value)}
+            value={montoEfectivo} readOnly={tipoPago==='ADELANTO'} onChange={e => setMonto(e.target.value)}
             className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm" />
         </label>
         <label className="block text-xs font-semibold text-slateux-600">Medio de pago

@@ -55,3 +55,5 @@ test('bandeja monetaria separa comprobante verificado y ejecución aplicada',()=
  assert.match(panel,/BandejaOperacionesPrepago/);
  assert.doesNotMatch(panel,/prepagoBackend\.diagnostico|DetallePrepago/);
 });
+
+test('finanzas no muestra consultas informativas',()=>{const fs=require('node:fs'),path=require('node:path');const panel=fs.readFileSync(path.join(__dirname,'../src/components/finance/AmortizacionesFinanzasPanel.tsx'),'utf8');assert.doesNotMatch(panel,/HistorialAtencionesPrepago|RevisarAtencionPrepago|Consultas de orientación/);});

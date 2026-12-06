@@ -1,0 +1,68 @@
+import {useEffect,useState} from 'react';
+import {useLocation} from 'react-router-dom';
+import {Wallet,CalendarCheck,CalendarPlus,CalendarClock,TrendingDown,CheckCircle2,ArrowLeft} from 'lucide-react';
+import {Card,CardHeader} from '../ui/Card';
+import {Button} from '../ui/Button';
+import {RegistrarPagoForm} from './RegistrarPagoForm';
+import {PagoCapitalForm} from './PagoCapitalForm';
+import {portalCoreGet} from '../../lib/portalCoreApi';
+import {portalFlujoPrepago,type EstadoFlujoPrepago} from '../../lib/portalFlujoPrepago';
+import type {PortalCronogramaResponse} from '../../types/portal-cronograma';
+import type {PortalOpcionOperacion,PortalMetodoPago,DestinoVoucher} from '../../types/portal-vouchers';
+import {fechaLima} from '../../utils/cuotasPrepago';
+import {formatCurrency} from '../../utils/format';
+
+type Tipo='CUOTA'|'ADELANTO'|'REDUCIR_PLAZO'|'REDUCIR_CUOTA'|'LIQUIDACION_TOTAL'|'INICIAL';
+const acciones=[
+ {id:'CUOTA',titulo:'Pago de cuota',detalle:'Paga las obligaciones de tu cronograma.',Icon:CalendarCheck},
+ {id:'ADELANTO',titulo:'Adelanto de cuotas',detalle:'Adelanta mensualidades sin recalcular los intereses.',Icon:CalendarPlus},
+ {id:'REDUCIR_PLAZO',titulo:'Amortización · Reducir plazo',detalle:'Termina de pagar antes y ahorra intereses.',Icon:CalendarClock},
+ {id:'REDUCIR_CUOTA',titulo:'Amortización · Reducir cuota',detalle:'Disminuye el importe de tus próximas mensualidades.',Icon:TrendingDown},
+ {id:'LIQUIDACION_TOTAL',titulo:'Liquidación anticipada',detalle:'Cancela el saldo total de tu financiamiento.',Icon:CheckCircle2},
+ {id:'INICIAL',titulo:'Pago de inicial',detalle:'Completa el saldo de tu inicial adicional.',Icon:Wallet}
+] as const;
+type Props={operaciones:PortalOpcionOperacion[];metodos:PortalMetodoPago[];reintento?:{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string};onBloqueoCambio:(v:boolean)=>void;actualizando:boolean;onRegistrado:()=>void};
+function opcionesDisponibles(o:PortalOpcionOperacion){
+ return acciones.filter(a=>a.id==='INICIAL'?o.saldoInicial>0:a.id==='ADELANTO'?o.cuotas.some(c=>c.saldo>0&&c.fechaVencimiento>fechaLima()):o.cuotas.some(c=>c.saldo>0));
+}
+function HistorialCapital({datos,onAbrir}:{datos:EstadoFlujoPrepago|null;onAbrir:(id:Tipo)=>void}){
+ const items=datos?.items.filter(q=>!q.aplicada&&!q.rectificada&&q.estado!=='EXPIRADA'&&(q.estado!=='SIMULADA'||q.vigenteHoy))??[];
+ if(!items.length)return null;
+ return <div className="space-y-2">{items.map(q=><div key={q.idSolicitud} className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-slateux-200 p-3 text-sm">
+ <div><p className="font-semibold">{acciones.find(a=>a.id===q.modalidad)?.titulo}</p><p className="text-xs text-slateux-600">{formatCurrency(q.montoCotizado)} · {q.evidencia?.estado==='RECIBIDA'?'En revisión':q.evidencia?.estado==='OBSERVADA'?'Observado':q.estado==='RECHAZADA'?'Rechazado':q.evidencia?.estado==='VERIFICADA'?'Verificado, pendiente de aplicación':'Pendiente de comprobante'}</p>{q.evidencia?.mensaje&&<p className="mt-1 text-xs">{q.evidencia.mensaje}</p>}</div>
+ {!['RECHAZADA'].includes(q.estado)&&<Button size="sm" variant="secondary" onClick={()=>onAbrir(q.modalidad)}>Ver pago</Button>}</div>)}</div>;
+}
+export function SelectorNuevoPago({operaciones,metodos,reintento,onBloqueoCambio,actualizando,onRegistrado}:Props){
+ const location=useLocation();const elegibles=operaciones.filter(o=>o.planActivo&&(o.saldoInicial>0||o.cuotas.some(c=>c.saldo>0)));
+ const [venta,setVenta]=useState(()=>reintento?.idVenta??Number(new URLSearchParams(location.search).get('venta')));
+ const o=elegibles.find(x=>x.idVenta===venta)??elegibles[0];
+ const [tipo,setTipo]=useState<Tipo>(reintento?.destino??'CUOTA'),[paso,setPaso]=useState(!!reintento),[bloqueo,setBloqueo]=useState(false);
+ const [crono,setCrono]=useState<PortalCronogramaResponse|null>(null),[estado,setEstado]=useState<EstadoFlujoPrepago|null>(null),[error,setError]=useState<string|null>(null),[revision,setRevision]=useState(0);
+ useEffect(()=>{onBloqueoCambio(bloqueo);},[bloqueo,onBloqueoCambio]);
+ useEffect(()=>{if(!o)return;const ctrl=new AbortController();setEstado(null);setError(null);
+ void portalFlujoPrepago.estado(o.idVenta,ctrl.signal).then(r=>{if(!ctrl.signal.aborted)setEstado(r)}).catch(e=>{if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar el estado de pagos.')});
+ return()=>ctrl.abort();},[o?.idVenta,revision]);
+ useEffect(()=>{if(!paso||tipo==='CUOTA'||tipo==='INICIAL'||tipo==='ADELANTO')return;const ctrl=new AbortController();setCrono(null);setError(null);
+ void portalCoreGet<PortalCronogramaResponse>('/portal-cliente/cronograma',ctrl.signal).then(r=>{if(!ctrl.signal.aborted)setCrono(r)}).catch(e=>{if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar el cronograma.')});return()=>ctrl.abort();},[paso,tipo,o?.idVenta,revision]);
+ if(reintento)return <RegistrarPagoForm operaciones={operaciones} metodos={metodos} reintento={reintento} onBloqueoCambio={onBloqueoCambio} actualizando={actualizando} onRegistrado={onRegistrado}/>;
+ if(!o)return <Card className="p-5"><p className="text-sm text-slateux-600">No tienes pagos pendientes en compras con financiamiento vigente.</p></Card>;
+ const disponibles=opcionesDisponibles(o),seleccion=disponibles.some(x=>x.id===tipo)?tipo:disponibles[0]?.id;
+ const op=crono?.items.find(x=>x.idVenta===o.idVenta);
+ const recargar=()=>{setRevision(v=>v+1);onRegistrado();};
+ const cambiarTipo=(t:Tipo)=>{setTipo(t);setPaso(true)};
+ if(paso&&seleccion){
+ const normal=seleccion==='CUOTA'||seleccion==='INICIAL'||seleccion==='ADELANTO';
+ const futuro=seleccion==='ADELANTO'?{...o,cuotas:o.cuotas.filter(c=>c.saldo>0&&c.fechaVencimiento>fechaLima())}:o;
+ return <div className="space-y-3"><Button variant="ghost" disabled={bloqueo} icon={<ArrowLeft className="h-4 w-4"/>} onClick={()=>setPaso(false)}>Cambiar tipo de pago</Button>
+ <p className="text-sm font-semibold text-ink-800">{acciones.find(a=>a.id===seleccion)?.titulo} · {o.manzana?'Manzana '+o.manzana+' · ':''}Lote {o.numeroLote}</p>
+ {normal?<><p className="text-sm text-slateux-600">{seleccion==='ADELANTO'?'Selecciona una cuota futura completa. El importe y los intereses pactados no cambian.':''}</p><RegistrarPagoForm key={o.idVenta+'-'+seleccion} tipoPago={seleccion} operaciones={[futuro]} metodos={metodos} actualizando={actualizando} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/></>:op&&estado?<PagoCapitalForm key={o.idVenta+'-'+seleccion} operacion={op} modo={seleccion} estado={estado} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/>:<Card className="p-5"><p role={error?'alert':'status'} className="text-sm">{error??'Consultando tu financiamiento…'}</p>{error&&<Button size="sm" onClick={()=>setRevision(v=>v+1)}>Reintentar</Button>}</Card>}</div>;
+ }
+ return <Card as="section"><CardHeader title="Registrar nuevo pago" description={(o.manzana?'Manzana '+o.manzana+' · ':'')+'Lote '+o.numeroLote} icon={<Wallet className="h-5 w-5 text-brass-500"/>}/>
+ <div className="space-y-4 p-4 sm:p-5">{elegibles.length>1&&<label className="block text-sm font-semibold">Selecciona tu compra<select className="mt-1 block w-full rounded-field border border-slateux-300 p-3" value={o.idVenta} onChange={e=>{setVenta(Number(e.target.value));setTipo('CUOTA');}}>{elegibles.map(x=><option key={x.idVenta} value={x.idVenta}>{x.manzana?'Manzana '+x.manzana+' · ':''}Lote {x.numeroLote} · {x.proyecto}</option>)}</select></label>}
+ <fieldset className="space-y-2"><legend className="mb-2 text-sm font-semibold text-ink-800">¿Qué tipo de pago deseas realizar?</legend>
+ {disponibles.map(({id,titulo,detalle,Icon})=><label key={id} className={'flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors '+(seleccion===id?'border-brass-500 bg-brass-50':'border-slateux-200 bg-white hover:bg-slateux-50')}>
+ <Icon className="h-5 w-5 shrink-0 text-brass-500"/><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink-800">{titulo}</span><span className="mt-1 block text-xs text-slateux-600">{detalle}</span></span><input type="radio" className="h-4 w-4 accent-ink-800" name="tipo-pago" checked={seleccion===id} onChange={()=>setTipo(id)}/></label>)}</fieldset>
+ <Button className="w-full" disabled={!seleccion||actualizando} onClick={()=>{if(seleccion)cambiarTipo(seleccion)}}>Continuar</Button>
+ <HistorialCapital datos={estado} onAbrir={cambiarTipo}/>
+ </div></Card>;
+}

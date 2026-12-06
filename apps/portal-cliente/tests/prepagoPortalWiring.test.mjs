@@ -18,7 +18,7 @@ test('solicitudes reintentan con UUID conservado y separan atencion de pago',()=
 test('cronograma distingue sustitucion y aplicaciones extraordinarias',()=>{
  const s=read('../src/pages/portal/Cronograma.tsx');
  assert.match(s,/SUSTITUIDA:/);assert.match(s,/AMORTIZACION_CAPITAL/);assert.match(s,/INTERES_DEVENGADO/);
- assert.match(s,/<AmortizacionPortalPanel key=\{actual.idVenta/);
+ assert.doesNotMatch(s,/<AmortizacionPortalPanel/);assert.match(s,/Registrar un pago/);
  assert.match(s,/<HistorialVersionesPortal r=\{plan.prepago\}/);
 });
 test('comparacion se invalida si cambia el plan o capital',()=>{
@@ -30,9 +30,18 @@ test('comparacion se invalida si cambia el plan o capital',()=>{
 test('flujo monetario usa rutas específicas y no habilita depósitos desde la estimación',()=>{
  const api=read('../src/lib/portalFlujoPrepago.ts');
  for(const ruta of ['cotizar','conformar','preparar','registrar'])assert.match(api,new RegExp("base\\+'/+"+ruta));
- const ui=read('../src/components/portal/FlujoAmortizacionPortal.tsx');
- assert.match(ui,/datos\?\.habilitado/);assert.match(ui,/cuotasComparables/);
+ const ui=read('../src/components/portal/PagoCapitalForm.tsx');
+ assert.match(ui,/datos\.habilitado/);assert.match(ui,/cuotasComparables/);
  const archivo=read('../src/components/portal/ComprobanteAmortizacion.tsx');
  assert.match(archivo,/vouchers-ventas-private/);assert.match(archivo,/portalFlujoPrepago\.registrar/);
  assert.doesNotMatch(archivo,/vouchers\/registrar\?destino/);
+});
+
+test('pagos centraliza las cinco acciones sin consultas de orientación',()=>{
+ const page=read('../src/pages/portal/Pagos.tsx');const selector=read('../src/components/portal/SelectorNuevoPago.tsx');const capital=read('../src/components/portal/PagoCapitalForm.tsx');
+ assert.match(page,/<SelectorNuevoPago/);assert.doesNotMatch(page,/solicita orientación|AmortizacionPortalPanel/);
+ for(const tipo of ['CUOTA','ADELANTO','REDUCIR_PLAZO','REDUCIR_CUOTA','LIQUIDACION_TOTAL'])assert.ok(selector.includes(tipo));
+ assert.doesNotMatch(capital,/portalPrepago\.solicitar|SeguimientoPrepago/);
+ assert.match(capital,/portalFlujoPrepago\.cotizar/);assert.match(capital,/portalFlujoPrepago\.conformar/);
+ assert.match(capital,/<ComparacionPrepago/);assert.match(capital,/<ComprobanteAmortizacion/);
 });

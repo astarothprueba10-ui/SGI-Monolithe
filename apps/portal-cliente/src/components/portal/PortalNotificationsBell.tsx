@@ -17,7 +17,7 @@ export function PortalNotificationsBell(){
  useEffect(()=>{setItems([]);setLeidas(usuario?leer(usuario):[])},[usuario]);
  useEffect(()=>{if(!usuario)return;const abort=new AbortController();let ocupado=false;
  const actualizar=async()=>{if(ocupado||abort.signal.aborted||document.visibilityState==='hidden')return;ocupado=true;setLoading(true);
- try{const r=await portalCoreGet<PortalAlertasResponse>('/portal-cliente/alertas',abort.signal);if(!abort.signal.aborted&&getPortalSessionUser()?.idUsuario===usuario){setItems(r.items??[]);setError(false)}}
+ try{const r=await portalCoreGet<PortalAlertasResponse>('/portal-cliente/alertas',abort.signal);if(!abort.signal.aborted&&getPortalSessionUser()?.idUsuario===usuario){setItems((r.items??[]).filter(x=>x.tipo!=='ATENCION_PREPAGO'));setError(false)}}
  catch{if(!abort.signal.aborted)setError(true)}
  finally{ocupado=false;if(!abort.signal.aborted)setLoading(false)}};
  void actualizar();const timer=window.setInterval(()=>void actualizar(),45000);const foco=()=>void actualizar();window.addEventListener('focus',foco);document.addEventListener('visibilitychange',foco);

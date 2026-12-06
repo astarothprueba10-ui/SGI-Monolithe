@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate,useLocation } from 'react-router-dom';
 import { AlertTriangleIcon, CheckCircle2Icon, RefreshCwIcon, ReceiptTextIcon, ShieldCheckIcon } from 'lucide-react';
 import { PageHeader } from '../../components/portal/PageHeader';
-import { RegistrarPagoForm } from '../../components/portal/RegistrarPagoForm';
+import { SelectorNuevoPago } from '../../components/portal/SelectorNuevoPago';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { portalCoreGet } from '../../lib/portalCoreApi';
@@ -75,8 +75,8 @@ export function Pagos() {
   const aprobados = comprobantes.filter(c => c.estadoVoucher === 'APROBADO').length;
 
   return <div className="space-y-6">
-    <PageHeader eyebrow="Pagos y vouchers" title="Mis comprobantes de pago"
-      description="Presente un voucher privado y consulte su revisión real por Finanzas. Los comprobantes no sustituyen los abonos confirmados." />
+    <PageHeader eyebrow="Pagos y vouchers" title="Pagos y vouchers"
+      description="Registra un pago y consulta el estado de tus comprobantes." />
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-field border border-slateux-200 bg-white px-4 py-3">
       <p className="flex items-center gap-2 text-xs text-slateux-600">
         <ShieldCheckIcon className="h-4 w-4" />Acceso privado · Compras vinculadas a su identidad
@@ -86,7 +86,6 @@ export function Pagos() {
         Actualizar
       </Button>
     </div>
-    <Card as="section" className="p-4"><h2 className="font-semibold text-ink-800">¿Quieres amortizar tu financiamiento?</h2><p className="mt-1 text-sm text-slateux-600">Consulta una estimación y solicita orientación antes de realizar un depósito extraordinario.</p><Link to="/portal/cronograma" className="mt-2 inline-block text-sm font-semibold text-ink-800 underline">Ver mi cronograma y amortizaciones</Link></Card>
     {cargando && <Card as="section" className="p-6">
       <p role="status" className="text-sm text-slateux-600">Consultando los vouchers de sus operaciones…</p>
     </Card>}
@@ -125,7 +124,11 @@ export function Pagos() {
       <p className="rounded-field border border-slateux-200 bg-slateux-50 p-4 text-xs leading-relaxed text-slateux-600">
         {datos.advertencia} Una aprobación de voucher no garantiza que su importe se haya aplicado a una cuota. Consulte el saldo confirmado en <Link to="/portal/cronograma" className="font-semibold underline">Mi cronograma</Link>.
       </p>
-      <div className="grid gap-6 lg:grid-cols-[1fr_400px] lg:items-start">
+      <div className="space-y-6">
+        <div ref={formulario} className="space-y-2">
+          {reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1);}}>Volver a elegir tipo de pago</Button>}
+          <SelectorNuevoPago key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando} onRegistrado={()=>setVersion(v=>v+1)} />
+        </div>
         <Card as="section">
           <CardHeader title="Historial de comprobantes"
             description={`${visibles.length} comprobante(s) de sus compras`}
@@ -175,11 +178,7 @@ export function Pagos() {
               </li>)}
             </ul>}
         </Card>
-        <div ref={formulario} className="space-y-2">
-          {reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1);}}>Volver al formulario general</Button>}
-          <RegistrarPagoForm key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando}
-            onRegistrado={() => setVersion(v => v + 1)} />
-        </div>
+
       </div>
     </>}
   </div>;

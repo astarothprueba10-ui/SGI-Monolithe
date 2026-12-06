@@ -1,7 +1,6 @@
-import {AmortizacionPortalPanel} from '../../components/portal/AmortizacionPortalPanel';
 import {HistorialVersionesPortal} from '../../components/portal/HistorialVersionesPortal';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate,useSearchParams } from 'react-router-dom';
+import {Link, useNavigate,useSearchParams } from 'react-router-dom';
 import {
   CalendarClockIcon, CheckCircle2Icon, RefreshCwIcon,
   SearchIcon, WalletIcon, LandPlotIcon, CoinsIcon, CircleAlertIcon, ReceiptTextIcon
@@ -280,7 +279,7 @@ export function Cronograma() {
             </div>}
         </Card>
         <Movimientos items={filtro==='INICIAL'?actual.movimientosConfirmados.filter(m=>m.tipo==='INICIAL'):actual.movimientosConfirmados} />
-        <AmortizacionPortalPanel key={actual.idVenta+'-'+plan.idPlanPago} operacion={actual}/>
+        <Link to={'/portal/pagos?venta='+actual.idVenta} className="inline-flex rounded-field bg-ink-800 px-4 py-2 text-sm font-semibold text-white">Registrar un pago</Link>
       </>}
       </>}
     </>}
