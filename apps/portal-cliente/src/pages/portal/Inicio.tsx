@@ -1,10 +1,10 @@
 import {useEffect,useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {
-  Building2Icon,CalendarClockIcon,ChartNoAxesCombinedIcon,
+  Building2Icon,CalendarClockIcon,ChartNoAxesCombinedIcon,CheckCircle2Icon,WalletIcon,MapPinnedIcon,ArrowRightIcon,
   FileTextIcon,RefreshCwIcon,ShieldCheckIcon
 } from 'lucide-react';
-import {PageHeader} from '../../components/portal/PageHeader';
+import {ProyectoCarousel} from '../../components/portal/ProyectoCarousel';
 import {AlertasPanel} from '../../components/portal/AlertasPanel';
 import {Card,CardHeader} from '../../components/ui/Card';
 import {portalCoreGet} from '../../lib/portalCoreApi';
@@ -21,7 +21,7 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
       description={`${operacion.codigo_venta} · ${operacion.estado_venta}`}
       icon={<Building2Icon className="h-5 w-5"/>}
     />
-    <div className="grid gap-5 p-5 lg:grid-cols-2">
+    <div className="grid gap-4 p-4 sm:p-5 2xl:grid-cols-2">
       <div className="space-y-3">
         <h3 className="text-sm font-semibold text-ink-800">Mi operación inmobiliaria</h3>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
@@ -43,7 +43,11 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
             .filter(Boolean)).join(', ')}
         </p>
       </div>
-      {!fin?(
+      {operacion.estado_venta==='ANULADA'?(
+        <div className="rounded-field border border-slateux-200 bg-slateux-50 p-4"><p className="font-semibold text-ink-800">Operación anulada</p><p className="mt-2 text-xs text-slateux-600">Consulta tu historial y documentos disponibles.</p></div>
+      ):operacion.modalidad==='CONTADO'?(
+        operacion.pago_contado_completo===true?<div className="flex min-h-[142px] flex-col items-center justify-center rounded-field border border-success-200 bg-success-50 p-5 text-center"><span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-success-700 shadow-sm"><CheckCircle2Icon className="h-9 w-9"/></span><h3 className="mt-3 text-lg font-bold text-success-700">Pago completo</h3><p className="mt-1 text-xs text-success-700">Compra al contado · Sin cronograma de cuotas</p></div>:<div className="flex flex-col justify-center rounded-field border border-warn-200 bg-warn-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-warn-700">Compra al contado</p><h3 className="mt-2 font-semibold text-warn-700">Pago pendiente de validación</h3><p className="mt-2 text-xs leading-relaxed text-warn-700">No requiere cronograma. Finanzas aún no ha acreditado el pago completo.</p></div>
+      ):!fin?(
         <div className="rounded-field border border-warn-200 bg-warn-50 p-4">
           <p className="text-sm font-semibold text-warn-700">
             Sin cronograma financiero vigente disponible
@@ -79,7 +83,7 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
         </div>
       )}
     </div>
-    {fin?.proximaCuota&&(
+    {operacion.estado_venta!=='ANULADA'&&operacion.modalidad!=='CONTADO'&&fin?.proximaCuota&&(
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slateux-200 px-5 py-4">
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold text-ink-800">
@@ -130,12 +134,12 @@ export function Inicio() {
       .finally(()=>{if(!controller.signal.aborted)setCargando(false);});
     return()=>controller.abort();
   },[navigate,version]);
-  return <div className="space-y-6">
-    <PageHeader
-      eyebrow="Portal Cliente"
-      title="Estado real de mis compras"
-      description="Información consultada directamente desde su expediente en SGI-MONOLITHE."
-    />
+  const activas=(datos?.operaciones??[]).filter(o=>o.estado_venta!=='ANULADA');
+  const planes=activas.filter(o=>o.financiamiento!=null&&o.modalidad!=='CONTADO');
+  const completas=activas.filter(o=>o.modalidad==='CONTADO'&&o.pago_contado_completo===true);
+  return <div className="min-w-0 space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[.18em] text-brass-600">Mi espacio MONOLITHE</p><h1 className="mt-1 break-words text-2xl font-bold text-ink-800 sm:text-3xl">{datos?'Bienvenido, '+datos.cliente.nombreMostrar:'Bienvenido a tu portal'}</h1><p className="mt-1 text-sm text-slateux-600">Consulta tus compras, documentos y próximos pagos en un solo lugar.</p></div><span className="rounded-full border border-brass-100 bg-brass-50 px-3 py-1.5 text-xs font-medium text-ink-700">Portal cliente</span></div>
+    <ProyectoCarousel/>
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-slateux-200 bg-white px-4 py-3">
       <span className="flex items-center gap-2 text-xs text-slateux-600">
         <ShieldCheckIcon className="h-4 w-4"/>
@@ -143,10 +147,12 @@ export function Inicio() {
         Los pagos pendientes de aprobación no reducen el saldo.
       </span>
       <button type="button" disabled={cargando} onClick={()=>setVersion(x=>x+1)}
-        className="inline-flex items-center gap-2 rounded-field border border-slateux-200 px-3 py-2 text-xs font-semibold text-ink-700 disabled:opacity-50">
+        className="inline-flex min-h-10 items-center gap-2 rounded-field bg-ink-800 px-3 py-2 text-xs font-semibold text-white hover:bg-ink-700 disabled:opacity-50">
         <RefreshCwIcon className="h-4 w-4"/>Actualizar
       </button>
     </div>
+    {!cargando&&!error&&datos&&<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[{label:'Compras no anuladas',value:activas.length,Icon:MapPinnedIcon},{label:'Financiamientos vigentes',value:planes.length,Icon:CalendarClockIcon},{label:'Contado acreditado',value:completas.length,Icon:CheckCircle2Icon}].map(({label,value,Icon})=><Card key={label} className="flex min-w-0 items-center gap-3 p-4"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass-50 text-brass-600"><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs text-slateux-600">{label}</p><p className="text-2xl font-bold tabular-nums text-ink-800">{value}</p></div></Card>)}</div>}
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]"><div className="min-w-0 space-y-5">
     {cargando&&(
       <Card as="section" className="p-8">
         <p role="status" className="text-sm text-slateux-600">
@@ -193,9 +199,10 @@ export function Inicio() {
           {datos.operaciones.map(op =>
             <VistaOperacion key={op.id_venta} operacion={op}/>
           )}
-          <AlertasPanel />
+
         </>}
       </>
     )}
+    </div><aside className="min-w-0 space-y-4"><Card className="p-4"><h2 className="text-sm font-bold text-ink-800">Accesos rápidos</h2><div className="mt-3 grid gap-2">{[{to:'/portal/pagos',label:'Presentar comprobante',Icon:WalletIcon},{to:'/portal/cronograma',label:'Ver cronograma',Icon:CalendarClockIcon},{to:'/portal/documentos',label:'Mis documentos',Icon:FileTextIcon}].map(({to,label,Icon})=><Link key={to} to={to} className="flex min-w-0 items-center gap-2 rounded-field bg-ink-800 px-3 py-2.5 text-sm font-semibold text-white hover:bg-ink-700"><Icon className="h-4 w-4 shrink-0"/><span className="flex-1">{label}</span><ArrowRightIcon className="h-4 w-4 shrink-0"/></Link>)}</div></Card><AlertasPanel/></aside></div>
   </div>;
 }

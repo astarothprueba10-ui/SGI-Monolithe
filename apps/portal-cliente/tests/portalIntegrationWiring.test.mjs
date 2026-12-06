@@ -137,3 +137,30 @@ test('Payment form offers only destinations with outstanding balance and preserv
   assert.match(form, /value="INICIAL" disabled=\{!tieneInicial\}/);
   assert.match(form, /disabled=\{!!reintento\}/);
 });
+
+
+test('Home distinguishes cash payments only on explicit server accreditation',()=>{
+  const home=read('../src/pages/portal/Inicio.tsx');
+  const sql=read('../../../database/migrations/221_portal_resumen_modalidad_contado_v1.sql');
+  assert.match(home,/operacion\.modalidad==='CONTADO'/);
+  assert.match(home,/operacion\.pago_contado_completo===true/);
+  assert.match(home,/Pago completo/);
+  assert.match(home,/Pago pendiente de validación/);
+  assert.match(sql,/ep\.codigo='CONFIRMADO'/);
+  assert.match(sql,/em\.codigo='CONFIRMADO'/);
+  assert.match(sql,/coalesce\(co\.acreditado,0\)>=v\.precio_venta/);
+  assert.match(sql,/cl\.id_persona=v_persona AND cl\.activo/);
+  assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_resumen_v1\(bigint\) FROM PUBLIC,anon,authenticated/);
+});
+test('Header searches private data exclusively through Core and exposes account logout',()=>{
+  const header=read('../src/components/portal/PortalHeader.tsx');
+  const home=read('../src/pages/portal/Inicio.tsx');
+  const carousel=read('../src/components/portal/ProyectoCarousel.tsx');
+  for(const endpoint of ['resumen','vouchers','documentos']) assert.ok(header.includes('/portal-cliente/'+endpoint));
+  assert.match(header,/aria-label="Migaja de pan"/);
+  assert.match(header,/clearPortalSession\(\)/);
+  assert.doesNotMatch(header,/supabase\.rpc|service_role/);
+  assert.match(home,/<ProyectoCarousel\/>/);
+  assert.match(home,/<aside[\s\S]*<AlertasPanel\/>/);
+  assert.match(carousel,/Imagen referencial del proyecto/);
+});

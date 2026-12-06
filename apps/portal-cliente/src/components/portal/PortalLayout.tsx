@@ -36,11 +36,11 @@ export function PortalLayout() {
           <Logo tone="light" size="sm" />
         </div>
         <PortalHeader onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} />
-        <main className="mx-auto min-w-0 w-full max-w-[1180px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main className="mx-auto min-w-0 w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 sm:py-8">
           <Outlet />
         </main>
         <footer className="border-t border-slateux-200 px-4 py-5 sm:px-6">
-          <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-2 text-[12px] text-slateux-400">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2 text-[12px] text-slateux-400">
             <span>© 2026 Inmobiliaria Monolithe S.A.C. · SIGI v1.0</span>
             <span>
               Información confidencial de tu operación. Acceso monitoreado.

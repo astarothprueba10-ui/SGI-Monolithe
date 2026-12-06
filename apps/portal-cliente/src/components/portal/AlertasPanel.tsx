@@ -36,12 +36,15 @@ export function AlertasPanel() {
         setError(e instanceof Error?e.message:'No se pudieron consultar las alertas.');
       })
       .finally(() => { if(!abort.signal.aborted) setCargando(false); });
-    return () => abort.abort();
+    const foco=()=>setVersion(v=>v+1);
+    window.addEventListener('focus',foco);
+    const timer=window.setInterval(()=>{if(document.visibilityState!=='hidden')setVersion(v=>v+1)},45000);
+    return () => {abort.abort();window.removeEventListener('focus',foco);window.clearInterval(timer)};
   },[version,navigate]);
 
   return <Card as="section">
-    <CardHeader title="Alertas de mis operaciones"
-      description="Cuotas, comprobantes y documentos verificados al consultar."
+    <CardHeader title="Notificaciones y alertas"
+      description="Avisos reales de tus compras."
       icon={<BellRingIcon className="h-[18px] w-[18px]" />}
       action={<Button variant="ghost" size="sm" disabled={cargando}
         icon={<RefreshCwIcon className="h-4 w-4" />}

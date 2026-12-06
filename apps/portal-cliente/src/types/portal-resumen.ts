@@ -39,6 +39,9 @@ export interface PortalOperacionReal {
   etapa: string | null;
   area_m2: number;
   precio_venta: number;
+  modalidad?: string;
+  pago_contado_completo?: boolean;
+  monto_contado_acreditado?: number | null;
   financiamiento: PortalFinanciamientoReal | null;
 }
 export interface PortalResumenReal {
