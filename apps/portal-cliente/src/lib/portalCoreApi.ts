@@ -57,7 +57,7 @@ export async function portalCoreGet<T>(
 }
 
 export async function portalCorePost<T>(
-  path: string, body: Record<string, unknown>
+  path: string, body: Record<string, unknown>, signal?: AbortSignal
 ): Promise<T> {
-  return withPortalCredentials(token => sendToCore<T>(path, 'POST', token, body));
+  return withPortalCredentials(token => sendToCore<T>(path, 'POST', token, body, signal));
 }

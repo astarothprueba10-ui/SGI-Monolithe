@@ -1,0 +1,29 @@
+export type ModalidadPrepago='REDUCIR_PLAZO'|'REDUCIR_CUOTA'|'LIQUIDACION_TOTAL';
+export type EstadoAtencion='RECIBIDA'|'EN_REVISION'|'REQUIERE_INFORMACION'|'ATENDIDA'|'CANCELADA';
+export interface CuotaProyectada {
+ numero:number; vencimiento:string; capital:number; interes:number; importe:number; saldo:number;
+}
+export interface ProyeccionPrepago {
+ idVenta:number; idPlan:number; version:number; moneda:'PEN'; modalidad:ModalidadPrepago; fechaCorte:string;
+ capitalAntes:number; capitalExtraordinario:number; capitalDespues:number; interesDevengado:number;
+ montoReferencialDeposito:number; cuotaReferencia:number; interesFuturoOriginal:number; interesFuturoNuevo:number;
+ ahorroEstimado:number; cantidadCuotas:number; totalFuturo:number; cuotas:CuotaProyectada[];
+ vinculante:false; advertencia:string;
+}
+export interface AtencionPrepago {
+ idSolicitud:string; idVenta:number; idPlan:number; modalidad:ModalidadPrepago; montoReferencial:number|null;
+ estado:EstadoAtencion; versionRevision:number; mensajeFinanzas:string|null; creadoEn:string; actualizadoEn:string;
+ vinculante:false; pagoRegistrado:false;
+}
+export interface AtencionesPrepago {items:AtencionPrepago[];limite:number}
+export interface SolicitudAtencion {idSolicitud:string;idVenta:number;modalidad:ModalidadPrepago;montoReferencial:number|null}
+export interface VersionPrepago {
+ idPlan:number;version:number;vigente:boolean;estado:string;capitalContractual:number;
+ capitalApertura:number;interesPlan:number;totalPlan:number;fechaCierre:string|null;motivoCierre:string|null;
+}
+export interface ResumenPrepago {
+ idVenta:number;idPlan:number;version:number;estadoPlan:string;capitalContractual:number;capitalApertura:number;
+ capitalPendiente:number|null;interesesPendientes:number|null;saldoExigible:number;saldoVencido:number;
+ inicialPorConciliar:number;pagosConfirmadosSinAplicar:number;capitalExtraordinarioConfirmado:number;
+ interesDevengadoConfirmado:number;ahorroIntereses:number;versiones:VersionPrepago[];
+}

@@ -1,3 +1,5 @@
+import {AmortizacionPortalPanel} from '../../components/portal/AmortizacionPortalPanel';
+import {HistorialVersionesPortal} from '../../components/portal/HistorialVersionesPortal';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -30,7 +32,8 @@ const tonos: Record<EstadoCuotaReal, string> = {
   PARCIAL: 'bg-warn-50 text-warn-700',
   VENCIDA: 'bg-danger-50 text-danger-700',
   PAGADA: 'bg-success-50 text-success-700',
-  ANULADA: 'bg-slateux-100 text-slateux-500'
+  ANULADA: 'bg-slateux-100 text-slateux-500',
+  SUSTITUIDA: 'bg-slateux-100 text-slateux-600'
 };
 
 function Indicador({ titulo, valor, detalle, tono='dorado', Icon=WalletIcon }: {
@@ -96,7 +99,7 @@ function Movimientos({ items }: { items: PortalMovimientoConfirmado[] }) {
             {items.map(m => <tr key={m.idAplicacion}>
               <td className="px-5 py-3 font-medium text-ink-800">{m.codigoPago ?? 'Pago registrado'}</td>
               <td className="px-5 py-3 text-slateux-600">
-                {m.tipo === 'INICIAL' ? 'Inicial adicional' : 'Cuota ' + String(m.numeroCuota ?? '—')}
+                {m.tipo === 'INICIAL' ? 'Inicial adicional' : m.tipo==='AMORTIZACION_CAPITAL'?'Amortización de capital':m.tipo==='INTERES_DEVENGADO'?'Interés devengado':'Cuota ' + String(m.numeroCuota ?? '—')}
               </td>
               <td className="px-5 py-3 text-slateux-600">
                 {m.fechaAplicacion ? formatDate(m.fechaAplicacion) : 'No registrada'}
@@ -150,7 +153,7 @@ export function Cronograma() {
   const cuotas = actual?.cuotas ?? [];
   const visibles = useMemo(() => cuotas.filter(c => coincideCuota(c,filtro,busqueda)),[cuotas,filtro,busqueda]);
   const plan = actual?.financiamiento;
-  const proxima=cuotas.filter(c=>c.saldoCuota>0&&c.estadoCalculado!=='ANULADA'&&!c.cuotaAtrasada).sort((a,b)=>a.fechaVencimiento.localeCompare(b.fechaVencimiento)||a.numero-b.numero)[0];
+  const proxima=cuotas.filter(c=>c.saldoCuota>0&&c.estadoCalculado!=='ANULADA'&&c.estadoCalculado!=='SUSTITUIDA'&&!c.cuotaAtrasada).sort((a,b)=>a.fechaVencimiento.localeCompare(b.fechaVencimiento)||a.numero-b.numero)[0];
   const inicial=plan?inicialConciliada(plan):0;
   const mostrarInicial=Boolean(plan&&plan.inicialAdicionalPactada>0&&(filtro==='INICIAL'||filtro==='TODAS')&&(!busqueda.trim()||'inicial'.includes(busqueda.trim().toLowerCase())));
   const liquidado=actual?resumenPago(actual)?.liquidado===true:false;
@@ -192,7 +195,8 @@ export function Cronograma() {
         <p className="mt-1 text-sm text-slateux-600">{actual.codigoVenta} · {actual.manzana??'Manzana sin registrar'} · Lote {actual.numeroLote}</p>
       </Card>
       {actual.estadoVenta==='ANULADA'?<Card className="p-5"><p className="font-semibold text-slateux-600">Operación anulada</p></Card>:<>
-      {(actual.modalidad==='CONTADO'||liquidado||actual.estadoPlan==='COMPLETADO')&&<EstadoPago operacion={actual}/>}
+      {!plan?.prepago&&(actual.modalidad==='CONTADO'||liquidado||actual.estadoPlan==='COMPLETADO')&&<EstadoPago operacion={actual}/>}
+      {plan?.prepago&&<HistorialVersionesPortal r={plan.prepago}/>}
       {actual.modalidad==='CONTADO'?null:!plan ? <Card as="section" className="p-6">
         <div className="flex items-center gap-2 text-warn-700">
           <CalendarClockIcon className="h-5 w-5" />
@@ -274,6 +278,7 @@ export function Cronograma() {
             </div>}
         </Card>
         <Movimientos items={filtro==='INICIAL'?actual.movimientosConfirmados.filter(m=>m.tipo==='INICIAL'):actual.movimientosConfirmados} />
+        <AmortizacionPortalPanel key={actual.idVenta+'-'+plan.idPlanPago} operacion={actual}/>
       </>}
       </>}
     </>}

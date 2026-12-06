@@ -90,6 +90,7 @@ export function Pagos() {
         Actualizar
       </Button>
     </div>
+    <Card as="section" className="p-4"><h2 className="font-semibold text-ink-800">¿Quieres amortizar tu financiamiento?</h2><p className="mt-1 text-sm text-slateux-600">Consulta una estimación y solicita orientación antes de realizar un depósito extraordinario.</p><Link to="/portal/cronograma" className="mt-2 inline-block text-sm font-semibold text-ink-800 underline">Ver mi cronograma y amortizaciones</Link></Card>
     {cargando && <Card as="section" className="p-6">
       <p role="status" className="text-sm text-slateux-600">Consultando los vouchers de sus operaciones…</p>
     </Card>}

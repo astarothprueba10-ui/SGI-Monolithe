@@ -1,7 +1,7 @@
 import type { PortalFinanciamientoReal } from './portal-resumen';
 
 /** Contrato de GET /api/core/portal-cliente/cronograma (5.4.3). */
-export type EstadoCuotaReal = 'PENDIENTE' | 'PARCIAL' | 'VENCIDA' | 'PAGADA' | 'ANULADA';
+export type EstadoCuotaReal = 'PENDIENTE' | 'PARCIAL' | 'VENCIDA' | 'PAGADA' | 'ANULADA' | 'SUSTITUIDA';
 
 export interface PortalCuotaReal {
   idCuota: number;
@@ -35,7 +35,7 @@ export interface PortalResumenEstados {
 export interface PortalMovimientoConfirmado {
   idAplicacion: number;
   codigoPago: string | null;
-  tipo: 'CUOTA' | 'INICIAL';
+  tipo: 'CUOTA' | 'INICIAL' | 'AMORTIZACION_CAPITAL' | 'INTERES_DEVENGADO';
   numeroCuota: number | null;
   fechaOperacion: string | null;
   fechaAplicacion: string | null;

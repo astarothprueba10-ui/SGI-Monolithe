@@ -1,0 +1,31 @@
+import type {ModalidadPrepago,EstadoAtencion,AtencionPrepago,ProyeccionPrepago} from '../types/portal-prepago';
+import type {PortalCronogramaOperacion} from '../types/portal-cronograma';
+export const modalidades:Record<ModalidadPrepago,string>={
+ REDUCIR_PLAZO:'Reducir plazo',REDUCIR_CUOTA:'Reducir cuota mensual',LIQUIDACION_TOTAL:'Liquidar financiamiento'
+};
+export const estadosAtencion:Record<EstadoAtencion,string>={
+ RECIBIDA:'Recibida',EN_REVISION:'En revisión',REQUIERE_INFORMACION:'Requiere información',ATENDIDA:'Atendida',CANCELADA:'Cancelada'
+};
+export function abonoValido(modo:ModalidadPrepago,monto:string):boolean {
+ return modo==='LIQUIDACION_TOTAL'||(/^\d{1,12}(\.\d{1,2})?$/.test(monto.trim())&&Number(monto)>0);
+}
+export function montoSolicitud(modo:ModalidadPrepago,monto:string):number|null {
+ return modo==='LIQUIDACION_TOTAL'?null:Number(monto);
+}
+export function atencionAbierta(a:AtencionPrepago):boolean {
+ return ['RECIBIDA','EN_REVISION','REQUIERE_INFORMACION'].includes(a.estado);
+}
+export function puedeSolicitar(o:PortalCronogramaOperacion):boolean {
+ return o.modalidad==='FINANCIADA'&&o.estadoPlan==='ACTIVO'&&
+ ['CONTRATADA','CONFIRMADA'].includes(o.estadoVenta??'')&&!!o.financiamiento;
+}
+const cents=(n:number)=>Math.round(n*100);
+export function cuotasComparables(o:PortalCronogramaOperacion,r:ProyeccionPrepago) {
+ const p=o.financiamiento;
+ if(!p||o.idVenta!==r.idVenta||p.idPlanPago!==r.idPlan||r.moneda!=='PEN'||r.vinculante!==false)return null;
+ const cuotas=o.cuotas.filter(c=>c.saldoCuota>0&&c.estadoCalculado!=='SUSTITUIDA'&&c.estadoCalculado!=='ANULADA');
+ if(!cuotas.length||cuotas.some(c=>cents(c.saldoCuota)!==cents(c.montoCuota)||c.fechaVencimiento<=r.fechaCorte))return null;
+ const capital=cuotas.reduce((s,c)=>s+cents(c.capital),0),interes=cuotas.reduce((s,c)=>s+cents(c.interes),0);
+ if(capital!==cents(r.capitalAntes)||interes!==cents(r.interesFuturoOriginal)+cents(r.interesDevengado))return null;
+ return cuotas;
+}

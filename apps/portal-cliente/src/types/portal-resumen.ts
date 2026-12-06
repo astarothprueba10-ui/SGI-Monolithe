@@ -1,3 +1,4 @@
+import type {ResumenPrepago} from './portal-prepago';
 /** Respuesta segura de /api/core/portal-cliente/resumen (5.4.1). */
 export interface PortalProximaCuota {
   idCuota: number;
@@ -24,6 +25,7 @@ export interface PortalFinanciamientoReal {
   totalAplicadoCuotas: number;
   saldoTotal: number;
   proximaCuota: PortalProximaCuota | null;
+  prepago?: ResumenPrepago;
 }
 export interface PortalOperacionReal {
   id_venta: number;
