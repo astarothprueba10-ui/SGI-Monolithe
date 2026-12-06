@@ -41,7 +41,7 @@ export function SeguimientoPrepago({idVenta,codigoVenta,modo,monto,valido,permit
    }
   }finally{enCurso.current=false;if(vivo.current)setEnviando(false);}
  }
- return <Card as="section"><CardHeader title="Solicitudes de atención financiera" description="Consulta el estado y los mensajes de Finanzas. No son pagos."
+ return <Card as="section"><CardHeader title="Consultas de orientación financiera" description="Consulta el estado y los mensajes de Finanzas. No son pagos."
  action={<Button size="sm" variant="secondary" disabled={enviando} onClick={()=>setRevision(v=>v+1)}>Actualizar</Button>}/>
  <div className="space-y-3 p-4">
  {items===null&&!error&&<p role="status" className="text-sm text-slateux-600">Consultando solicitudes…</p>}
@@ -58,7 +58,7 @@ export function SeguimientoPrepago({idVenta,codigoVenta,modo,monto,valido,permit
  {abierta&&<p className="text-xs text-warn-700">Ya tienes una solicitud abierta para este lote.</p>}
  {pendiente.current&&<p className="text-xs text-warn-700">Se conserva la solicitud anterior para reintentar sin duplicarla.</p>}
  {envioError&&<p role="alert" className="text-sm text-danger-700">{envioError}</p>}
- <Button type="button" loading={enviando} disabled={!pendiente.current&&(!valido||abierta||!items)} onClick={()=>void solicitar()}>{pendiente.current?'Reintentar misma solicitud':'Solicitar atención de Finanzas'}</Button></>}
+ <Button type="button" loading={enviando} disabled={!pendiente.current&&(!valido||abierta||!items)} onClick={()=>void solicitar()}>{pendiente.current?'Reintentar misma solicitud':'Enviar consulta a Finanzas'}</Button></>}
  <p className="text-xs text-slateux-500">Se muestran hasta las 100 solicitudes más recientes de tu cuenta.</p>
  </div></Card>;
 }

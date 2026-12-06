@@ -76,3 +76,26 @@ export interface HistorialAtenciones { items:AtencionPrepago[]; total:number; pa
 export function abonoValido(modalidad:ModalidadPrepago,monto:string):boolean {
  return modalidad==='LIQUIDACION_TOTAL'||(/^\d{1,12}(\.\d{1,2})?$/.test(monto.trim())&&Number(monto)>0);
 }
+
+export type EstadoOperacionPrepago='RECIBIDA'|'OBSERVADA'|'RECHAZADA'|'VERIFICADA'|'APLICADA'|'RECTIFICADA';
+export interface OperacionPrepago {
+ idSolicitud:string; idCarga:string; codigoVenta:string; modalidad:ModalidadPrepago; estado:EstadoOperacionPrepago;
+ fechaDeclarada:string; fechaVerificada:string|null; fechaRecepcion:string; montoDeclarado:number; montoVerificado:number|null;
+ montoCotizado:number; capitalAntes:number; capitalExtraordinario:number; capitalDespues:number|null;
+ interesDevengado:number; ahorroEstimado:number|null; versionEvidencia:number; versionPlan:number;
+ nombreArchivo:string; numeroOperacion:string; mensaje:string|null; planVigente:boolean;
+ ingresoAplicado:number|null; idPago:number|null;
+}
+export interface BandejaOperacionesPrepago {
+ items:OperacionPrepago[]; total:number; limite:number;
+ indicadores:{pendientes:number;observadas:number;verificadas:number;aplicadas:number;rechazadas:number;rectificadas:number};
+}
+export const estadosOperacionPrepago:Record<EstadoOperacionPrepago,string>={
+ RECIBIDA:'Pendiente de revisión',OBSERVADA:'Observada',RECHAZADA:'Rechazada',
+ VERIFICADA:'Verificada, pendiente de aplicación',APLICADA:'Aplicada',RECTIFICADA:'Rectificada'
+};
+export function filtrarOperacionesPrepago(items:OperacionPrepago[],texto:string,estado:string) {
+ const q=texto.trim().toLocaleLowerCase('es-PE');
+ return items.filter(a=>(estado==='TODOS'||a.estado===estado)&&
+  [a.codigoVenta,a.idSolicitud,modalidadesPrepago[a.modalidad]].some(v=>v.toLocaleLowerCase('es-PE').includes(q)));
+}

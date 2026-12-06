@@ -6,7 +6,7 @@ import { Select,FieldLabel } from '../ui/Field';
 import { Alert } from '../ui/Feedback';
 import { ApiError } from '../../lib/apiClient';
 import { prepagoBackend } from '../../services/prepagoBackend';
-import { estadosAtencion,transicionesAtencion,revisionValida,type AtencionPrepago,type EstadoRevision } from '../../types/prepago';
+import { estadosAtencion,transicionesAtencion,revisionValida,modalidadesPrepago,importePrepago,type AtencionPrepago,type EstadoRevision } from '../../types/prepago';
 
 export function RevisarAtencionPrepago({item,onClose,onCambio}:{item:AtencionPrepago;onClose:()=>void;onCambio:()=>void}) {
   const opciones=transicionesAtencion(item.estado);
@@ -30,7 +30,8 @@ export function RevisarAtencionPrepago({item,onClose,onCambio}:{item:AtencionPre
     footer={<><Button disabled={guardando} onClick={onClose}>Cerrar</Button><Button variant="primary"
       disabled={guardando||!opciones.includes(estado)||!revisionValida(estado,mensaje)} onClick={()=>void guardar()}>{guardando?'Guardando…':'Guardar revisión'}</Button></>}>
     <div className="space-y-4">
-      <Alert title="Atención informativa">Marcar como atendida no confirma un pago ni cambia el cronograma.</Alert>
+      <div className="rounded-lg border border-brand-100 p-3 text-sm"><p><strong>{modalidadesPrepago[item.modalidad]}</strong></p><p>Importe referencial: {importePrepago(item.montoReferencial)}</p>{!item.planVigente&&<p>El plan de la consulta ya no está vigente.</p>}</div>
+      <Alert tone="info" title="Consulta informativa">Atender una consulta no confirma un pago ni cambia el cronograma.</Alert>
       {error&&<Alert tone="danger" title="No se guardó">{error}</Alert>}
       <div><FieldLabel htmlFor="prepago-estado">Nuevo estado</FieldLabel><Select id="prepago-estado" value={estado}
         disabled={guardando} onChange={e=>setEstado(e.target.value as EstadoRevision)}>

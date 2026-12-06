@@ -42,3 +42,16 @@ test('selección de cuotas: suma exacta, adelanto separado y capital sin exceso'
  assert.equal(opcionesCuotas(cuotas,'2027-02-15',true).length,0);
  assert.equal(opcionesCuotas([{...cuotas[0],estado:'SUSTITUIDA'}],corte,true).length,0);
 });
+
+test('bandeja monetaria separa comprobante verificado y ejecución aplicada',()=>{
+ const {filtrarOperacionesPrepago,estadosOperacionPrepago}=require('../src/types/prepago.ts');
+ const items=[{codigoVenta:'VTA-1',idSolicitud:'a',modalidad:'REDUCIR_PLAZO',estado:'VERIFICADA'},
+ {codigoVenta:'VTA-2',idSolicitud:'b',modalidad:'REDUCIR_CUOTA',estado:'APLICADA'}];
+ assert.equal(filtrarOperacionesPrepago(items,'','APLICADA').length,1);
+ assert.equal(filtrarOperacionesPrepago(items,'vta-1','APLICADA').length,0);
+ assert.notEqual(estadosOperacionPrepago.VERIFICADA,estadosOperacionPrepago.APLICADA);
+ const fs=require('node:fs'),path=require('node:path');
+ const panel=fs.readFileSync(path.join(__dirname,'../src/components/finance/AmortizacionesFinanzasPanel.tsx'),'utf8');
+ assert.match(panel,/BandejaOperacionesPrepago/);
+ assert.doesNotMatch(panel,/prepagoBackend\.diagnostico|DetallePrepago/);
+});

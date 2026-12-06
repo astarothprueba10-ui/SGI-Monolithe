@@ -41,6 +41,12 @@ public class AtencionPrepagoController {
         return respuesta(service.listarCliente(actor(jwt)));
     }
 
+    @GetMapping("/finanzas/prepagos/operaciones")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> operaciones(@AuthenticationPrincipal Jwt jwt) {
+        return respuesta(service.operaciones(actor(jwt)));
+    }
+
     @GetMapping("/finanzas/prepagos/atenciones")
     @PreAuthorize("hasAuthority('finance.view')")
     public ResponseEntity<JsonNode> bandeja(@AuthenticationPrincipal Jwt jwt) {

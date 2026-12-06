@@ -42,7 +42,7 @@ export function AmortizacionPortalPanel({operacion}:{operacion:PortalCronogramaO
  return <div className="space-y-4">
  {permitido&&<Card as="section"><CardHeader title="Amortiza tu financiamiento" description="Compara cómo cambiarían tus cuotas o plazo." icon={<CalculatorIcon className="h-5 w-5"/>}/>
  <div className="space-y-4 p-4 sm:p-5">
- <p className="rounded-field border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Simulación informativa. No es una orden de depósito ni modifica el cronograma oficial.</p>
+ <p className="rounded-field border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Simula el cambio antes de decidir. La confirmación y el comprobante de amortización todavía no están habilitados; no deposites dinero basándote en esta estimación.</p>
  <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><legend className="mb-2 text-sm font-semibold text-ink-800">¿Qué deseas hacer?</legend>
  <label className={'flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm '+(adelanto?'border-ink-800 bg-brass-50':'border-slateux-200')}>
  <input type="radio" name="modalidad-prepago" checked={adelanto} onChange={()=>{limpiar();setCantidad(0);setAdelanto(true);}}/>Adelantar cuotas</label>

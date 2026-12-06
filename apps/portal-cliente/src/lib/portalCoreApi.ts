@@ -23,16 +23,17 @@ async function sendToCore<T>(
     cache: 'no-store',
     credentials: 'omit'
   });
-  return readCoreResponse<T>(response);
+  return readCoreResponse<T>(response,path);
 }
 
-async function readCoreResponse<T>(response: Response): Promise<T> {
+async function readCoreResponse<T>(response: Response,path: string): Promise<T> {
   const contentType = response.headers.get('content-type') ?? '';
   const data: unknown = contentType.includes('application/json')
     ? await response.json()
     : await response.text();
 
   if (!response.ok) {
+    const detalle=path.startsWith('/portal-cliente/prepagos/')&&response.status===409&&typeof data==='object'&&data!==null&&'message' in data&&typeof data.message==='string'?data.message:null;
     throw new ApiError(
       response.status,
       response.status === 401
@@ -40,7 +41,7 @@ async function readCoreResponse<T>(response: Response): Promise<T> {
         : response.status === 403
           ? 'Su cuenta no tiene acceso autorizado a esta operación.'
           : response.status === 409
-            ? 'No se pudo registrar: verifique el saldo, número de operación o archivo cargado.'
+            ? detalle ?? 'No se pudo registrar: verifique el saldo, número de operación o archivo cargado.'
             : response.status === 400
               ? 'Revise los datos del comprobante y vuelva a intentarlo.'
               : 'No fue posible completar la solicitud. Inténtelo nuevamente.',

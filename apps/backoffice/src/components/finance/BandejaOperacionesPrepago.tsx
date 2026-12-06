@@ -1,0 +1,57 @@
+import {useState} from 'react';
+import {Clock,MessageSquare,CheckCircle2,XCircle,RefreshCw,ClipboardCheck} from 'lucide-react';
+import {Card,CardHeader} from '../ui/Card';
+import {Button} from '../ui/Button';
+import {Alert,EmptyState} from '../ui/Feedback';
+import {Select,SearchInput} from '../ui/Field';
+import {Table,TH,TR,TD} from '../ui/Table';
+import {StatusBadge} from '../ui/Badge';
+import {Modal} from '../ui/Modal';
+import {useConsultaPrepago} from '../../hooks/useConsultaPrepago';
+import {prepagoBackend} from '../../services/prepagoBackend';
+import {estadosOperacionPrepago,filtrarOperacionesPrepago,modalidadesPrepago,importePrepago,type OperacionPrepago,type BandejaOperacionesPrepago as Bandeja} from '../../types/prepago';
+
+function Indicadores({datos}:{datos:Bandeja|null}) {
+ const k=datos?.indicadores;
+ const items=[['Pendientes',k?.pendientes,Clock,'bg-amber-50 text-amber-700'],['Observadas',k?.observadas,MessageSquare,'bg-violet-50 text-violet-700'],
+ ['Verificadas',k?.verificadas,ClipboardCheck,'bg-sky-50 text-sky-700'],['Aplicadas',k?.aplicadas,CheckCircle2,'bg-emerald-50 text-emerald-700'],
+ ['Rechazadas',k?.rechazadas,XCircle,'bg-rose-50 text-rose-700']] as const;
+ return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{items.map(([label,value,Icon,color])=><Card key={label} className="p-4">
+ <div className="flex items-center justify-between"><p className="text-xs font-semibold text-brand-500">{label}</p><span className={'rounded-lg p-2 '+color}><Icon className="h-5 w-5"/></span></div>
+ <p className="mt-2 text-2xl font-bold tabular-nums text-brand-950">{value??'—'}</p></Card>)}</div>;
+}
+function TablaOperaciones({items,onSelect}:{items:OperacionPrepago[];onSelect:(a:OperacionPrepago)=>void}) {
+ if(!items.length)return <EmptyState title="Sin comprobantes de amortización en la vista" description="Los comprobantes recibidos de clientes aparecerán aquí; las consultas de orientación están separadas." />;
+ return <Table head={<><TH>Venta</TH><TH>Modalidad</TH><TH align="right">Importe declarado</TH><TH>Estado</TH><TH>Fecha bancaria</TH><TH>Acción</TH></>}>
+ {items.map(a=><TR key={a.idSolicitud}><TD className="font-semibold">{a.codigoVenta}</TD><TD>{modalidadesPrepago[a.modalidad]}</TD>
+ <TD align="right">{importePrepago(a.montoDeclarado)}</TD><TD><StatusBadge status={estadosOperacionPrepago[a.estado]}/></TD>
+ <TD>{a.fechaDeclarada}</TD><TD><Button size="sm" onClick={()=>onSelect(a)}>Ver detalle</Button></TD></TR>)}</Table>;
+}
+function DetalleOperacion({a,onClose}:{a:OperacionPrepago;onClose:()=>void}) {
+ const importes=[['Capital anterior',a.capitalAntes],['Capital a amortizar',a.capitalExtraordinario],['Capital posterior propuesto',a.capitalDespues],
+ ['Interés devengado',a.interesDevengado],['Ahorro estimado',a.ahorroEstimado],['Importe cotizado',a.montoCotizado],['Importe declarado',a.montoDeclarado],
+ ['Importe verificado',a.montoVerificado],['Ingreso aplicado',a.ingresoAplicado]] as const;
+ return <Modal open onClose={onClose} title={'Amortización · '+a.codigoVenta} description="Consulta de evidencia y propuesta persistida, sin modificar el cronograma."
+ footer={<Button onClick={onClose}>Cerrar</Button>} width="max-w-3xl">
+ <div className="space-y-4"><p className="font-semibold">{modalidadesPrepago[a.modalidad]} · V{a.versionPlan} · {estadosOperacionPrepago[a.estado]}</p>
+ <div className="grid gap-3 sm:grid-cols-3">{importes.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p><p className="font-bold">{importePrepago(n)}</p></Card>)}</div>
+ <Card className="space-y-2 p-4"><h3 className="font-semibold">Comprobante registrado · intento {a.versionEvidencia}</h3><p className="break-words text-sm">{a.nombreArchivo}</p>
+ <p className="text-sm">Fecha declarada: {a.fechaDeclarada} · Operación: {a.numeroOperacion}</p>
+ {a.fechaVerificada&&<p className="text-sm">Fecha verificada: {a.fechaVerificada}</p>}{a.mensaje&&<p className="text-sm">{a.mensaje}</p>}</Card>
+ {a.estado!=='APLICADA'&&<Alert tone="info" title="Consulta de operación">La revisión y aplicación monetaria requieren la habilitación del flujo de comprobantes. Una evidencia verificada no modifica por sí sola el saldo.</Alert>}</div></Modal>;
+}
+export function BandejaOperacionesPrepago({revision,onRefresh}:{revision:number;onRefresh:()=>void}) {
+ const {datos,error,cargando}=useConsultaPrepago(prepagoBackend.operaciones,revision);
+ const [texto,setTexto]=useState('');const [estado,setEstado]=useState('TODOS');const [seleccion,setSeleccion]=useState<OperacionPrepago|null>(null);
+ return <div className="space-y-4"><Indicadores datos={datos}/><Card><CardHeader title="Bandeja de amortizaciones"
+ description="Comprobantes recibidos y su estado real. Una amortización solo es aplicada cuando existe una ejecución financiera."
+ actions={<Button icon={RefreshCw} disabled={cargando} onClick={()=>{setSeleccion(null);onRefresh();}}>Actualizar</Button>}/>
+ <div className="grid gap-3 p-4 sm:grid-cols-2"><SearchInput value={texto} onValueChange={setTexto} placeholder="Buscar venta o modalidad"/>
+ <Select aria-label="Estado de amortización" value={estado} onChange={e=>setEstado(e.target.value)}><option value="TODOS">Todos los estados</option>
+ {Object.entries(estadosOperacionPrepago).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></div>
+ {cargando&&<p role="status" className="p-4 text-sm">Consultando comprobantes…</p>}
+ {error&&<Alert tone="danger" title="Bandeja no disponible" className="m-4">{error}</Alert>}
+ {!cargando&&!error&&datos&&<><TablaOperaciones items={filtrarOperacionesPrepago(datos.items,texto,estado)} onSelect={setSeleccion}/>
+ {datos.total>datos.limite&&<p className="p-3 text-xs">Se muestran los {datos.limite} comprobantes más recientes de {datos.total}.</p>}</>}</Card>
+ {seleccion&&<DetalleOperacion a={seleccion} onClose={()=>setSeleccion(null)}/>}</div>;
+}

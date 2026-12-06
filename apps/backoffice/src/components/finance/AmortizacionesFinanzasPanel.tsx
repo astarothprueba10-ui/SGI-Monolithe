@@ -11,9 +11,9 @@ import { Table,TH,TR,TD } from '../ui/Table';
 import { prepagoBackend } from '../../services/prepagoBackend';
 import { useConsultaPrepago } from '../../hooks/useConsultaPrepago';
 import { estadosAtencion,modalidadesPrepago,filtrarAtenciones,indicadoresAtencion,importePrepago,transicionesAtencion,
-  type AtencionPrepago,type BandejaPrepago,type DiagnosticoPlan,type DiagnosticoPrepago } from '../../types/prepago';
+  type AtencionPrepago,type BandejaPrepago } from '../../types/prepago';
 import { RevisarAtencionPrepago } from './RevisarAtencionPrepago';
-import { DetallePrepago } from './DetallePrepago';
+import { BandejaOperacionesPrepago } from './BandejaOperacionesPrepago';
 
 function Indicadores({datos}:{datos:BandejaPrepago|null}) {
   const k=datos?indicadoresAtencion(datos.items):null;
@@ -34,29 +34,20 @@ function BandejaTabla({items,editar,onSelect}:{items:AtencionPrepago[];editar:bo
       <TD>{editar&&transicionesAtencion(a.estado).length>0?<Button size="sm" onClick={()=>onSelect(a)}>Revisar</Button>:<span className="text-xs">Consulta</span>}</TD>
     </TR>)}</Table>;
 }
-function Diagnosticos({datos,onSelect}:{datos:DiagnosticoPrepago;onSelect:(p:DiagnosticoPlan)=>void}) {
-  if(!datos.items.length)return <EmptyState title="Sin planes activos"/>;
-  return <Table head={<><TH>Venta</TH><TH>Versión</TH><TH>Contrato</TH><TH>Cuotas exigibles</TH><TH>Conciliación</TH><TH>Acción</TH></>}>
-    {datos.items.map(p=><TR key={p.id_plan_pago}><TD className="font-semibold">{p.codigo_venta}</TD><TD>V{p.numero_version}</TD>
-      <TD><StatusBadge status={p.requiereRevisionContractual?'Requiere revisión':'Evidencia registrada'} className={p.requiereRevisionContractual?'bg-amber-50 text-amber-800 border-amber-200':''}/></TD>
-      <TD>{p.exigibles}{p.parciales>0&&<span className="ml-2 text-xs">Parciales: {p.parciales}</span>}</TD>
-      <TD>{p.pagos_por_conciliar?'Pendiente':'Sin pendientes detectados'}</TD><TD><Button size="sm" onClick={()=>onSelect(p)}>Ver detalle</Button></TD></TR>)}
-    </Table>;
-}
 export function AmortizacionesFinanzasPanel() {
   const {can}=useAuth();
   const [revision,setRevision]=useState(0);
   const [texto,setTexto]=useState('');
   const [estado,setEstado]=useState('TODOS');
   const [atencion,setAtencion]=useState<AtencionPrepago|null>(null);
-  const [plan,setPlan]=useState<DiagnosticoPlan|null>(null);
   const a=useConsultaPrepago(prepagoBackend.atenciones,revision);
-  const d=useConsultaPrepago(prepagoBackend.diagnostico,revision);
   const recargar=()=>setRevision(v=>v+1);
   return <div className="space-y-4">
+    <BandejaOperacionesPrepago revision={revision} onRefresh={recargar}/>
+    <details className="space-y-3 rounded-lg border border-brand-100 bg-white p-4"><summary className="cursor-pointer font-semibold text-brand-900">Consultas de orientación financiera (sin pago)</summary>
     <Indicadores datos={a.datos}/>
-    <Card><CardHeader title="Solicitudes de atención" description="Bandeja de solicitudes abiertas; máximo 100 registros. Importes en moneda del contrato."
-      actions={<Button icon={RefreshCw} disabled={a.cargando||d.cargando} onClick={recargar}>Actualizar</Button>}/>
+    <Card><CardHeader title="Consultas del cliente" description="Solicitudes informativas; no son comprobantes ni ingresos."
+      actions={<Button icon={RefreshCw} disabled={a.cargando} onClick={recargar}>Actualizar</Button>}/>
       <div className="grid gap-3 p-4 sm:grid-cols-2"><SearchInput value={texto} onValueChange={setTexto} placeholder="Buscar venta o modalidad"/>
         <Select aria-label="Estado de atención" value={estado} onChange={e=>setEstado(e.target.value)}><option value="TODOS">Todos los estados</option>
           {(['RECIBIDA','EN_REVISION','REQUIERE_INFORMACION'] as const).map(e=><option key={e} value={e}>{estadosAtencion[e]}</option>)}</Select></div>
@@ -64,13 +55,7 @@ export function AmortizacionesFinanzasPanel() {
       {a.error&&<Alert tone="danger" title="Bandeja no disponible" className="m-4">{a.error}</Alert>}
       {a.datos&&<BandejaTabla items={filtrarAtenciones(a.datos.items,texto,estado)} editar={can('finance.edit')} onSelect={setAtencion}/>}
     </Card>
-    <Card><CardHeader title="Diagnóstico de financiamientos activos" description="Control de contratos, cuotas y conciliación. No determina elegibilidad definitiva."/>
-      {d.cargando&&<p role="status" className="p-4 text-sm text-brand-500">Consultando planes…</p>}
-      {d.error&&<Alert tone="danger" title="Diagnóstico no disponible" className="m-4">{d.error}</Alert>}
-      {d.datos&&<Diagnosticos datos={d.datos} onSelect={setPlan}/>}
-    </Card>
-    <HistorialAtencionesPrepago revision={revision}/>
+    <HistorialAtencionesPrepago revision={revision}/></details>
     {atencion&&<RevisarAtencionPrepago key={atencion.idSolicitud+'-'+atencion.versionRevision} item={atencion} onClose={()=>setAtencion(null)} onCambio={recargar}/>}
-    {plan&&<DetallePrepago plan={plan} onClose={()=>setPlan(null)}/>}
   </div>;
 }

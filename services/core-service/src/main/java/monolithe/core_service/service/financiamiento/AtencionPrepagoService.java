@@ -35,6 +35,11 @@ public class AtencionPrepagoService {
     }
 
     @Transactional(readOnly = true)
+    public JsonNode operaciones(long actor) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_operaciones_v1(CAST(? AS bigint))::text",actor);
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode listarFinanzas(long actor) {
         return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_listar_atenciones_v1(CAST(? AS bigint))::text",actor);
     }
