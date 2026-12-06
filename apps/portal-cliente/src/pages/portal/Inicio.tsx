@@ -12,15 +12,18 @@ import {ApiError} from '../../lib/apiClient';
 import type {PortalOperacionReal,PortalResumenReal} from '../../types/portal-resumen';
 import {formatCurrency,formatDate,formatArea} from '../../utils/format';
 import {indicadoresInicio} from '../../utils/indicadoresInicio';
+import {rutaMiLote} from '../../utils/seleccionLote';
 
 const money=(value:number)=>formatCurrency(value);
 function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
   const fin=operacion.financiamiento;
-  return <Card as="section">
+  return <Card as="section" className="relative isolate cursor-pointer transition-shadow hover:border-brass-400 hover:shadow-lg focus-within:border-brass-400">
+    <Link to={rutaMiLote(operacion.id_venta)} aria-label={`Ver mi lote ${operacion.codigo_lote} · ${operacion.codigo_venta}`} className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"/>
     <CardHeader
       title={operacion.proyecto}
       description={`${operacion.codigo_venta} · ${operacion.estado_venta}`}
       icon={<Building2Icon className="h-5 w-5"/>}
+      action={<span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-700">Ver mi lote <ArrowRightIcon className="h-4 w-4"/></span>}
     />
     <div className="grid gap-4 p-4 sm:p-5 2xl:grid-cols-2">
       <div className="space-y-3">
@@ -97,7 +100,7 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
             estado {fin.proximaCuota.estado.toLowerCase()}
           </p>
         </div>
-        <Link to="/portal/cronograma" className="text-sm font-semibold text-ink-700 underline-offset-4 hover:underline">
+        <Link to="/portal/cronograma" className="relative z-20 text-sm font-semibold text-ink-700 underline-offset-4 hover:underline">
           Ver cronograma
         </Link>
       </div>
@@ -142,7 +145,7 @@ export function Inicio() {
   return <div className="min-w-0 space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-3"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[.18em] text-brass-600">Mi espacio MONOLITHE</p><h1 className="mt-1 break-words text-2xl font-bold text-ink-800 sm:text-3xl">{datos?'Bienvenido, '+datos.cliente.nombreMostrar:'Bienvenido a tu portal'}</h1><p className="mt-1 text-sm text-slateux-600">Consulta tus compras, documentos y próximos pagos en un solo lugar.</p></div><span className="rounded-full border border-brass-100 bg-brass-50 px-3 py-1.5 text-xs font-medium text-ink-700">Portal cliente</span></div>
     <ProyectoCarousel/>
-    {!cargando&&!error&&datos&&kpis.length>0&&<div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">{kpis.map(k=>{const Icon=iconos[k.id];return <Card key={k.id} className="flex min-w-0 items-start gap-3 p-4"><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+(k.id==='contado'?'bg-success-50 text-success-700':'bg-brass-50 text-brass-600')}><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs font-medium text-slateux-600">{k.label}</p><p className="mt-1 break-words text-xl font-bold tabular-nums text-ink-800">{k.id==='deuda'?money(k.value):k.value}</p>{k.id==='deuda'&&<p className="mt-1 text-[11px] text-slateux-500">Planes vigentes · saldo confirmado</p>}</div></Card>})}</div>}
+    {!cargando&&!error&&datos&&kpis.length>0&&<div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">{kpis.map(k=>{const Icon=iconos[k.id];return <Card key={k.id} className="flex min-w-0 items-start gap-3 p-4"><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+(k.id==='contado'?'bg-success-50 text-success-700':'bg-brass-50 text-brass-600')}><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs font-medium text-slateux-600">{k.label}</p><p className="mt-1 break-words text-xl font-bold tabular-nums text-ink-800">{k.id==='deuda'?money(k.value):k.value}</p>{k.detalle&&<p className="mt-1 text-[11px] text-slateux-600">{k.detalle}</p>}{k.id==='deuda'&&<p className="mt-1 text-[11px] text-slateux-500">Planes vigentes · saldo confirmado</p>}</div></Card>})}</div>}
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]"><div className="min-w-0 space-y-5">
     {cargando&&(
       <Card as="section" className="p-8">

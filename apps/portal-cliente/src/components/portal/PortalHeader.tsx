@@ -6,6 +6,7 @@ import {clearPortalSession,getPortalRefreshToken,getPortalVisualIdentity} from '
 import {authApi} from '../../lib/apiClient';
 import {portalCoreGet} from '../../lib/portalCoreApi';
 import {navItems} from './PortalSidebar';
+import {rutaMiLote} from '../../utils/seleccionLote';
 import type {PortalResumenReal} from '../../types/portal-resumen';
 import type {PortalVouchersResponse} from '../../types/portal-vouchers';
 import type {PortalDocumentosResponse} from '../../types/portal-documentos-alertas';
@@ -45,7 +46,7 @@ export function PortalHeader({onOpenMenu,menuOpen}:{onOpenMenu:()=>void;menuOpen
    const items:Resultado[]=[];
    if(res.status==='fulfilled')for(const o of res.value.operaciones){
     const titulo=o.proyecto+' · '+o.codigo_lote;
-    items.push({id:'venta-'+o.id_venta,titulo,detalle:o.codigo_venta+' · Mi lote',to:'/portal/lote',busqueda:[titulo,o.codigo_venta,o.numero_lote,o.manzana??''].join(' ')});
+    items.push({id:'venta-'+o.id_venta,titulo,detalle:o.codigo_venta+' · Mi lote',to:rutaMiLote(o.id_venta),busqueda:[titulo,o.codigo_venta,o.numero_lote,o.manzana??''].join(' ')});
     if(o.financiamiento)items.push({id:'plan-'+o.id_venta,titulo:'Cronograma · '+o.codigo_lote,detalle:o.codigo_venta,to:'/portal/cronograma',busqueda:[titulo,o.codigo_venta,'cronograma cuotas financiamiento',o.financiamiento.codigoPlan].join(' ')});
    }
    if(vou.status==='fulfilled')for(const v of vou.value.comprobantes)items.push({id:'voucher-'+v.idVoucher,titulo:v.codigoVoucher,detalle:v.codigoVenta+' · '+v.estadoVoucher,to:'/portal/pagos',busqueda:[v.codigoVoucher,v.codigoVenta,v.numeroOperacion??'',v.nombreArchivo,'pago voucher comprobante'].join(' ')});

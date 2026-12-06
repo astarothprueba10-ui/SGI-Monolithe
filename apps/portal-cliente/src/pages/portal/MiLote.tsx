@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {
   CalendarClockIcon,ClipboardListIcon,FileCheck2Icon,FileLock2Icon,
   LandPlotIcon,MapPinnedIcon,RefreshCwIcon,RulerIcon,ShieldCheckIcon
@@ -13,6 +13,7 @@ import type {
   PortalProyectoDetalle,PortalContratoDetalle
 } from '../../types/portal-lotes-contratos';
 import {formatArea,formatCurrency,formatDate} from '../../utils/format';
+import {seleccionarOperacion} from '../../utils/seleccionLote';
 
 function TextoFecha({fecha}: {fecha:string|null}) {
   return <>{fecha?formatDate(fecha):'No registrada'}</>;
@@ -121,7 +122,7 @@ function Contrato({c}: {c:PortalContratoDetalle}) {
 export function MiLote() {
   const navigate=useNavigate();
   const [respuesta,setRespuesta]=useState<PortalLotesContratosResponse|null>(null);
-  const [elegida,setElegida]=useState<number|null>(null);
+  const [params,setParams]=useSearchParams();
   const [error,setError]=useState<string|null>(null);
   const [cargando,setCargando]=useState(true);
   const [version,setVersion]=useState(0);
@@ -144,7 +145,9 @@ export function MiLote() {
     return()=>controller.abort();
   },[navigate,version]);
   const operaciones=respuesta?.items??[];
-  const actual=operaciones.find(v=>v.idVenta===elegida)??operaciones[0]??null;
+  const solicitada=params.get('venta');
+  const actual=seleccionarOperacion(operaciones,solicitada);
+  const elegir=(id:number)=>{setParams(prev=>{const next=new URLSearchParams(prev);next.set('venta',String(id));return next;});};
   return <div className="space-y-6">
     <PageHeader eyebrow="Expediente inmobiliario"
       title="Mi lote y contratos"
@@ -179,24 +182,26 @@ export function MiLote() {
         </p>
       </Card>
     }
-    {!cargando&&!error&&actual&&<>
-      {operaciones.length>1&&<div className="space-y-2">
+    {!cargando&&!error&&operaciones.length>0&&<>
+      {solicitada!==null&&!actual&&<Card as="section" className="p-4"><p role="alert" className="text-sm text-warn-700">La operación solicitada no está disponible en tu cuenta. Selecciona una de tus compras.</p><Link to="/portal/lote" className="mt-2 inline-block text-sm font-semibold text-ink-700 hover:underline">Ver mi primera operación</Link></Card>}
+      {(operaciones.length>1||!actual)&&<div className="space-y-2">
         <p className="text-xs font-semibold text-ink-700">
           Seleccione una de sus {operaciones.length} operaciones
         </p>
         <div role="group" aria-label="Mis operaciones inmobiliarias"
           className="flex flex-wrap gap-2">
           {operaciones.map(x=><button type="button" key={x.idVenta}
-            aria-pressed={x.idVenta===actual.idVenta}
-            onClick={()=>setElegida(x.idVenta)}
+            aria-pressed={x.idVenta===actual?.idVenta}
+            onClick={()=>elegir(x.idVenta)}
             className={`rounded-field border px-4 py-2 text-xs font-semibold ${
-              x.idVenta===actual.idVenta?
+              x.idVenta===actual?.idVenta?
               'border-ink-800 bg-ink-800 text-white':
               'border-slateux-200 bg-white text-ink-700'}`}>
             {x.codigoVenta} · {x.lote.codigo}
           </button>)}
         </div>
       </div>}
+      {actual&&<>
       <Card as="section" className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -254,6 +259,7 @@ export function MiLote() {
           </div>
         </div>
       </Card>
+      </>}
     </>}
   </div>;
 }

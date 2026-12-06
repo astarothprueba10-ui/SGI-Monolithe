@@ -198,3 +198,33 @@ test('Alerts use real event dates and bounded independently scrolling cards',()=
  assert.match(sql,/'fechaEvento',f\.fecha_evento/);
  assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_alertas_v1\(bigint\) FROM PUBLIC,anon,authenticated/);
 });
+
+
+test('Purchase cards and global search link to the selected owned lot',()=>{
+ const home=read('../src/pages/portal/Inicio.tsx');
+ const lote=read('../src/pages/portal/MiLote.tsx');
+ const selector=read('../src/utils/seleccionLote.ts');
+ const header=read('../src/components/portal/PortalHeader.tsx');
+ const retorno=read('../src/lib/portalReturnPath.ts');
+ assert.match(home,/to=\{rutaMiLote\(operacion\.id_venta\)\}/);
+ assert.match(home,/absolute inset-0 z-10/);
+ assert.match(home,/to="\/portal\/cronograma" className="relative z-20/);
+ assert.match(lote,/params\.get\('venta'\)/);
+ assert.match(lote,/seleccionarOperacion\(operaciones,solicitada\)/);
+ assert.match(lote,/next\.set\('venta',String\(id\)\)/);
+ assert.match(lote,/La operación solicitada no está disponible en tu cuenta/);
+ assert.match(selector,/operaciones\.find\(o=>String\(o\.idVenta\)===solicitada\)\?\?null/);
+ assert.match(header,/to:rutaMiLote\(o\.id_venta\)/);
+ assert.ok(retorno.includes("path==='/portal/lote'"));
+});
+
+test('Lot count includes pending linked purchases but excludes cancelled and keeps real financing scope',()=>{
+ const kpi=read('../src/utils/indicadoresInicio.ts');
+ assert.match(kpi,/\['PENDIENTE','CONFIRMADA','CONTRATADA','COMPLETADA'\]\.includes\(o\.estado_venta\)/);
+ assert.match(kpi,/const adquiridas=vinculadas\.filter/);
+ assert.match(kpi,/const lotes=vinculadas\.length/);
+ assert.match(kpi,/const pendientes=vinculadas\.length-adquiridas\.length/);
+ assert.match(kpi,/const planes=adquiridas\.flatMap/);
+ assert.match(kpi,/const contado=adquiridas\.filter/);
+ assert.match(kpi,/detalle:detalleLotes/);
+});
