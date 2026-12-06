@@ -84,7 +84,7 @@ BEGIN
  SELECT id_estado_cuota INTO STRICT cuota_sust FROM public.cfg_estados_cuota WHERE codigo='SUSTITUIDA' AND activo;
  IF (s.estado_plan->>'id_estado_plan_pago')::integer IS DISTINCT FROM estado_activo
  OR (s.estado_plan->>'es_vigente')::boolean IS DISTINCT FROM true
- OR pp.id_estado_plan_pago IS DISTINCT FROM CASE WHEN x.id_plan_nuevo IS NULL THEN estado_completo ELSE estado_sust END
+ OR pp.id_estado_plan_pago IS DISTINCT FROM (CASE WHEN x.id_plan_nuevo IS NULL THEN estado_completo ELSE estado_sust END)
  OR pp.es_vigente IS DISTINCT FROM (x.id_plan_nuevo IS NULL)
  OR pp.capital_financiado IS DISTINCT FROM (s.estado_plan->>'capital_financiado')::numeric
  OR pp.capital_apertura_prepago IS DISTINCT FROM (s.estado_plan->>'capital_apertura_prepago')::numeric
@@ -102,8 +102,8 @@ BEGIN
  PERFORM sgi_finanzas_privado.fn_prepago_validar_cuotas_restauracion_v1(s.cuotas,cuotas);
  FOR c IN SELECT value FROM jsonb_array_elements(s.cuotas) LOOP
   SELECT q.id_estado_cuota INTO STRICT actual_estado FROM public.pag_cuotas q WHERE q.id_cuota=(c->>'idCuota')::bigint;
-  IF actual_estado IS DISTINCT FROM CASE WHEN public.fn_fin_saldo_cuota_confirmado_v1((c->>'idCuota')::bigint)=(c->>'importe')::numeric
-    THEN cuota_sust ELSE (c->>'idEstado')::integer END
+  IF actual_estado IS DISTINCT FROM (CASE WHEN public.fn_fin_saldo_cuota_confirmado_v1((c->>'idCuota')::bigint)=(c->>'importe')::numeric
+    THEN cuota_sust ELSE (c->>'idEstado')::integer END)
   THEN RAISE EXCEPTION 'PREPAGO_CONFLICTO|Estado de cuota anterior distinto.'; END IF;
  END LOOP;
  IF x.id_plan_nuevo IS NOT NULL THEN
