@@ -64,7 +64,10 @@ export function PortalHeader({onOpenMenu,menuOpen}:{onOpenMenu:()=>void;menuOpen
  };
  return <header className="sticky top-0 z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-slateux-200 bg-white px-3 py-2.5 sm:px-5 lg:flex-nowrap lg:gap-4">
   <button type="button" onClick={onOpenMenu} aria-label="Abrir navegación" aria-expanded={menuOpen} aria-controls="portal-mobile-navigation" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slateux-200 text-ink-700 lg:hidden"><MenuIcon className="h-5 w-5"/></button>
-  <div ref={searchRoot} className="relative min-w-0 flex-1 lg:max-w-xl">
+  <nav aria-label="Migaja de pan" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-slateux-600 lg:flex-none">
+   <Link to="/portal" className="shrink-0 font-medium text-ink-700 hover:underline">Portal</Link><ChevronRightIcon className="h-3 w-3 shrink-0 text-brass-500"/><span aria-current="page" className="truncate font-semibold text-ink-800">{seccion}</span>
+  </nav>
+  <div ref={searchRoot} className="relative order-last w-full min-w-0 lg:order-none lg:ml-auto lg:w-auto lg:flex-1 lg:max-w-xl">
    <SearchIcon className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slateux-400"/>
    <input ref={input} type="search" aria-label="Buscador global del portal" placeholder="Buscar lote, pago, documento…" value={query} onFocus={()=>setBuscar(true)} onChange={e=>{setQuery(e.target.value);setBuscar(true)}} onKeyDown={e=>{if(e.key==='Enter'&&resultados[0]){e.preventDefault();ir(resultados[0])}}} className="h-10 w-full rounded-md border border-slateux-200 bg-slateux-50 pl-9 pr-3 text-sm text-ink-800 placeholder:text-slateux-500 focus:border-ink-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brass-400/40 md:pr-16"/>
    <kbd className="pointer-events-none absolute right-3 top-2.5 hidden rounded border border-slateux-200 bg-white px-1.5 text-xs text-slateux-500 md:block">Ctrl K</kbd>
@@ -76,9 +79,6 @@ export function PortalHeader({onOpenMenu,menuOpen}:{onOpenMenu:()=>void;menuOpen
     {!cargando&&parcial&&<p role="status" className="px-3 py-2 text-xs text-warn-700">Algunos datos no están disponibles. Prueba nuevamente.</p>}
    </section>}
   </div>
-  <nav aria-label="Migaja de pan" className="order-last flex w-full min-w-0 items-center gap-1.5 text-xs text-slateux-600 sm:order-none sm:ml-auto sm:w-auto">
-   <Link to="/portal" className="shrink-0 font-medium text-ink-700 hover:underline">Portal</Link><ChevronRightIcon className="h-3 w-3 shrink-0 text-brass-500"/><span aria-current="page" className="truncate font-semibold text-ink-800">{seccion}</span>
-  </nav>
   <PortalNotificationsBell/>
   <div ref={profileRoot} className="relative shrink-0">
    <button type="button" aria-label="Menú de cuenta" aria-expanded={perfil} onClick={()=>setPerfil(x=>!x)} className="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-ink-800 hover:bg-slateux-50 focus-visible:ring-2 focus-visible:ring-brass-400">

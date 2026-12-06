@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {
   Building2Icon,CalendarClockIcon,ChartNoAxesCombinedIcon,CheckCircle2Icon,WalletIcon,MapPinnedIcon,ArrowRightIcon,
-  FileTextIcon,RefreshCwIcon,ShieldCheckIcon
+  FileTextIcon
 } from 'lucide-react';
 import {ProyectoCarousel} from '../../components/portal/ProyectoCarousel';
 import {AlertasPanel} from '../../components/portal/AlertasPanel';
@@ -11,6 +11,7 @@ import {portalCoreGet} from '../../lib/portalCoreApi';
 import {ApiError} from '../../lib/apiClient';
 import type {PortalOperacionReal,PortalResumenReal} from '../../types/portal-resumen';
 import {formatCurrency,formatDate,formatArea} from '../../utils/format';
+import {indicadoresInicio} from '../../utils/indicadoresInicio';
 
 const money=(value:number)=>formatCurrency(value);
 function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
@@ -132,26 +133,16 @@ export function Inicio() {
         setError(e instanceof Error?e.message:'No fue posible consultar sus operaciones.');
       })
       .finally(()=>{if(!controller.signal.aborted)setCargando(false);});
-    return()=>controller.abort();
+    const foco=()=>setVersion(v=>v+1);
+    window.addEventListener('focus',foco);
+    return()=>{controller.abort();window.removeEventListener('focus',foco)};
   },[navigate,version]);
-  const activas=(datos?.operaciones??[]).filter(o=>o.estado_venta!=='ANULADA');
-  const planes=activas.filter(o=>o.financiamiento!=null&&o.modalidad!=='CONTADO');
-  const completas=activas.filter(o=>o.modalidad==='CONTADO'&&o.pago_contado_completo===true);
+  const kpis=indicadoresInicio(datos?.operaciones??[]);
+  const iconos={lotes:MapPinnedIcon,contado:CheckCircle2Icon,financiamiento:ChartNoAxesCombinedIcon,deuda:WalletIcon,cuotas:CalendarClockIcon};
   return <div className="min-w-0 space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-3"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[.18em] text-brass-600">Mi espacio MONOLITHE</p><h1 className="mt-1 break-words text-2xl font-bold text-ink-800 sm:text-3xl">{datos?'Bienvenido, '+datos.cliente.nombreMostrar:'Bienvenido a tu portal'}</h1><p className="mt-1 text-sm text-slateux-600">Consulta tus compras, documentos y próximos pagos en un solo lugar.</p></div><span className="rounded-full border border-brass-100 bg-brass-50 px-3 py-1.5 text-xs font-medium text-ink-700">Portal cliente</span></div>
     <ProyectoCarousel/>
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-slateux-200 bg-white px-4 py-3">
-      <span className="flex items-center gap-2 text-xs text-slateux-600">
-        <ShieldCheckIcon className="h-4 w-4"/>
-        Solo operaciones vinculadas a la cuenta autenticada.
-        Los pagos pendientes de aprobación no reducen el saldo.
-      </span>
-      <button type="button" disabled={cargando} onClick={()=>setVersion(x=>x+1)}
-        className="inline-flex min-h-10 items-center gap-2 rounded-field bg-ink-800 px-3 py-2 text-xs font-semibold text-white hover:bg-ink-700 disabled:opacity-50">
-        <RefreshCwIcon className="h-4 w-4"/>Actualizar
-      </button>
-    </div>
-    {!cargando&&!error&&datos&&<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[{label:'Compras no anuladas',value:activas.length,Icon:MapPinnedIcon},{label:'Financiamientos vigentes',value:planes.length,Icon:CalendarClockIcon},{label:'Contado acreditado',value:completas.length,Icon:CheckCircle2Icon}].map(({label,value,Icon})=><Card key={label} className="flex min-w-0 items-center gap-3 p-4"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass-50 text-brass-600"><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs text-slateux-600">{label}</p><p className="text-2xl font-bold tabular-nums text-ink-800">{value}</p></div></Card>)}</div>}
+    {!cargando&&!error&&datos&&kpis.length>0&&<div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">{kpis.map(k=>{const Icon=iconos[k.id];return <Card key={k.id} className="flex min-w-0 items-start gap-3 p-4"><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+(k.id==='contado'?'bg-success-50 text-success-700':'bg-brass-50 text-brass-600')}><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs font-medium text-slateux-600">{k.label}</p><p className="mt-1 break-words text-xl font-bold tabular-nums text-ink-800">{k.id==='deuda'?money(k.value):k.value}</p>{k.id==='deuda'&&<p className="mt-1 text-[11px] text-slateux-500">Planes vigentes · saldo confirmado</p>}</div></Card>})}</div>}
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]"><div className="min-w-0 space-y-5">
     {cargando&&(
       <Card as="section" className="p-8">
@@ -171,19 +162,7 @@ export function Inicio() {
     )}
     {!cargando&&!error&&datos&&(
       <>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-ink-800">
-              {datos.cliente.nombreMostrar}
-            </h2>
-            <p className="text-xs text-slateux-500">
-              {datos.operaciones.length} operaciones asociadas · consulta {formatDate(datos.fechaConsulta)}
-            </p>
-          </div>
-          <span className="flex items-center gap-2 text-xs text-slateux-500">
-            <FileTextIcon className="h-4 w-4"/>Moneda: soles (PEN)
-          </span>
-        </div>
+        <h2 className="text-lg font-semibold text-ink-800">Mis compras</h2>
         {datos.operaciones.length===0?(
           <Card as="section" className="p-7">
             <h3 className="text-base font-semibold text-ink-800">

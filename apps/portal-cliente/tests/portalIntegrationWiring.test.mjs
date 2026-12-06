@@ -164,3 +164,37 @@ test('Header searches private data exclusively through Core and exposes account 
   assert.match(home,/<aside[\s\S]*<AlertasPanel\/>/);
   assert.match(carousel,/Imagen referencial del proyecto/);
 });
+
+
+test('Home displays only applicable positive KPIs and avoids redundant summary',()=>{
+ const home=read('../src/pages/portal/Inicio.tsx');
+ const kpi=read('../src/utils/indicadoresInicio.ts');
+ assert.match(home,/indicadoresInicio\(datos\?\.operaciones/);
+ for(const label of ['Lotes adquiridos','Contado acreditado','Financiamiento vigente','Deuda actual','Cuotas restantes'])assert.ok(kpi.includes(label));
+ assert.match(kpi,/k\.value>0/);
+ assert.match(kpi,/p\.saldoTotal/);
+ assert.match(kpi,/p\.numeroCuotas-p\.cuotasPagadas/);
+ assert.match(kpi,/o\.pago_contado_completo===true/);
+ assert.doesNotMatch(home,/operaciones asociadas · consulta|Moneda: soles|Solo operaciones vinculadas a la cuenta autenticada/);
+});
+
+test('Header orders breadcrumb before search; carousel rotates with pause',()=>{
+ const header=read('../src/components/portal/PortalHeader.tsx');
+ const carousel=read('../src/components/portal/ProyectoCarousel.tsx');
+ assert.ok(header.indexOf('aria-label="Migaja de pan"')<header.indexOf('aria-label="Buscador global del portal"'));
+ assert.match(carousel,/setTimeout\([\s\S]*?,10000\)/);
+ assert.match(carousel,/clearTimeout/);
+ assert.match(carousel,/Pausar carrusel/);
+});
+
+test('Alerts use real event dates and bounded independently scrolling cards',()=>{
+ const panel=read('../src/components/portal/AlertasPanel.tsx');
+ const sql=read('../../../database/migrations/222_portal_alertas_fecha_evento_v1.sql');
+ assert.match(panel,/fechaValida\(a\.fechaEvento\)/);
+ assert.match(panel,/Sin fecha registrada/);
+ assert.match(panel,/max-h-\[min\(64vh,520px\)\] overflow-y-auto overscroll-contain/);
+ assert.match(panel,/line-clamp-2/);
+ assert.match(panel,/aria-expanded/);
+ assert.match(sql,/'fechaEvento',f\.fecha_evento/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_alertas_v1\(bigint\) FROM PUBLIC,anon,authenticated/);
+});

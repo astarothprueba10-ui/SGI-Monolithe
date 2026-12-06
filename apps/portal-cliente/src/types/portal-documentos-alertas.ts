@@ -36,6 +36,8 @@ export interface PortalAlertaReal {
   detalle: string;
   ruta: '/portal/cronograma'|'/portal/pagos'|'/portal/documentos'|`/portal/pagos?reintento=${number}`;
   accion: string;
+  /** Fecha de vencimiento, revisión/registro o publicación (según tipo). */
+  fechaEvento?: string | null;
 }
 export interface PortalAlertasResponse {
   items: PortalAlertaReal[];
