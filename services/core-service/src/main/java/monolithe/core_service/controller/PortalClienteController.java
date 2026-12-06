@@ -109,6 +109,13 @@ public class PortalClienteController {
                 .body(service.lotesContratosPrivados(obtenerActor(jwt)));
     }
 
+    @GetMapping("/proyectos/{idProyecto}/plano")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> plano(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idProyecto) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(service.planoPrivado(obtenerActor(jwt),idProyecto));
+    }
+
     @GetMapping("/resumen")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> resumen(@AuthenticationPrincipal Jwt jwt) {

@@ -1943,6 +1943,10 @@ export function Sales() {
       {tab === 'Contratos' && (
         <Gate permission="sales.view">
           <ContratosPendientesPanel />
+          <details className="mt-5 rounded-xl border border-brand-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-brand-900">Publicación de contratos y anexos al Portal Cliente</summary>
+            <div className="mt-4"><DocumentacionContratosPanel /></div>
+          </details>
         </Gate>
       )}
 

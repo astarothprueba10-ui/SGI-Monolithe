@@ -2213,6 +2213,23 @@ public class CrmVentaService {
     }
 
     @Transactional(readOnly = true)
+    public JsonNode documentosPortal(Long actor,Long idContrato) {
+        validarActor(actor);
+        if(idContrato==null||idContrato<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Contrato inválido.");
+        return ejecutar("SELECT public.sp_crm_documentos_portal_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,idContrato);
+    }
+
+    @Transactional
+    public JsonNode publicarDocumentoPortal(Long actor,Long idContrato,String tipo,Long idDocumento,Boolean publicar,String motivo) {
+        validarActor(actor);
+        if(idContrato==null||idContrato<=0||idDocumento==null||idDocumento<=0||publicar==null
+                ||(!"CONTRATO".equals(tipo)&&!"ANEXO".equals(tipo))||motivo==null||motivo.trim().length()<5||motivo.length()>500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de publicación inválidos.");
+        return ejecutar("SELECT public.sp_crm_publicar_documento_portal_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",
+                actor,idContrato,tipo,idDocumento,publicar,motivo.trim());
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode listarContratosDocumentacion(
             Long actor,
             String busqueda,

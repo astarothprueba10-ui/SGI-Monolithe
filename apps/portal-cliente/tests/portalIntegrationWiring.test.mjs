@@ -243,5 +243,31 @@ test('My lot uses concise labels, lot-only selectors and signature date without 
  assert.doesNotMatch(lote,/Fecha de emisión|Inicio de vigencia|Fin de vigencia|Las fechas del proyecto son estimaciones registradas/);
  assert.match(lote,/firmadoVigente=tieneFirma&&c\.estado==='VIGENTE'/);
  assert.match(lote,/Los documentos de este contrato aún no están disponibles en el portal/);
- assert.match(lote,/La visualización interactiva del plano aún no está habilitada/);
+ assert.match(lote,/<VisorPlanoLote idProyecto=\{actual\.proyecto\.idProyecto\}/);
+});
+
+
+test('Project viewer uses own project endpoint, geometry by lot code and no injected SVG',()=>{
+ const v=read('../src/components/portal/VisorPlanoLote.tsx');
+ const sql=read('../../../database/migrations/224_portal_plano_referencial_v1.sql');
+ assert.match(v,/portalCoreGet<Plano>\('\/portal-cliente\/proyectos\/'/);
+ assert.match(v,/e\.codigoLote===lote\.codigo/);
+ assert.match(v,/figuras\.length===1/);
+ assert.match(v,/no reemplaza el plano oficial firmado/);
+ assert.doesNotMatch(v,/dangerouslySetInnerHTML|supabase\.rpc/);
+ assert.match(sql,/sp_portal_cliente_lotes_contratos_v1\(p_actor\)/);
+ assert.match(sql,/idProyecto'\)::bigint=p_proyecto/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_plano_v1/);
+});
+test('Publication requires scoped permission, verified PDF and auditable action',()=>{
+ const sql=read('../../../database/migrations/223_portal_publicacion_documental_v1.sql');
+ assert.match(sql,/sales\.contract_scope_all/);
+ assert.match(sql,/sales\.edit/);
+ assert.match(sql,/sp_crm_listar_anexos_contrato_v1\(p_actor,p_contrato\)/);
+ assert.match(sql,/c\.fecha_firma IS NOT NULL/);
+ assert.match(sql,/o\.archived_at IS NULL/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/INSERT INTO public\.ven_publicacion_portal_auditoria/);
+ assert.match(sql,/ENABLE ROW LEVEL SECURITY/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_crm_publicar_documento_portal_v1/);
 });

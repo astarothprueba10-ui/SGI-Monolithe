@@ -1276,6 +1276,26 @@ public class CrmVentaController {
                                 idContrato);
         }
 
+        @GetMapping("/contratos/{idContrato}/publicacion-portal")
+        @PreAuthorize("hasAuthority('sales.view')")
+        public JsonNode documentosPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idContrato) {
+                return service.documentosPortal(obtenerActor(jwt),idContrato);
+        }
+
+        @PostMapping("/contratos/{idContrato}/publicacion-portal")
+        @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.edit') and hasAuthority('sales.contract_scope_all')")
+        public JsonNode publicarDocumentoPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idContrato,
+                @Valid @RequestBody PublicacionPortalRequest request) {
+                return service.publicarDocumentoPortal(obtenerActor(jwt),idContrato,request.tipo(),
+                        request.idDocumento(),request.publicar(),request.motivo());
+        }
+
+        public record PublicacionPortalRequest(
+                @jakarta.validation.constraints.NotBlank String tipo,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idDocumento,
+                @jakarta.validation.constraints.NotNull Boolean publicar,
+                @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=500) String motivo) {}
+
         @GetMapping("/contratos/documentacion")
         @PreAuthorize("hasAuthority('sales.view')")
         public JsonNode listarContratosDocumentacion(

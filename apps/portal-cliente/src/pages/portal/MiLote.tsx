@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {
   CheckCircle2Icon,ClipboardListIcon,FileCheck2Icon,FileLock2Icon,
-  LandPlotIcon,MapPinnedIcon,RefreshCwIcon,RulerIcon
+  LandPlotIcon,MapPinnedIcon,RefreshCwIcon
 } from 'lucide-react';
 import {PageHeader} from '../../components/portal/PageHeader';
 import {Card,CardHeader} from '../../components/ui/Card';
@@ -14,6 +14,7 @@ import type {
 } from '../../types/portal-lotes-contratos';
 import {formatArea,formatCurrency,formatDate} from '../../utils/format';
 import {seleccionarOperacion} from '../../utils/seleccionLote';
+import {VisorPlanoLote} from '../../components/portal/VisorPlanoLote';
 
 function TextoFecha({fecha}: {fecha:string|null}) {
   return <>{fecha?formatDate(fecha):'No registrada'}</>;
@@ -216,19 +217,7 @@ export function MiLote() {
             {actual.contratos.map(c=><Contrato key={c.idContrato} c={c}/>)}
           </ul>}
       </Card>
-      <Card as="section" className="p-5">
-        <div className="flex items-start gap-3">
-          <RulerIcon className="mt-1 h-5 w-5 shrink-0 text-slateux-500"/>
-          <div>
-            <h3 className="text-sm font-semibold text-ink-800">
-              Plano del lote
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slateux-600">
-              La visualización interactiva del plano aún no está habilitada. Puedes consultar las dimensiones registradas en la ficha de tu lote.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <VisorPlanoLote idProyecto={actual.proyecto.idProyecto} lote={actual.lote}/>
       </>}
     </>}
   </div>;

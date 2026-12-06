@@ -118,6 +118,15 @@ public class PortalClienteService {
                 """,tipo,idDocumento);
     }
 
+    @Transactional(readOnly = true)
+    public JsonNode planoPrivado(Long actor,Long idProyecto) {
+        if (idProyecto == null || idProyecto <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Proyecto inválido.");
+        }
+        return consultarPrivado(actor,
+                "SELECT public.sp_portal_cliente_plano_v1(CAST(? AS bigint),CAST(? AS bigint))::text",idProyecto);
+    }
+
     private JsonNode consultarPrivado(Long actor, String consulta, Object... parametros) {
         if (actor == null || actor <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,

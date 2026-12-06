@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Gate } from '../auth/PermissionRoute';
+import {PublicacionPortalPanel} from './PublicacionPortalPanel';
 import {
   crmBackend,
   type CrmAnexoContrato,
@@ -451,6 +452,7 @@ export function AnexosContratoPanel({
         </button>
       </div>
 
+      <PublicacionPortalPanel idContrato={idContrato} onUpdated={()=>setRevision(v=>v+1)}/>
       {cargando ? (
         <p role="status" className="py-5 text-center text-sm text-brand-600">Consultando anexos...</p>
       ) : error ? (
