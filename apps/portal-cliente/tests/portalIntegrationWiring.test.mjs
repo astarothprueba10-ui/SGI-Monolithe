@@ -228,3 +228,20 @@ test('Lot count includes pending linked purchases but excludes cancelled and kee
  assert.match(kpi,/const contado=adquiridas\.filter/);
  assert.match(kpi,/detalle:detalleLotes/);
 });
+
+
+test('My lot uses concise labels, lot-only selectors and signature date without changing contracts',()=>{
+ const lote=read('../src/pages/portal/MiLote.tsx');
+ assert.match(lote,/description="Detalles de las operaciones vinculadas"/);
+ assert.doesNotMatch(lote,/Acceso privado\. Los contratos|>Actualizar</);
+ assert.match(lote,/x\.lote\.manzana\?\?x\.lote\.codigoManzana/);
+ assert.match(lote,/Lote \{x\.lote\.numero\}/);
+ assert.doesNotMatch(lote,/\{x\.codigoVenta\} · \{x\.lote\.codigo\}/);
+ assert.match(lote,/aria-pressed=\{x\.idVenta===actual\?\.idVenta\}/);
+ assert.match(lote,/description="Estados y Fechas del expediente"/);
+ assert.match(lote,/Fecha de firma/);
+ assert.doesNotMatch(lote,/Fecha de emisión|Inicio de vigencia|Fin de vigencia|Las fechas del proyecto son estimaciones registradas/);
+ assert.match(lote,/firmadoVigente=tieneFirma&&c\.estado==='VIGENTE'/);
+ assert.match(lote,/Los documentos de este contrato aún no están disponibles en el portal/);
+ assert.match(lote,/La visualización interactiva del plano aún no está habilitada/);
+});
