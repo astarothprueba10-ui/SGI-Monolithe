@@ -85,7 +85,7 @@ export function Pagos() {
       <p className="flex items-center gap-2 text-xs text-slateux-600">
         <ShieldCheckIcon className="h-4 w-4" />Acceso privado · Compras vinculadas a su identidad
       </p>
-      <Button variant="secondary" size="sm" disabled={cargando}
+      <Button variant="secondary" size="sm" disabled={cargando || bloqueado}
         onClick={() => setVersion(v => v + 1)} icon={<RefreshCwIcon className="h-4 w-4" />}>
         Actualizar
       </Button>
@@ -105,7 +105,7 @@ export function Pagos() {
           Su cuenta no tiene operaciones que permitan presentar un comprobante.
         </p>
       </Card>}
-    {!cargando && !error && datos && datos.operaciones.length > 0 && <>
+    {!error && datos && datos.operaciones.length > 0 && <>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-field border border-slateux-200 bg-white p-4">
           <p className="text-xs text-slateux-500">En revisión</p>
@@ -179,7 +179,7 @@ export function Pagos() {
         </Card>
         <div ref={formulario} className="space-y-2">
           {reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1);}}>Volver al formulario general</Button>}
-          <RegistrarPagoForm key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado}
+          <RegistrarPagoForm key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando}
             onRegistrado={() => setVersion(v => v + 1)} />
         </div>
       </div>

@@ -110,3 +110,30 @@ test('Portal recovery uses client document, private registered email and OTP', (
   assert.match(reset, /'\/reset-password\/confirm'/);
   assert.match(reset, /clearPortalSession\(\)/);
 });
+
+
+test('Payment form prevents overlapping submissions and keeps the uploaded reference on retry', () => {
+  const form = read('../src/components/portal/RegistrarPagoForm.tsx');
+  const page = read('../src/pages/portal/Pagos.tsx');
+  assert.match(form, /const enCurso = useRef\(false\)/);
+  assert.match(form, /if \(enCurso\.current \|\| ocupado \|\| \(!pendiente && \(!puedeCargar \|\| actualizando\)\)\) return;\s*enCurso\.current = true/);
+  assert.match(form, /let cargaPendiente = pendiente;\s*if \(!cargaPendiente\)/);
+  assert.match(form, /setPendiente\(cargaPendiente\)/);
+  assert.match(form, /idCarga: cargaPendiente\.idCarga/);
+  assert.match(form, /finally \{\s*enCurso\.current = false/);
+  assert.match(form, /disabled=\{ocupado \|\| \(!pendiente && \(!puedeCargar \|\| actualizando\)\)\}/);
+  assert.match(page, /disabled=\{cargando \|\| bloqueado\}/);
+  assert.match(page, /\{!error && datos && datos\.operaciones\.length > 0 && <>/);
+  assert.match(page, /actualizando=\{cargando\}/);
+});
+
+test('Payment form offers only destinations with outstanding balance and preserves rejected destination', () => {
+  const form = read('../src/components/portal/RegistrarPagoForm.tsx');
+  assert.match(form, /cuotas\.filter\(c => c\.saldo > 0\)/);
+  assert.match(form, /reintento \? destinoSolicitado/);
+  assert.match(form, /destinoSolicitado === 'CUOTA' && !cuotasDisponibles\.length && tieneInicial \? 'INICIAL'/);
+  assert.match(form, /destinoSolicitado === 'INICIAL' && !tieneInicial && cuotasDisponibles\.length \? 'CUOTA'/);
+  assert.match(form, /value="CUOTA" disabled=\{!cuotasDisponibles\.length\}/);
+  assert.match(form, /value="INICIAL" disabled=\{!tieneInicial\}/);
+  assert.match(form, /disabled=\{!!reintento\}/);
+});
