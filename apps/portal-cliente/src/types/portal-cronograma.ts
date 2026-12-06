@@ -47,6 +47,13 @@ export interface PortalCronogramaOperacion {
   proyecto: string;
   manzana: string | null;
   numeroLote: string;
+  modalidad?: string | null;
+  estadoVenta?: string | null;
+  precioVenta?: number | null;
+  montoContadoAcreditado?: number | null;
+  pagoContadoCompleto?: boolean;
+  estadoPlan?: 'ACTIVO' | 'COMPLETADO' | null;
+  reservaConfirmada?: number | null;
   financiamiento: PortalFinanciamientoReal | null;
   cuotas: PortalCuotaReal[];
   resumenEstados: PortalResumenEstados;

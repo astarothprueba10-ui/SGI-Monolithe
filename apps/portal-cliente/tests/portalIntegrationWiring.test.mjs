@@ -305,3 +305,25 @@ test('Desktop sidebar collapses with persisted width and accessible icon navigat
  assert.match(layout,/<PortalSidebar onNavigate=\{\(\) => setMenuOpen\(false\)\} \/>/);
  assert.match(logo,/!compact&&/);
 });
+
+
+test('Schedule uses private confirmed balances and stable background refresh',()=>{
+ const c=read('../src/pages/portal/Cronograma.tsx');
+ const u=read('../src/utils/cronogramaReal.ts');
+ const sql=read('../../../database/migrations/225_portal_cronograma_estado_financiero_v1.sql');
+ assert.match(c,/Información contractual y aplicaciones confirmadas\."/);
+ assert.doesNotMatch(c,/Consulta privada ·|Cuotas parciales|Inicial por conciliar|Vencen en 7 días/);
+ assert.match(c,/Inicial Conciliada/);
+ assert.match(c,/Reserva acreditada/);
+ assert.match(c,/Pago sin Saldo Pendiente/);
+ assert.match(c,/setInterval\(actualizar,30000\)/);
+ assert.doesNotMatch(c,/addEventListener\('focus'/);
+ assert.match(c,/mostrarInicial/);
+ assert.match(u,/pagoContadoCompleto===true&&saldo===0/);
+ assert.match(u,/cuotas\.every\(c=>c\.estadoCalculado==='PAGADA'/);
+ assert.match(sql,/sp_portal_cliente_resumen_v1\(p_actor\)/);
+ assert.match(sql,/ep\.codigo='COMPLETADO'/);
+ assert.match(sql,/fn_fin_saldo_cuota_confirmado_v1/);
+ assert.match(sql,/ep\.codigo='CONFIRMADO'/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_portal_cliente_cronograma_v1/);
+});
