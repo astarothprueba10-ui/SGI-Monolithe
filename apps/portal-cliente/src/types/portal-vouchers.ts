@@ -15,6 +15,7 @@ export interface PortalOpcionOperacion {
   manzana: string | null;
   numeroLote: string;
   planActivo: boolean;
+  idPlan?: number | null;
   saldoInicial: number;
   cuotas: PortalOpcionCuota[];
 }
@@ -28,7 +29,10 @@ export interface PortalVoucher {
   codigoVoucher: string;
   idVenta: number;
   codigoVenta: string;
-  destino: DestinoVoucher;
+  destino: DestinoVoucher | 'PREPAGO';
+  idPlan?: number | null;
+  idCuota?: number | null;
+  estadoPrepago?: 'APLICADA' | 'REVERTIDA' | null;
   numeroCuota: number | null;
   monto: number;
   metodoPago: string;

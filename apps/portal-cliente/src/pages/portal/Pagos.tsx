@@ -1,3 +1,4 @@
+import {destinoReintentoSeguro} from '../../utils/estadoFinancieroPrepago';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate,useLocation } from 'react-router-dom';
 import { AlertTriangleIcon, CheckCircle2Icon, RefreshCwIcon, ReceiptTextIcon, ShieldCheckIcon } from 'lucide-react';
@@ -7,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardHeader } from '../../components/ui/Card';
 import { portalCoreGet } from '../../lib/portalCoreApi';
 import { ApiError } from '../../lib/apiClient';
-import type { PortalVoucher, PortalVouchersResponse } from '../../types/portal-vouchers';
+import type { DestinoVoucher,PortalVoucher, PortalVouchersResponse } from '../../types/portal-vouchers';
 import { formatCurrency, formatDate } from '../../utils/format';
 
 const tonos: Record<PortalVoucher['estadoVoucher'], string> = {
@@ -27,7 +28,7 @@ export function Pagos() {
   const formulario=useRef<HTMLDivElement>(null);
   const enlaceProcesado=useRef('');
   const [bloqueado,setBloqueado]=useState(false);
-  const [reintento,setReintento]=useState<{idVenta:number;destino:PortalVoucher['destino'];idCuota:number|null;motivo:string}|undefined>();
+  const [reintento,setReintento]=useState<{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string}|undefined>();
   const [intento,setIntento]=useState(0);
   const [datos, setDatos] = useState<PortalVouchersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,12 +59,7 @@ export function Pagos() {
   const visibles = useMemo(() => comprobantes.filter(c =>
     venta === 'TODAS' || String(c.idVenta) === venta
   ), [comprobantes, venta]);
-  const destinoReintento=(v:PortalVoucher)=>{
-    const op=datos?.operaciones.find(o=>o.idVenta===v.idVenta&&o.planActivo);
-    const cuota=op?.cuotas.find(c=>c.numero===v.numeroCuota);
-    if(v.estadoVoucher!=='RECHAZADO'||!op||(v.destino==='CUOTA'?(!cuota||cuota.saldo<=0):op.saldoInicial<=0))return undefined;
-    return {idVenta:v.idVenta,destino:v.destino,idCuota:cuota?.idCuota??null,motivo:v.motivoRechazo??'Consulta con Finanzas.'};
-  };
+  const destinoReintento=(v:PortalVoucher)=>destinoReintentoSeguro(v,datos?.operaciones??[]);
   const abrirReintento=(v:PortalVoucher)=>{
     const d=destinoReintento(v);if(!d||bloqueado)return;
     setReintento(d);setIntento(n=>n+1);formulario.current?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -148,7 +144,7 @@ export function Pagos() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink-800">
-                      {p.destino === 'INICIAL' ? 'Inicial adicional' : 'Cuota ' + (p.numeroCuota ?? '—')}
+                      {p.destino==='PREPAGO'?'Amortización anticipada':p.destino === 'INICIAL' ? 'Inicial adicional' : 'Cuota ' + (p.numeroCuota ?? '—')}
                       {' · '}{formatCurrency(p.monto)}
                     </p>
                     <p className="mt-1 text-xs text-slateux-600">
@@ -163,6 +159,7 @@ export function Pagos() {
                     {etiquetas[p.estadoVoucher]}
                   </span>
                 </div>
+                {p.estadoPrepago==='REVERTIDA'&&<p className="mt-2 rounded-field bg-warn-50 p-3 text-xs text-warn-700">Imputación rectificada. El ingreso se conserva y requiere nueva conciliación; no representa una devolución.</p>}
                 {p.estadoVoucher === 'APROBADO' && <p className="mt-3 flex items-start gap-2 text-xs text-success-700">
                   <CheckCircle2Icon className="h-4 w-4 shrink-0" />
                   Aprobado por Finanzas. Importe aplicado: {formatCurrency(p.montoAplicado)}.

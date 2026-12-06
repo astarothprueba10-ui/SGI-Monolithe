@@ -1,3 +1,4 @@
+import {descargarResumenAtencion} from './descargarResumenAtencion';
 import {useEffect,useState,useRef} from 'react';
 import {Card,CardHeader} from '../ui/Card';
 import {Button} from '../ui/Button';
@@ -8,7 +9,7 @@ import {ApiError} from '../../lib/apiClient';
 import type {AtencionPrepago,SolicitudAtencion,ModalidadPrepago} from '../../types/portal-prepago';
 import {montoSolicitud} from '../../utils/prepago';
 
-export function SeguimientoPrepago({idVenta,modo,monto,valido,permitido}:{idVenta:number;modo:ModalidadPrepago;monto:string;valido:boolean;permitido:boolean}) {
+export function SeguimientoPrepago({idVenta,codigoVenta,modo,monto,valido,permitido}:{idVenta:number;codigoVenta:string;modo:ModalidadPrepago;monto:string;valido:boolean;permitido:boolean}) {
  const [items,setItems]=useState<AtencionPrepago[]|null>(null);
  const [revision,setRevision]=useState(0);
  const [error,setError]=useState<string|null>(null);
@@ -51,6 +52,7 @@ export function SeguimientoPrepago({idVenta,modo,monto,valido,permitido}:{idVent
  <span className={'rounded-full px-2.5 py-1 text-xs font-semibold '+(atencionAbierta(a)?'bg-warn-50 text-warn-700':'bg-slateux-100 text-slateux-700')}>{estadosAtencion[a.estado]}</span></div>
  <p className="mt-2 text-xs text-slateux-600">{a.montoReferencial==null?'Liquidación por evaluar':'Capital referencial: '+formatCurrency(a.montoReferencial)} · {new Date(a.actualizadoEn).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>
  {a.mensajeFinanzas&&<p className="mt-2 whitespace-pre-wrap break-words rounded-field bg-slateux-50 p-3 text-sm">{a.mensajeFinanzas}</p>}
+ <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={()=>descargarResumenAtencion(a,codigoVenta)}>Descargar resumen informativo</Button>
  {a.estado==='REQUIERE_INFORMACION'&&<p className="mt-2 text-xs text-warn-700">Contacta a tu asesor o Finanzas para proporcionar la información solicitada.</p>}</article>)}
  {permitido&&<><p className="text-xs text-slateux-600">Puedes pedir orientación aun si el cálculo requiere regularización. No deposites dinero basándote en esta solicitud.</p>
  {abierta&&<p className="text-xs text-warn-700">Ya tienes una solicitud abierta para este lote.</p>}

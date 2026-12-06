@@ -1,7 +1,7 @@
 import {AmortizacionPortalPanel} from '../../components/portal/AmortizacionPortalPanel';
 import {HistorialVersionesPortal} from '../../components/portal/HistorialVersionesPortal';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate,useSearchParams } from 'react-router-dom';
 import {
   CalendarClockIcon, CheckCircle2Icon, RefreshCwIcon,
   SearchIcon, WalletIcon, LandPlotIcon, CoinsIcon, CircleAlertIcon, ReceiptTextIcon
@@ -117,7 +117,8 @@ function Movimientos({ items }: { items: PortalMovimientoConfirmado[] }) {
 export function Cronograma() {
   const navigate = useNavigate();
   const [datos, setDatos] = useState<PortalCronogramaResponse | null>(null);
-  const [elegida, setElegida] = useState<number | null>(null);
+  const [params,setParams]=useSearchParams();
+  const elegida=params.get('venta');
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -149,7 +150,7 @@ export function Cronograma() {
   }, [navigate, version]);
 
   const operaciones = datos?.items ?? [];
-  const actual = operaciones.find(o => o.idVenta === elegida) ?? operaciones[0] ?? null;
+  const actual = elegida===null?operaciones[0]??null:operaciones.find(o => String(o.idVenta)===elegida)??null;
   const cuotas = actual?.cuotas ?? [];
   const visibles = useMemo(() => cuotas.filter(c => coincideCuota(c,filtro,busqueda)),[cuotas,filtro,busqueda]);
   const plan = actual?.financiamiento;
@@ -177,12 +178,13 @@ export function Cronograma() {
         </p>
       </Card>}
 
+    {!error&&datos&&operaciones.length>0&&!actual&&<Card className="p-4"><p role="alert" className="text-sm text-warn-700">La operación solicitada no está disponible en tu cuenta.</p><button type="button" onClick={()=>setParams({})} className="mt-2 text-sm font-semibold underline">Ver mis compras</button></Card>}
     {!error && actual && <>
       {operaciones.length>1&&<div className="space-y-2">
         <p className="text-xs font-semibold text-ink-700">Selecciona tu lote</p>
         <div role="group" aria-label="Mis operaciones inmobiliarias" className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           {operaciones.map(o=>{const seleccionado=o.idVenta===actual.idVenta;return <button type="button" key={o.idVenta} aria-pressed={seleccionado}
-            onClick={()=>{setElegida(o.idVenta);setFiltro('TODAS');setBusqueda('')}}
+            onClick={()=>{setParams({venta:String(o.idVenta)});setFiltro('TODAS');setBusqueda('')}}
             className={'inline-flex min-h-14 min-w-0 items-center gap-3 rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brass-400 sm:min-w-[180px] '+(seleccionado?'border-ink-800 bg-ink-800 text-white shadow-sm':'border-slateux-200 bg-white text-ink-700 hover:border-brass-400 hover:bg-brass-50')}>
             <span className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg '+(seleccionado?'bg-white/10 text-brass-400':'bg-brass-50 text-brass-600')}><LandPlotIcon className="h-5 w-5"/></span>
             <span className="min-w-0 flex-1 break-words">{o.manzana??'Manzana sin registrar'} · Lote {o.numeroLote}</span>
@@ -195,7 +197,7 @@ export function Cronograma() {
         <p className="mt-1 text-sm text-slateux-600">{actual.codigoVenta} · {actual.manzana??'Manzana sin registrar'} · Lote {actual.numeroLote}</p>
       </Card>
       {actual.estadoVenta==='ANULADA'?<Card className="p-5"><p className="font-semibold text-slateux-600">Operación anulada</p></Card>:<>
-      {!plan?.prepago&&(actual.modalidad==='CONTADO'||liquidado||actual.estadoPlan==='COMPLETADO')&&<EstadoPago operacion={actual}/>}
+      {(actual.modalidad==='CONTADO'||liquidado||actual.estadoPlan==='COMPLETADO')&&<EstadoPago operacion={actual}/>}
       {plan?.prepago&&<HistorialVersionesPortal r={plan.prepago}/>}
       {actual.modalidad==='CONTADO'?null:!plan ? <Card as="section" className="p-6">
         <div className="flex items-center gap-2 text-warn-700">
@@ -208,9 +210,9 @@ export function Cronograma() {
         </p>
       </Card> : <>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Indicador titulo="Total de cuotas pactado" valor={formatCurrency(plan.totalCuotasPactado)} detalle={plan.numeroCuotas+' cuotas contractuales'} Icon={ReceiptTextIcon}/>
+          <Indicador titulo={plan.prepago?'Total del plan vigente (histórico si liquidado)':'Total de cuotas pactado'} valor={formatCurrency(plan.totalCuotasPactado)} detalle={plan.numeroCuotas+' cuotas contractuales'} Icon={ReceiptTextIcon}/>
           <Indicador titulo="Aplicado a cuotas" valor={formatCurrency(plan.totalAplicadoCuotas)} detalle="Solo pagos confirmados y aplicados" tono={plan.totalAplicadoCuotas>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
-          <Indicador titulo="Saldo de cuotas" valor={formatCurrency(plan.saldoCuotas)} detalle="Importe pendiente del financiamiento" tono={plan.saldoCuotas===0?'verde':'dorado'}/>
+          <Indicador titulo="Saldo de cuotas" valor={formatCurrency(plan.prepago?.saldoExigible??plan.saldoCuotas)} detalle="Importe pendiente del financiamiento" tono={plan.saldoCuotas===0?'verde':'dorado'}/>
           <Indicador titulo="Inicial Conciliada" valor={formatCurrency(inicial)} detalle="Importe inicial para financiamiento" tono={inicial>0?'verde':'dorado'} Icon={CoinsIcon}/>
           <Indicador titulo="Cuotas pagadas" valor={actual.resumenEstados.pagadas+' de '+plan.numeroCuotas} tono={actual.resumenEstados.pagadas>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
           <Indicador titulo="Reserva acreditada" valor={actual.reservaConfirmada==null?'Por verificar':formatCurrency(actual.reservaConfirmada)} detalle="Reserva aplicada al precio de venta" tono={(actual.reservaConfirmada??0)>0?'verde':'dorado'} Icon={CoinsIcon}/>

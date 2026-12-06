@@ -112,6 +112,7 @@ export function Documentos() {
   }
 
   return <div className="space-y-6">
+    <Card as="section" className="p-4"><h2 className="font-semibold text-ink-800">Documentación de amortizaciones</h2><p className="mt-1 text-sm text-slateux-600">Los resúmenes informativos se descargan desde Mis solicitudes en Cronograma. El cronograma oficial actualizado y las constancias de pago solo estarán disponibles cuando Finanzas los emita y publique.</p><a href="/portal/cronograma" className="mt-2 inline-block text-sm font-semibold text-ink-800 underline">Consultar mis solicitudes</a></Card>
     <PageHeader eyebrow="Documentos" title="Documentación de mis compras"
       description="Contratos y anexos publicados para su cuenta, disponibles solo mediante enlaces privados temporales." />
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-field border border-slateux-200 bg-white px-4 py-3">

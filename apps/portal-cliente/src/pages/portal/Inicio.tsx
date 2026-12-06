@@ -1,3 +1,4 @@
+import {avanceCapital,liquidacionVersionada,saldoVersionado} from '../../utils/estadoFinancieroPrepago';
 import {useEffect,useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {
@@ -17,6 +18,8 @@ import {rutaMiLote} from '../../utils/seleccionLote';
 const money=(value:number)=>formatCurrency(value);
 function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
   const fin=operacion.financiamiento;
+  const versionado=fin?.prepago??operacion.prepago;
+  const avance=versionado?avanceCapital(versionado):null;
   return <Card as="section" className="relative isolate cursor-pointer transition-shadow hover:border-brass-400 hover:shadow-lg focus-within:border-brass-400">
     <Link to={rutaMiLote(operacion.id_venta)} aria-label={`Ver mi lote ${operacion.codigo_lote} · ${operacion.codigo_venta}`} className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"/>
     <CardHeader
@@ -51,6 +54,8 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
         <div className="rounded-field border border-slateux-200 bg-slateux-50 p-4"><p className="font-semibold text-ink-800">Operación anulada</p><p className="mt-2 text-xs text-slateux-600">Consulta tu historial y documentos disponibles.</p></div>
       ):operacion.modalidad==='CONTADO'?(
         operacion.pago_contado_completo===true?<div className="flex min-h-[142px] flex-col items-center justify-center rounded-field border border-success-200 bg-success-50 p-5 text-center"><span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-success-700 shadow-sm"><CheckCircle2Icon className="h-9 w-9"/></span><h3 className="mt-3 text-lg font-bold text-success-700">Pago completo</h3><p className="mt-1 text-xs text-success-700">Compra al contado · Sin cronograma de cuotas</p></div>:<div className="flex flex-col justify-center rounded-field border border-warn-200 bg-warn-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-warn-700">Compra al contado</p><h3 className="mt-2 font-semibold text-warn-700">Pago pendiente de validación</h3><p className="mt-2 text-xs leading-relaxed text-warn-700">No requiere cronograma. Finanzas aún no ha acreditado el pago completo.</p></div>
+      ):!fin&&versionado?(
+        <div className="rounded-field border border-slateux-200 bg-slateux-50 p-4"><h3 className="font-semibold text-ink-800">{liquidacionVersionada(versionado)?'Financiamiento liquidado':'Financiamiento por verificar'}</h3><p className="mt-2 text-sm">Saldo exigible e inicial: {money(saldoVersionado(versionado))}</p><p className="mt-1 text-xs text-slateux-600">Ahorro de intereses: {money(versionado.ahorroIntereses)} · V{versionado.version}</p></div>
       ):!fin?(
         <div className="rounded-field border border-warn-200 bg-warn-50 p-4">
           <p className="text-sm font-semibold text-warn-700">
@@ -74,7 +79,8 @@ function VistaOperacion({operacion}: {operacion:PortalOperacionReal}) {
             <Dato label="Cuotas abonadas" value={`${fin.cuotasPagadas} de ${fin.numeroCuotas}`}/>
             <Dato label="Saldo de cuotas" value={money(fin.saldoCuotas)}/>
             <Dato label="Saldo de inicial adicional" value={money(fin.saldoInicial)}/>
-            <Dato label="Saldo total pendiente" value={money(fin.saldoTotal)} destacado/>
+            <Dato label="Saldo total pendiente" value={money(versionado?saldoVersionado(versionado):fin.saldoTotal)} destacado/>
+            {versionado&&<><Dato label="Capital pendiente" value={versionado.capitalPendiente==null?'Por conciliar':money(versionado.capitalPendiente)}/><Dato label="Avance de capital" value={avance==null?'Por conciliar':avance.toFixed(1)+'%'}/><Dato label="Ahorro de intereses" value={money(versionado.ahorroIntereses)}/></>}
           </div>
           <p className="mt-3 text-xs text-slateux-600">
             Reserva acreditada: {money(fin.reservaAcreditada)}.

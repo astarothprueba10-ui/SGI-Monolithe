@@ -4,7 +4,7 @@ import {BellIcon,CheckCheckIcon,RefreshCwIcon,AlertCircleIcon,InfoIcon,XIcon} fr
 import {portalCoreGet} from '../../lib/portalCoreApi';
 import {getPortalSessionUser} from '../../lib/portalSession';
 import type {PortalAlertaReal,PortalAlertasResponse} from '../../types/portal-documentos-alertas';
-const permitida=(ruta:string)=>['/portal/cronograma','/portal/pagos','/portal/documentos'].includes(ruta)||/^\/portal\/pagos\?reintento=\d+$/.test(ruta);
+const permitida=(ruta:string)=>['/portal/cronograma','/portal/pagos','/portal/documentos'].includes(ruta)||/^\/portal\/pagos\?reintento=\d+$/.test(ruta)||/^\/portal\/cronograma\?venta=[1-9]\d{0,17}$/.test(ruta);
 const claveAlerta=(a:PortalAlertaReal)=>a.id+':'+a.tipo;
 const clave=(usuario:number)=>'monolithe_portal_alertas_leidas_v1:'+usuario;
 function leer(usuario:number):string[]{try{const v:unknown=JSON.parse(localStorage.getItem(clave(usuario))??'[]');return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string').slice(-1000):[]}catch{return []}}

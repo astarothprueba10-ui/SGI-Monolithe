@@ -1,3 +1,4 @@
+import {liquidacionVersionada,saldoVersionado} from './estadoFinancieroPrepago';
 import type {PortalCronogramaOperacion,PortalCuotaReal} from '../types/portal-cronograma';
 import type {PortalFinanciamientoReal} from '../types/portal-resumen';
 export type FiltroCronograma='TODAS'|'PENDIENTE'|'PAGADA'|'ATRASADAS'|'VENCIDA'|'PROXIMAS'|'INICIAL';
@@ -20,6 +21,16 @@ export function resumenPago(o:PortalCronogramaOperacion):{total:number;conciliad
  }
  const p=o.financiamiento;
  if(!p||o.reservaConfirmada==null)return null;
+ if(p.prepago){
+  const r=p.prepago;
+  if(r.idPlan!==p.idPlanPago)return null;
+  const conciliado=cents(o.reservaConfirmada)+o.movimientosConfirmados.reduce((s,m)=>s+cents(m.montoAplicado),0);
+  const saldo=cents(saldoVersionado(r));
+  const cuotasSinSaldo=o.cuotas.every(c=>['PAGADA','SUSTITUIDA'].includes(c.estadoCalculado)&&cents(c.saldoCuota)===0);
+  return {total:(conciliado+saldo)/100,conciliado:conciliado/100,saldo:saldo/100,
+    liquidado:formalizada&&o.estadoPlan==='COMPLETADO'&&liquidacionVersionada(r)&&cuotasSinSaldo&&
+    cents(o.reservaConfirmada)===cents(p.reservaAcreditada)&&conciliado>0};
+ }
  const total=cents(p.totalCuotasPactado)+cents(p.inicialAdicionalPactada)+cents(p.reservaAcreditada);
  const conciliado=cents(p.totalAplicadoCuotas)+cents(inicialConciliada(p))+cents(o.reservaConfirmada);
  const saldo=Math.max(0,total-conciliado);

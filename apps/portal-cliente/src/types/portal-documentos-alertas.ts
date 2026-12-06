@@ -30,11 +30,11 @@ export type NivelAlertaPortal = 'critico'|'atencion'|'info';
 export interface PortalAlertaReal {
   id: string;
   tipo: 'CUOTA_VENCIDA'|'CUOTA_PROXIMA'|'VOUCHER_PENDIENTE'
-    |'VOUCHER_RECHAZADO'|'DOCUMENTO_PUBLICADO';
+    |'VOUCHER_RECHAZADO'|'DOCUMENTO_PUBLICADO'|'ATENCION_PREPAGO';
   nivel: NivelAlertaPortal;
   titulo: string;
   detalle: string;
-  ruta: '/portal/cronograma'|'/portal/pagos'|'/portal/documentos'|`/portal/pagos?reintento=${number}`;
+  ruta: '/portal/cronograma'|'/portal/pagos'|'/portal/documentos'|`/portal/pagos?reintento=${number}`|`/portal/cronograma?venta=${number}`;
   accion: string;
   /** Fecha de vencimiento, revisión/registro o publicación (según tipo). */
   fechaEvento?: string | null;

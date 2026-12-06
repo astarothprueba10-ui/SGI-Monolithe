@@ -42,6 +42,6 @@ export function AmortizacionPortalPanel({operacion}:{operacion:PortalCronogramaO
  {error&&<p role="alert" className="rounded-field bg-warn-50 p-3 text-sm text-warn-700">{error}</p>}
  {r&&<ComparacionPrepago operacion={operacion} r={r}/>}
  </div></Card>}
- <SeguimientoPrepago idVenta={operacion.idVenta} modo={modo} monto={monto} valido={valido} permitido={permitido}/>
+ <SeguimientoPrepago codigoVenta={operacion.codigoVenta} idVenta={operacion.idVenta} modo={modo} monto={monto} valido={valido} permitido={permitido}/>
  </div>;
 }

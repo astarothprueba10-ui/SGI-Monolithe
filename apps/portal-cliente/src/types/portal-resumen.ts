@@ -45,6 +45,7 @@ export interface PortalOperacionReal {
   pago_contado_completo?: boolean;
   monto_contado_acreditado?: number | null;
   financiamiento: PortalFinanciamientoReal | null;
+  prepago?: ResumenPrepago;
 }
 export interface PortalResumenReal {
   cliente: {nombreMostrar: string};
