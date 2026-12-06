@@ -66,7 +66,58 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(9,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(10,rutas,"El contrato de rutas cambió; revisar seguridad.");
+    }
+
+    @Test
+    void rutasDePrepagoSeparanClienteYFinanzas() {
+        verificarRutasCliente(PortalPrepagoController.class,1,false);
+        verificarRutasCliente(PortalProyeccionPrepagoController.class,1,false);
+        verificarRutasCliente(AtencionPrepagoController.class,2,true);
+        for (Method m : AtencionPrepagoController.class.getDeclaredMethods()) {
+            var a=m.getAnnotation(PreAuthorize.class);
+            if (a==null || a.value().contains("ROLE_CLIENTE")) continue;
+            if (m.getName().equals("revisar")) {
+                assertEquals("hasAuthority('finance.view') and hasAuthority('finance.edit')",a.value());
+            } else if (m.getName().equals("proyectar")) {
+                assertEquals("hasAuthority('finance.view') or hasAuthority('sales.view')",a.value());
+            } else {
+                assertEquals("hasAuthority('finance.view')",a.value());
+            }
+        }
+    }
+
+    private static void verificarRutasCliente(Class<?> controller,int esperadas,boolean mixto) {
+        int rutas=0;
+        for (Method m : controller.getDeclaredMethods()) {
+            var get=m.getAnnotation(GetMapping.class);
+            var post=m.getAnnotation(PostMapping.class);
+            if (get==null && post==null) continue;
+            String[] paths=get!=null?get.value():post.value();
+            if(mixto && java.util.Arrays.stream(paths).noneMatch(p->p.startsWith("/portal-cliente/"))) continue;
+            rutas++;
+            assertNotNull(m.getAnnotation(PreAuthorize.class),"Ruta sin autorización: "+m.getName());
+            assertEquals("hasAuthority('ROLE_CLIENTE')",m.getAnnotation(PreAuthorize.class).value());
+        }
+        assertEquals(esperadas,rutas);
+    }
+
+    @Test
+    void rutasPrepagoRechazanActorInvalidoYUsanJwt() {
+        var atenciones=mock(monolithe.core_service.service.financiamiento.AtencionPrepagoService.class);
+        var proyeccion=mock(monolithe.core_service.service.financiamiento.ProyeccionFechaPrepagoService.class);
+        var a=new AtencionPrepagoController(atenciones);
+        var p=new PortalProyeccionPrepagoController(proyeccion);
+        var payload=new JsonMapper().readTree("{\"items\":[]}");
+        when(atenciones.listarCliente(9L)).thenReturn(payload);
+        assertEquals("no-store",a.propias(jwt("9",List.of("ROLE_CLIENTE"))).getHeaders().getCacheControl());
+        verify(atenciones).listarCliente(9L);
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->a.propias(jwt("-1",List.of("ROLE_CLIENTE")))).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->p.proyectar(jwt("no-numérico",List.of("ROLE_CLIENTE")),null)).getStatusCode());
+        verifyNoMoreInteractions(atenciones);
+        verifyNoInteractions(proyeccion);
     }
 
     @Test
