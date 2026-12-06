@@ -1,0 +1,7 @@
+# Fase 4B.2B — cotizacion y conformidad privadas, deshabilitadas
+
+Migracion 230. Se implementan funciones privadas para congelar una cotizacion al dia de Lima, registrar su detalle y evento en las tablas 226 y obtener conformidad por identificador e importe exactos. Revalida titularidad, plan vigente, fecha, politica y proyeccion completa; reintentos idempotentes, bloqueos de venta/plan/solicitud. No crea pagos ni vouchers. No concede ejecucion a roles de backend y no incorpora endpoints HTTP, por lo que no es un flujo disponible al usuario.
+
+La politica debe ser unica, aprobada y contener las convenciones explicitadas en fn_prepago_politica_habilitada_v1. No se activa PROPUESTA_V1 ni se modifican contratos. Antes de habilitar, verificar evidencia contractual, definir flujo de pagos atrasados/anticipos/partes, comprobar un caso positivo con contrato verificado, revisar concurrencia con TODOS los escritores financieros, implementar expiracion visible y revalidacion al recibir voucher. Conformidad no equivale a autorizacion de deposito. Solo se admite fecha de hoy, no fecha bancaria futura o pasada. Para aplicar un pago real se necesita recotizacion a fecha bancaria efectiva, conciliacion y aprobacion atomica, versionamiento y reversiones.
+
+Prueba SQL 230 verifica denegacion por politica, permisos e identidad. No demuestra un caso positivo de cotizacion, que queda pendiente hasta disponer de politica/contrato aprobados. Sin despliegue ni merge.
