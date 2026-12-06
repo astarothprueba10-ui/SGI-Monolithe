@@ -8,6 +8,12 @@ import { MobileDrawer } from '../ui/MobileDrawer';
 
 export function PortalLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed,setCollapsed]=useState(()=>{
+    try{return localStorage.getItem('portal.sidebar.collapsed')==='1'}catch{return false}
+  });
+  useEffect(()=>{
+    try{localStorage.setItem('portal.sidebar.collapsed',collapsed?'1':'0')}catch{/* El menú sigue funcionando sin almacenamiento. */}
+  },[collapsed]);
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -17,8 +23,8 @@ export function PortalLayout() {
 
   return (
     <div className="flex min-h-screen w-full bg-slateux-50">
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 lg:block">
-        <PortalSidebar />
+      <aside id="portal-desktop-sidebar" className={`sticky top-0 hidden h-screen shrink-0 transition-[width] duration-200 motion-reduce:transition-none lg:block ${collapsed?'w-[76px]':'w-[264px]'}`}>
+        <PortalSidebar collapsed={collapsed} onToggleCollapsed={()=>setCollapsed(v=>!v)} />
       </aside>
 
       <MobileDrawer open={menuOpen} onClose={() => setMenuOpen(false)} id="portal-mobile-navigation" label="Navegación del portal">

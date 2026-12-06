@@ -271,3 +271,37 @@ test('Publication requires scoped permission, verified PDF and auditable action'
  assert.match(sql,/ENABLE ROW LEVEL SECURITY/);
  assert.match(sql,/REVOKE ALL ON FUNCTION public\.sp_crm_publicar_documento_portal_v1/);
 });
+
+
+test('Lot diagram displays registered dimensions around the geometry with illustrative orientation',()=>{
+ const visor=read('../src/components/portal/VisorPlanoLote.tsx');
+ assert.match(visor,/Esquema de medidas · orientación ilustrativa/);
+ for(const campo of ['fondoM','frenteM','lateralIzquierdoM','lateralDerechoM'])assert.ok(visor.includes('metros(lote.'+campo+')'));
+ assert.match(visor,/n==null\?'No registrado'/);
+ assert.match(visor,/Geometría registrada de /);
+ assert.doesNotMatch(visor,/Medidas del expediente; no se calculan/);
+});
+
+test('My lot does not reload the dossier on window focus and keeps an explicit error retry',()=>{
+ const lote=read('../src/pages/portal/MiLote.tsx');
+ assert.doesNotMatch(lote,/addEventListener\(['"]focus|location\.reload/);
+ assert.match(lote,/return\(\)=>controller\.abort\(\)/);
+ assert.match(lote,/onClick=\{\(\)=>setVersion\(v=>v\+1\)\}/);
+ assert.match(lote,/seleccionarOperacion\(operaciones,solicitada\)/);
+});
+
+test('Desktop sidebar collapses with persisted width and accessible icon navigation, mobile stays expanded',()=>{
+ const sidebar=read('../src/components/portal/PortalSidebar.tsx');
+ const layout=read('../src/components/portal/PortalLayout.tsx');
+ const logo=read('../src/components/Logo.tsx');
+ assert.match(sidebar,/aria-label=\{collapsed\?'Expandir menú':'Contraer menú'\}/);
+ assert.match(sidebar,/aria-label=\{label\}/);
+ assert.match(sidebar,/!collapsed&&<span/);
+ assert.match(sidebar,/PanelLeftOpenIcon/);
+ assert.match(sidebar,/PanelLeftCloseIcon/);
+ assert.match(layout,/localStorage\.getItem\('portal\.sidebar\.collapsed'\)/);
+ assert.match(layout,/localStorage\.setItem\('portal\.sidebar\.collapsed'/);
+ assert.match(layout,/collapsed\?'w-\[76px\]':'w-\[264px\]'/);
+ assert.match(layout,/<PortalSidebar onNavigate=\{\(\) => setMenuOpen\(false\)\} \/>/);
+ assert.match(logo,/!compact&&/);
+});

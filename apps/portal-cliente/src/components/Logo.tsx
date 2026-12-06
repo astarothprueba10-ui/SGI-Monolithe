@@ -2,15 +2,16 @@
 type LogoProps = {
   tone?: 'light' | 'dark';
   size?: 'sm' | 'md';
+  compact?: boolean;
 };
 
-export function Logo({ tone = 'dark', size = 'md' }: LogoProps) {
+export function Logo({ tone = 'dark', size = 'md', compact = false }: LogoProps) {
   const isLight = tone === 'light';
   const markSize = size === 'sm' ? 'h-9 w-9' : 'h-11 w-11';
   const titleSize = size === 'sm' ? 'text-base' : 'text-lg';
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3" aria-label={compact?'SIGI MONOLITHE':undefined}>
       <div
         className={[
         markSize,
@@ -42,7 +43,7 @@ export function Logo({ tone = 'dark', size = 'md' }: LogoProps) {
           
         </svg>
       </div>
-      <div className="leading-tight">
+      {!compact&&<div className="leading-tight">
         <p
           className={[
           titleSize,
@@ -60,7 +61,7 @@ export function Logo({ tone = 'dark', size = 'md' }: LogoProps) {
           
           Gestión Inmobiliaria
         </p>
-      </div>
+      </div>}
     </div>);
 
 }

@@ -127,9 +127,8 @@ export function MiLote() {
       }
       setError(e instanceof Error?e.message:'No se pudo cargar su expediente.');
     }).finally(()=>{if(!controller.signal.aborted)setCargando(false);});
-    const foco=()=>setVersion(v=>v+1);
-    window.addEventListener('focus',foco);
-    return()=>{controller.abort();window.removeEventListener('focus',foco)};
+    // El expediente no se vuelve a cargar por foco ni por seleccionar un lote.
+    return()=>controller.abort();
   },[navigate,version]);
   const operaciones=respuesta?.items??[];
   const solicitada=params.get('venta');

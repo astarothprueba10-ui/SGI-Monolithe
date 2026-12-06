@@ -64,10 +64,17 @@ export function VisorPlanoLote({idProyecto,lote}:{idProyecto:number;lote:PortalL
   {general&&vista&&cerca&&seleccionado&&<div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
    <div className="min-w-0 rounded-xl border border-slateux-200 p-4">
     <h3 className="text-sm font-semibold text-ink-800">Mi lote · {lote.codigo}</h3>
-    <svg viewBox={cerca.join(' ')} className="mt-3 h-52 w-full rounded-lg bg-slateux-50" role="img" aria-label={'Geometría registrada de '+lote.codigo}><Figura e={seleccionado} seleccionado/></svg>
+    <div className="mt-3 rounded-lg border border-slateux-100 bg-slateux-50 px-2 py-3 sm:px-3">
+     <p className="mb-3 text-center text-[11px] font-medium text-slateux-600">Esquema de medidas · orientación ilustrativa</p>
+     <div role="group" aria-label="Medidas registradas del lote" className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-x-1 gap-y-2 text-center sm:gap-x-2">
+      <div className="col-start-2"><p className="text-[11px] font-medium text-slateux-600">Fondo</p><p className="break-words text-xs font-semibold tabular-nums text-ink-800">{metros(lote.fondoM)}</p><div aria-hidden="true" className="mx-auto mt-1 h-px w-3/4 bg-brass-500"/></div>
+      <div className="col-start-1 row-start-2 min-w-0"><p className="text-[10px] font-medium leading-tight text-slateux-600 sm:text-xs">Lateral izquierdo</p><p className="mt-1 break-words text-[11px] font-semibold tabular-nums text-ink-800 sm:text-xs">{metros(lote.lateralIzquierdoM)}</p></div>
+      <svg viewBox={cerca.join(' ')} className="col-start-2 row-start-2 h-32 min-w-0 w-full sm:h-44" role="img" aria-label={'Geometría registrada de '+lote.codigo}><Figura e={seleccionado} seleccionado/></svg>
+      <div className="col-start-3 row-start-2 min-w-0"><p className="text-[10px] font-medium leading-tight text-slateux-600 sm:text-xs">Lateral derecho</p><p className="mt-1 break-words text-[11px] font-semibold tabular-nums text-ink-800 sm:text-xs">{metros(lote.lateralDerechoM)}</p></div>
+      <div className="col-start-2 row-start-3"><div aria-hidden="true" className="mx-auto mb-1 h-px w-3/4 bg-brass-500"/><p className="text-[11px] font-medium text-slateux-600">Frente</p><p className="break-words text-xs font-semibold tabular-nums text-ink-800">{metros(lote.frenteM)}</p></div>
+     </div>
+    </div>
     <div className="mt-3 rounded-lg bg-brass-50 p-3"><p className="text-xs text-slateux-600">Área registrada</p><p className="text-xl font-bold text-ink-800">{formatArea(lote.areaM2)}</p></div>
-    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">{[['Frente',metros(lote.frenteM)],['Fondo',metros(lote.fondoM)],['Lateral derecho',metros(lote.lateralDerechoM)],['Lateral izquierdo',metros(lote.lateralIzquierdoM)]].map(([n,v])=><div key={n}><dt className="text-xs text-slateux-600">{n}</dt><dd className="font-medium text-ink-800">{v}</dd></div>)}</dl>
-    <p className="mt-3 text-xs text-slateux-500">Medidas del expediente; no se calculan longitudes a partir del dibujo ni se asignan lados sin orientación verificada.</p>
    </div>
    <div className={ampliado?'fixed inset-0 z-50 flex flex-col gap-2 overflow-auto bg-white p-4':'min-w-0 rounded-xl border border-slateux-200 p-3'}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-ink-800">Plano general</h3><div className="flex flex-wrap gap-1">
