@@ -74,6 +74,12 @@ class PortalClienteControllerSeguridadTest {
         verificarRutasCliente(PortalPrepagoController.class,1,false);
         verificarRutasCliente(PortalProyeccionPrepagoController.class,1,false);
         verificarRutasCliente(AtencionPrepagoController.class,2,true);
+        verificarRutasCliente(FlujoPrepagoController.class,6,true);
+        for(Method m:FlujoPrepagoController.class.getDeclaredMethods()){
+            var permiso=m.getAnnotation(PreAuthorize.class);
+            if(permiso==null||permiso.value().contains("ROLE_CLIENTE"))continue;
+            assertEquals(m.getName().equals("revisar")?"hasAuthority('finance.view') and hasAuthority('finance.edit')":"hasAuthority('finance.view')",permiso.value());
+        }
         for (Method m : AtencionPrepagoController.class.getDeclaredMethods()) {
             var a=m.getAnnotation(PreAuthorize.class);
             if (a==null || a.value().contains("ROLE_CLIENTE")) continue;

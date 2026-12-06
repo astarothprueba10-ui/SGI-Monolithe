@@ -83,11 +83,11 @@ export interface OperacionPrepago {
  fechaDeclarada:string; fechaVerificada:string|null; fechaRecepcion:string; montoDeclarado:number; montoVerificado:number|null;
  montoCotizado:number; capitalAntes:number; capitalExtraordinario:number; capitalDespues:number|null;
  interesDevengado:number; ahorroEstimado:number|null; versionEvidencia:number; versionPlan:number;
- nombreArchivo:string; numeroOperacion:string; mensaje:string|null; planVigente:boolean;
+ codigoMetodo:string; nombreArchivo:string; numeroOperacion:string; mensaje:string|null; planVigente:boolean;
  ingresoAplicado:number|null; idPago:number|null;
 }
 export interface BandejaOperacionesPrepago {
- items:OperacionPrepago[]; total:number; limite:number;
+ items:OperacionPrepago[]; total:number; limite:number; flujoHabilitado?:boolean;
  indicadores:{pendientes:number;observadas:number;verificadas:number;aplicadas:number;rechazadas:number;rectificadas:number};
 }
 export const estadosOperacionPrepago:Record<EstadoOperacionPrepago,string>={

@@ -26,3 +26,13 @@ test('comparacion se invalida si cambia el plan o capital',()=>{
  assert.match(s,/p.idPlanPago!==r.idPlan/);assert.match(s,/capital!==cents\(r.capitalAntes\)/);
  assert.match(s,/r.vinculante!==false/);
 });
+
+test('flujo monetario usa rutas específicas y no habilita depósitos desde la estimación',()=>{
+ const api=read('../src/lib/portalFlujoPrepago.ts');
+ for(const ruta of ['cotizar','conformar','preparar','registrar'])assert.match(api,new RegExp("base\\+'/+"+ruta));
+ const ui=read('../src/components/portal/FlujoAmortizacionPortal.tsx');
+ assert.match(ui,/datos\?\.habilitado/);assert.match(ui,/cuotasComparables/);
+ const archivo=read('../src/components/portal/ComprobanteAmortizacion.tsx');
+ assert.match(archivo,/vouchers-ventas-private/);assert.match(archivo,/portalFlujoPrepago\.registrar/);
+ assert.doesNotMatch(archivo,/vouchers\/registrar\?destino/);
+});

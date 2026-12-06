@@ -30,7 +30,7 @@ export type NivelAlertaPortal = 'critico'|'atencion'|'info';
 export interface PortalAlertaReal {
   id: string;
   tipo: 'CUOTA_VENCIDA'|'CUOTA_PROXIMA'|'VOUCHER_PENDIENTE'
-    |'VOUCHER_RECHAZADO'|'DOCUMENTO_PUBLICADO'|'ATENCION_PREPAGO';
+    |'VOUCHER_RECHAZADO'|'DOCUMENTO_PUBLICADO'|'ATENCION_PREPAGO'|'OPERACION_PREPAGO';
   nivel: NivelAlertaPortal;
   titulo: string;
   detalle: string;

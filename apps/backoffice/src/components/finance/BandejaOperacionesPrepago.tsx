@@ -7,6 +7,8 @@ import {Select,SearchInput} from '../ui/Field';
 import {Table,TH,TR,TD} from '../ui/Table';
 import {StatusBadge} from '../ui/Badge';
 import {Modal} from '../ui/Modal';
+import {useAuth} from '../../contexts/AuthContext';
+import {RevisarOperacionPrepago} from './RevisarOperacionPrepago';
 import {useConsultaPrepago} from '../../hooks/useConsultaPrepago';
 import {prepagoBackend} from '../../services/prepagoBackend';
 import {estadosOperacionPrepago,filtrarOperacionesPrepago,modalidadesPrepago,importePrepago,type OperacionPrepago,type BandejaOperacionesPrepago as Bandeja} from '../../types/prepago';
@@ -27,20 +29,23 @@ function TablaOperaciones({items,onSelect}:{items:OperacionPrepago[];onSelect:(a
  <TD align="right">{importePrepago(a.montoDeclarado)}</TD><TD><StatusBadge status={estadosOperacionPrepago[a.estado]}/></TD>
  <TD>{a.fechaDeclarada}</TD><TD><Button size="sm" onClick={()=>onSelect(a)}>Ver detalle</Button></TD></TR>)}</Table>;
 }
-function DetalleOperacion({a,onClose}:{a:OperacionPrepago;onClose:()=>void}) {
+function DetalleOperacion({a,onClose,habilitado,onCambio}:{a:OperacionPrepago;onClose:()=>void;habilitado:boolean;onCambio:()=>void}) {
+ const [errorArchivo,setErrorArchivo]=useState<string|null>(null);
+ async function verArchivo(){try{setErrorArchivo(null);const r=await prepagoBackend.archivoOperacion(a.idCarga);const u=new URL(r.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw new Error('Enlace privado inválido.');window.open(u.href,'_blank','noopener,noreferrer');}catch(e){setErrorArchivo(e instanceof Error?e.message:'Archivo no disponible.');}}
  const importes=[['Capital anterior',a.capitalAntes],['Capital a amortizar',a.capitalExtraordinario],['Capital posterior propuesto',a.capitalDespues],
  ['Interés devengado',a.interesDevengado],['Ahorro estimado',a.ahorroEstimado],['Importe cotizado',a.montoCotizado],['Importe declarado',a.montoDeclarado],
- ['Importe verificado',a.montoVerificado],['Ingreso aplicado',a.ingresoAplicado]] as const;
+ ['Importe verificado',a.montoVerificado],['Ingreso registrado',a.ingresoAplicado]] as const;
  return <Modal open onClose={onClose} title={'Amortización · '+a.codigoVenta} description="Consulta de evidencia y propuesta persistida, sin modificar el cronograma."
  footer={<Button onClick={onClose}>Cerrar</Button>} width="max-w-3xl">
  <div className="space-y-4"><p className="font-semibold">{modalidadesPrepago[a.modalidad]} · V{a.versionPlan} · {estadosOperacionPrepago[a.estado]}</p>
  <div className="grid gap-3 sm:grid-cols-3">{importes.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p><p className="font-bold">{importePrepago(n)}</p></Card>)}</div>
  <Card className="space-y-2 p-4"><h3 className="font-semibold">Comprobante registrado · intento {a.versionEvidencia}</h3><p className="break-words text-sm">{a.nombreArchivo}</p>
  <p className="text-sm">Fecha declarada: {a.fechaDeclarada} · Operación: {a.numeroOperacion}</p>
- {a.fechaVerificada&&<p className="text-sm">Fecha verificada: {a.fechaVerificada}</p>}{a.mensaje&&<p className="text-sm">{a.mensaje}</p>}</Card>
- {a.estado!=='APLICADA'&&<Alert tone="info" title="Consulta de operación">La revisión y aplicación monetaria requieren la habilitación del flujo de comprobantes. Una evidencia verificada no modifica por sí sola el saldo.</Alert>}</div></Modal>;
+ {a.fechaVerificada&&<p className="text-sm">Fecha verificada: {a.fechaVerificada}</p>}{a.mensaje&&<p className="text-sm">{a.mensaje}</p>}<Button size="sm" onClick={()=>void verArchivo()}>Ver comprobante privado</Button>{errorArchivo&&<p role="alert" className="text-sm">{errorArchivo}</p>}</Card>
+ {a.estado==='RECTIFICADA'&&<Alert tone="info" title="Rectificación">El ingreso bancario se conserva; la imputación fue rectificada.</Alert>}{habilitado&&a.estado==='RECIBIDA'?<RevisarOperacionPrepago a={a} onCambio={onCambio}/>:a.estado!=='APLICADA'&&a.estado!=='RECTIFICADA'&&<Alert tone="info" title="Consulta de operación">Una evidencia verificada no modifica por sí sola el saldo. La revisión está disponible únicamente con el flujo monetario habilitado y el permiso correspondiente.</Alert>}</div></Modal>;
 }
 export function BandejaOperacionesPrepago({revision,onRefresh}:{revision:number;onRefresh:()=>void}) {
+ const {can}=useAuth();
  const {datos,error,cargando}=useConsultaPrepago(prepagoBackend.operaciones,revision);
  const [texto,setTexto]=useState('');const [estado,setEstado]=useState('TODOS');const [seleccion,setSeleccion]=useState<OperacionPrepago|null>(null);
  return <div className="space-y-4"><Indicadores datos={datos}/><Card><CardHeader title="Bandeja de amortizaciones"
@@ -53,5 +58,5 @@ export function BandejaOperacionesPrepago({revision,onRefresh}:{revision:number;
  {error&&<Alert tone="danger" title="Bandeja no disponible" className="m-4">{error}</Alert>}
  {!cargando&&!error&&datos&&<><TablaOperaciones items={filtrarOperacionesPrepago(datos.items,texto,estado)} onSelect={setSeleccion}/>
  {datos.total>datos.limite&&<p className="p-3 text-xs">Se muestran los {datos.limite} comprobantes más recientes de {datos.total}.</p>}</>}</Card>
- {seleccion&&<DetalleOperacion a={seleccion} onClose={()=>setSeleccion(null)}/>}</div>;
+ {seleccion&&<DetalleOperacion a={seleccion} onClose={()=>setSeleccion(null)} habilitado={datos?.flujoHabilitado===true&&can('finance.edit')} onCambio={()=>{setSeleccion(null);onRefresh();}}/>}</div>;
 }
