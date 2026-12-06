@@ -67,6 +67,20 @@ public class AtencionPrepagoService {
         if (venta<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Venta inválida.");
     }
 
+    @Transactional(readOnly = true)
+    public JsonNode proyectar(long actor, monolithe.core_service.dto.PortalProyeccionPrepagoRequest req) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_backoffice_prepago_proyectar_v1"
+                +"(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric))::text",
+                actor,req.idVenta(),req.modalidad().name(),req.abonoCapital());
+    }
+
+    @Transactional(readOnly = true)
+    public JsonNode historial(long actor,int pagina,int tamano,String busqueda) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_historial_atenciones_v1"
+                +"(CAST(? AS bigint),CAST(? AS integer),CAST(? AS integer),CAST(? AS text))::text",
+                actor,pagina,tamano,busqueda);
+    }
+
     private JsonNode ejecutar(String sql, Object... args) {
         try {
             String json = jdbc.queryForObject(sql,String.class,args);
@@ -88,6 +102,8 @@ public class AtencionPrepagoService {
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los datos de la solicitud.",ex);
         if (msg.contains("PREPAGO_NO_ENCONTRADO|"))
             return new ResponseStatusException(HttpStatus.NOT_FOUND,"Solicitud no disponible.",ex);
+        if (msg.contains("PREPAGO_CONCILIACION|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El financiamiento requiere regularización antes de simular.",ex);
         if (msg.contains("PREPAGO_CONFLICTO|") || msg.contains("PREPAGO_NO_ELEGIBLE|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"Solicitud duplicada, desactualizada o financiamiento no elegible.",ex);
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No fue posible procesar la solicitud.",ex);

@@ -72,6 +72,21 @@ public class AtencionPrepagoController {
         return respuesta(service.resumen(actor(jwt),idVenta));
     }
 
+    @PostMapping("/backoffice/prepagos/proyectar")
+    @PreAuthorize("hasAuthority('finance.view') or hasAuthority('sales.view')")
+    public ResponseEntity<JsonNode> proyectar(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody monolithe.core_service.dto.PortalProyeccionPrepagoRequest req) {
+        return respuesta(service.proyectar(actor(jwt),req));
+    }
+
+    @GetMapping("/finanzas/prepagos/historial")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> historial(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue="1") int pagina,@RequestParam(defaultValue="20") int tamano,
+            @RequestParam(defaultValue="") String busqueda) {
+        return respuesta(service.historial(actor(jwt),pagina,tamano,busqueda));
+    }
+
     private static ResponseEntity<JsonNode> respuesta(JsonNode json) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(json);
     }

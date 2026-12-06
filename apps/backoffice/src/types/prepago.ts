@@ -62,3 +62,17 @@ export function indicadoresAtencion(items: AtencionPrepago[]) {
     informacion:items.filter(a=>a.estado==='REQUIERE_INFORMACION').length};
 }
 export const importePrepago=(n:number|null|undefined)=>n==null?'—':new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
+
+export interface CuotaProyectada { numero:number; vencimiento:string; capital:number; interes:number; importe:number }
+export interface ProyeccionPrepago {
+ idVenta:number; idPlan:number; version:number; moneda:string; modalidad:ModalidadPrepago; fechaCorte:string;
+ capitalAntes:number; capitalExtraordinario:number; capitalDespues:number; interesDevengado:number;
+ montoReferencialDeposito:number; cuotaReferencia:number; cuotaOriginalReferencia:number;
+ interesFuturoOriginal:number; interesFuturoNuevo:number; ahorroEstimado:number; totalFuturo:number;
+ cantidadCuotas:number; cantidadCuotasOriginales:number; cuotas:CuotaProyectada[]; cuotasOriginales:CuotaProyectada[];
+ vinculante:false; advertencia:string;
+}
+export interface HistorialAtenciones { items:AtencionPrepago[]; total:number; pagina:number; tamano:number }
+export function abonoValido(modalidad:ModalidadPrepago,monto:string):boolean {
+ return modalidad==='LIQUIDACION_TOTAL'||(/^\d{1,12}(\.\d{1,2})?$/.test(monto.trim())&&Number(monto)>0);
+}

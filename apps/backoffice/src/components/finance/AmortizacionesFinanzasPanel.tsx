@@ -1,3 +1,4 @@
+import {HistorialAtencionesPrepago} from './HistorialAtencionesPrepago';
 import { useState } from 'react';
 import { Clock,Inbox,MessageSquare,RefreshCw,ClipboardCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -69,6 +70,7 @@ export function AmortizacionesFinanzasPanel() {
       {d.error&&<Alert tone="danger" title="Diagnóstico no disponible" className="m-4">{d.error}</Alert>}
       {d.datos&&<Diagnosticos datos={d.datos} onSelect={setPlan}/>}
     </Card>
+    <HistorialAtencionesPrepago revision={revision}/>
     {atencion&&<RevisarAtencionPrepago key={atencion.idSolicitud+'-'+atencion.versionRevision} item={atencion} onClose={()=>setAtencion(null)} onCambio={recargar}/>}
     {plan&&<DetallePrepago plan={plan} onClose={()=>setPlan(null)}/>}
   </div>;

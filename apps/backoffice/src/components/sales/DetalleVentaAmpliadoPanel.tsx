@@ -1,3 +1,4 @@
+import {SimuladorPrepago} from '../financing/SimuladorPrepago';
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -273,6 +274,7 @@ export function DetalleVentaAmpliadoPanel({ idVenta }: { idVenta: number }) {
                 </Campo>
               </dl>
               <SaldoFinancieroVentaPanel idVenta={idVenta} />
+              <SimuladorPrepago idVenta={idVenta}/>
               <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3 sm:p-4">
                 <p className="text-xs font-semibold text-sky-900">
                   {plan.cuotaFija ? 'Cuota mensual fija' : 'Primera cuota mensual registrada'}

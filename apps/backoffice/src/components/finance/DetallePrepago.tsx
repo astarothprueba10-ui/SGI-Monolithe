@@ -1,3 +1,4 @@
+import {SimuladorPrepago} from '../financing/SimuladorPrepago';
 import { useCallback } from 'react';
 import { Card,CardHeader } from '../ui/Card';
 import { Modal } from '../ui/Modal';
@@ -53,6 +54,7 @@ export function DetallePrepago({plan,onClose}:{plan:DiagnosticoPlan;onClose:()=>
     description="Importes expresados en la moneda del contrato. Lectura no vinculante." footer={<Button onClick={onClose}>Cerrar</Button>}>
     <div className="space-y-4">{cargando&&<p role="status" className="text-sm text-brand-500">Consultando financiamiento…</p>}
       {error&&<Alert tone="danger" title="No se pudo consultar">{error}</Alert>}
+      <SimuladorPrepago idVenta={plan.id_venta}/>
       {datos&&<><Regularizacion r={datos[1]}/><Resumen r={datos[0]}/><Versiones r={datos[0]}/><Cuotas r={datos[0]}/></>}
     </div></Modal>;
 }

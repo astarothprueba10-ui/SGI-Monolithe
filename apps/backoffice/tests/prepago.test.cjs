@@ -19,3 +19,10 @@ test('filtros y KPI de atenciones, sin sumar importes como ingresos',()=>{
  assert.deepEqual(indicadoresAtencion(items),{total:2,recibidas:1,revision:1,informacion:0});
  assert.equal(importePrepago(null),'—');
 });
+
+test('validacion de abono y liquidacion',()=>{
+ const {abonoValido}=require('../src/types/prepago.ts');
+ assert.equal(abonoValido('REDUCIR_PLAZO','1000.01'),true);
+ for(const monto of ['0','-1','2.999','1e3','', '1000000000000'])assert.equal(abonoValido('REDUCIR_CUOTA',monto),false);
+ assert.equal(abonoValido('LIQUIDACION_TOTAL',''),true);
+});

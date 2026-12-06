@@ -1,3 +1,4 @@
+import {SimuladorPrepago} from './SimuladorPrepago';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDaysIcon, FileDownIcon, FileTextIcon, MapPinIcon, RefreshCwIcon, WalletIcon } from 'lucide-react';
 import { Modal } from '../ui/Modal';
@@ -236,6 +237,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
           </div>
         </>}
       </section>
+      {exigible&&<SimuladorPrepago idVenta={plan.idVenta}/>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Cerrar expediente</Button>
       </div>
