@@ -34,7 +34,7 @@ export function PagoCapitalForm({operacion,modo,estado:datos,onBloqueoCambio,onR
  let c=q;
  if(!c){if(!r||!vigente)return;const clave=JSON.stringify([r.idPlan,r.modalidad,r.fechaCorte,r.montoReferencialDeposito,cantidad]);if(solicitud.current?.clave!==clave)solicitud.current={clave,id:crypto.randomUUID()};
  c=await portalFlujoPrepago.cotizar(solicitud.current.id,r,total?null:cantidad);setLocal(c);}
- if(c.estado==='SIMULADA'){const confirmada=await portalFlujoPrepago.conformar(c);setLocal({...confirmada,evidencia:null,aplicada:false,rectificada:false});}
+ if(c.estado==='SIMULADA'){if(!cuotasComparables(operacion,c.simulacion))throw new Error('El cronograma cambió; vuelve a simular.');const confirmada=await portalFlujoPrepago.conformar(c);setLocal({...confirmada,evidencia:null,aplicada:false,rectificada:false});}
  }catch(e){setError(e instanceof Error?e.message:'No se pudo continuar al comprobante.');}
  finally{enCurso.current=false;setOcupado(false);}
  }
@@ -51,7 +51,7 @@ export function PagoCapitalForm({operacion,modo,estado:datos,onBloqueoCambio,onR
  {r&&<ComparacionPrepago operacion={operacion} r={r}/>}
  {r&&vigente&&<Button className="w-full" loading={ocupado} disabled={!datos.habilitado} onClick={()=>void continuar()}>Continuar al pago · {formatCurrency(r.montoReferencialDeposito)}</Button>}</>}
  {activa&&<><p className="text-sm">Importe: <strong>{formatCurrency(activa.montoCotizado)}</strong> · {activa.fechaCorte}</p>
- {activa.estado==='SIMULADA'&&<><ComparacionPrepago operacion={operacion} r={activa.simulacion}/><Button loading={ocupado} disabled={!datos.habilitado||!activa.vigenteHoy} onClick={()=>void continuar()}>Continuar al pago</Button><Button variant="ghost" disabled={ocupado||!datos.habilitado} onClick={()=>{setOcupado(true);void portalFlujoPrepago.cancelar(activa.idSolicitud).then(()=>{setLocal(null);solicitud.current=null;onRegistrado();}).catch(e=>setError(e.message)).finally(()=>setOcupado(false));}}>Cambiar simulación</Button></>}
+ {activa.estado==='SIMULADA'&&<><ComparacionPrepago operacion={operacion} r={activa.simulacion}/><Button loading={ocupado} disabled={!datos.habilitado||!activa.vigenteHoy||!cuotasComparables(operacion,activa.simulacion)} onClick={()=>void continuar()}>Continuar al pago</Button><Button variant="ghost" disabled={ocupado||!datos.habilitado} onClick={()=>{setOcupado(true);void portalFlujoPrepago.cancelar(activa.idSolicitud).then(()=>{setLocal(null);solicitud.current=null;onRegistrado();}).catch(e=>setError(e.message)).finally(()=>setOcupado(false));}}>Cambiar simulación</Button></>}
  {evidencia?.estado==='RECIBIDA'&&<p className="rounded-field bg-warn-50 p-3 text-sm text-warn-700">Comprobante recibido. Finanzas revisará el pago; no necesitas enviar otra solicitud.</p>}
  {evidencia?.estado==='VERIFICADA'&&<p className="text-sm">Comprobante verificado, pendiente de aplicación.</p>}
  {evidencia?.mensaje&&<p className="rounded-field bg-warn-50 p-3 text-sm">{evidencia.mensaje}</p>}</>}
