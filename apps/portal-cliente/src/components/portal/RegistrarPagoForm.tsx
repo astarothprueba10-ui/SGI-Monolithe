@@ -38,7 +38,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
 }) {
   const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
   const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??(tipoPago==='INICIAL'?'INICIAL':'CUOTA'));
-  const [cuotaElegida, setCuotaElegida] = useState(reintento?.idCuota?String(reintento.idCuota):'');
+  const [cuotaElegida, setCuotaElegida] = useState(()=>reintento?.idCuota?String(reintento.idCuota):tipoPago==='CUOTA'||tipoPago==='ADELANTO'?String(siguienteCuota(operaciones[0]?.cuotas??[])?.idCuota??''):'');
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState('');
   const [cuenta,setCuenta]=useState('');
@@ -61,7 +61,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   const modoCuota=siguiente?modalidadCuota(siguiente,fechaHoyPeru()):null;
   const cuotasDisponibles=siguiente&&(!tipoPago||tipoPago===modoCuota)?[siguiente]:[];
   const cuota = cuotasDisponibles.find(c => String(c.idCuota) === cuotaElegida)
-    ?? (reintento ? null : cuotasDisponibles[0] ?? null);
+    ?? (reintento || cuotaElegida ? null : cuotasDisponibles[0] ?? null);
   const tieneInicial = (operacion?.saldoInicial ?? 0) > 0;
   // Un reintento nunca cambia de destino; el formulario general elige un destino con saldo.
   const destino: DestinoVoucher = reintento ? destinoSolicitado
@@ -192,7 +192,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
             <option value="INICIAL" disabled={!tieneInicial}>Inicial adicional</option>
           </select>
         </label>}
-        {destinoFinal==='CUOTA'&&<div className="rounded-xl border border-slateux-200 bg-white p-4"><p className="text-xs font-semibold text-slateux-600">Próxima cuota disponible</p>{cuota?<><p className="mt-1 text-lg font-bold text-ink-800">Cuota {cuota.numero}</p><p className="text-sm text-slateux-600">Vencimiento: {fechaDMY(cuota.fechaVencimiento)}</p></>:siguiente?<p className="mt-1 text-sm">Cuota {siguiente.numero} · Vence {fechaDMY(siguiente.fechaVencimiento)}. {modoCuota==='ADELANTO'?'El pago regular se habilita el '+fechaDMY(inicioPagoCuota(siguiente.fechaVencimiento))+'. Puedes utilizar Adelanto de cuotas.':'Esta cuota corresponde al pago regular.'}</p>:<p className="mt-1 text-sm">No tienes otra cuota disponible. Revisa tus comprobantes.</p>}</div>}
+        {destinoFinal==='CUOTA'&&<div className="rounded-xl border border-slateux-200 bg-white p-4"><p className="text-xs font-semibold text-slateux-600">Próxima cuota disponible</p>{cuota?<><p className="mt-1 text-lg font-bold text-ink-800">Cuota {cuota.numero}</p><p className="text-sm text-slateux-600">Vencimiento: {fechaDMY(cuota.fechaVencimiento)}</p></>:siguiente&&cuotaElegida&&String(siguiente.idCuota)!==cuotaElegida?<p className="mt-1 text-sm">La próxima cuota cambió mientras completabas el formulario. Regresa y vuelve a abrir el tipo de pago; no se reasignará tu comprobante automáticamente.</p>:siguiente?<p className="mt-1 text-sm">Cuota {siguiente.numero} · Vence {fechaDMY(siguiente.fechaVencimiento)}. {modoCuota==='ADELANTO'?'El pago regular se habilita el '+fechaDMY(inicioPagoCuota(siguiente.fechaVencimiento))+'. Puedes utilizar Adelanto de cuotas.':'Esta cuota corresponde al pago regular.'}</p>:<p className="mt-1 text-sm">No tienes otra cuota disponible. Revisa tus comprobantes.</p>}</div>}
         {destinoFinal==='CUOTA'?<div className="rounded-xl border border-brass-200 bg-brass-50/70 p-4"><p className="text-xs font-semibold text-slateux-600">Importe a pagar</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink-800">{formatCurrency(saldo)}</p><p className="mt-1 text-xs text-slateux-600">Calculado automáticamente según el saldo de la cuota seleccionada.</p></div>:<label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)<input type="number" min="0.01" max={saldo} step="0.01" required value={montoEfectivo} onChange={e=>setMonto(e.target.value)} className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm"/></label>}
         <label className="block text-xs font-semibold text-slateux-600">Medio de pago
           <select value={metodo} onChange={e => {setMetodo(e.target.value);setCuenta('');setNumero('');setArchivo(null);}} required
