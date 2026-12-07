@@ -4,6 +4,8 @@ import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import {SeleccionarCuenta} from './CuentasParaPago';
+import {crearDeclaracionEfectivo} from '../../utils/declaracionEfectivo';
+import type {ResumenPagoRecibido} from '../../types/portal-vouchers';
 import { portalCorePost } from '../../lib/portalCoreApi';
 import { supabase } from '../../lib/supabase';
 import type {
@@ -22,7 +24,7 @@ function fechaHoyPeru(): string {
   return `${valor('year')}-${valor('month')}-${valor('day')}`;
 }
 
-export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago, cuentas = [] }: {
+export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago, cuentas = [], onPagoRecibido }: {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   onRegistrado: () => void;
@@ -31,6 +33,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   actualizando?: boolean;
   tipoPago?: 'CUOTA'|'INICIAL'|'ADELANTO';
   cuentas?: PortalCuentaReceptora[];
+  onPagoRecibido?:(r:ResumenPagoRecibido)=>void;
 }) {
   const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
   const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??(tipoPago==='INICIAL'?'INICIAL':'CUOTA'));
@@ -45,6 +48,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   const enCurso = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState(false);
+  const resumenPendiente=useRef<Omit<ResumenPagoRecibido,'idVoucher'|'estado'>|null>(null);
   const [pendiente, setPendiente] = useState<{ idCarga: string; destino: DestinoVoucher } | null>(null);
 
   useEffect(()=>{onBloqueoCambio?.(ocupado||!!pendiente);},[ocupado,pendiente,onBloqueoCambio]);
@@ -65,11 +69,12 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   const saldo = destinoFinal === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
   const montoEfectivo=destinoFinal==='CUOTA'?saldo.toFixed(2):monto;
   const cuentaValida=cuentas.some(c=>String(c.idCuenta)===cuenta&&c.metodos.includes(Number(metodo)));
+  const efectivo=metodos.some(m=>String(m.idMetodoPago)===metodo&&m.codigo==='EFECTIVO');
   const puedeCargar = !!operacion && saldo > 0 && metodos.length > 0;
 
   async function registrar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (enCurso.current || ocupado || (!pendiente && (!puedeCargar || actualizando))) return;
+    if (enCurso.current || ocupado || exito || (!pendiente && (!puedeCargar || actualizando))) return;
     enCurso.current = true;
     setError(null);
     setExito(false);
@@ -91,27 +96,31 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         if (!fecha || fecha > fechaHoyPeru()) {
           throw new Error('Seleccione la fecha real de la operación.');
         }
-        if (!archivo || !MIMES.includes(archivo.type)
-            || archivo.size < 1 || archivo.size > MAX_BYTES
-            || !archivo.name.trim() || archivo.name.length > 180) {
+        const cuentaElegida=cuentas.find(c=>String(c.idCuenta)===cuenta)!;
+        const concepto=destinoFinal==='CUOTA'?'Cuota '+cuota?.numero:'Inicial adicional';
+        const documento=archivo??(efectivo?crearDeclaracionEfectivo({venta:operacion.codigoVenta,concepto,monto:cantidad,cuenta:cuentaElegida.nombre,fecha}):null);
+        if (!documento || !MIMES.includes(documento.type)
+            || documento.size < 1 || documento.size > MAX_BYTES
+            || !documento.name.trim() || documento.name.length > 180) {
           throw new Error('Seleccione un PDF, JPG, PNG o WebP de máximo 5 MiB.');
         }
         if (numero.trim().length > 100) {
           throw new Error('El número de operación no puede superar 100 caracteres.');
         }
 
+        resumenPendiente.current={idVenta:operacion.idVenta,codigoVenta:operacion.codigoVenta,concepto,lote:(operacion.manzana?'Manzana '+operacion.manzana+' · ':'')+'Lote '+operacion.numeroLote,monto:cantidad,medio:metodos.find(m=>String(m.idMetodoPago)===metodo)?.nombre??'',cuenta:cuentaElegida.nombre,fecha,ensayo:!!cuentaElegida.esEnsayo};
         const solicitud: PortalPrepararVoucherInput = {
           idVenta: operacion.idVenta, destino:destinoFinal,
           idCuota: destinoFinal === 'CUOTA' ? cuota?.idCuota ?? null : null,
           monto: cantidad, idMetodoPago: Number(metodo), idCuenta:Number(cuenta),
-          fechaOperacion: fecha, numeroOperacion: numero.trim() || null,
-          nombreArchivo: archivo.name, tipoMime: archivo.type,
-          tamanioBytes: archivo.size
+          fechaOperacion: fecha, numeroOperacion: efectivo?null:numero.trim() || null,
+          nombreArchivo: documento.name, tipoMime: documento.type,
+          tamanioBytes: documento.size
         };
         const carga = await portalCorePost<PortalCargaVoucher>(
           '/portal-cliente/vouchers/preparar-carga', { ...solicitud });
         if (carga.bucket !== 'vouchers-ventas-private'
-            || carga.tipoMime !== archivo.type || carga.maxBytes < archivo.size) {
+            || carga.tipoMime !== documento.type || carga.maxBytes < documento.size) {
           throw new Error('La autorización de carga no corresponde al archivo.');
         }
         const url = new URL(carga.urlCarga);
@@ -123,8 +132,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         if (!token) throw new Error('No se recibió la autorización de carga.');
         const { error: errorSubida } = await supabase.storage
           .from(carga.bucket)
-          .uploadToSignedUrl(carga.claveArchivo, token, archivo, {
-            contentType: archivo.type, upsert: false
+          .uploadToSignedUrl(carga.claveArchivo, token, documento, {
+            contentType: documento.type, upsert: false
           });
         if (errorSubida) throw new Error('No se pudo subir el archivo: ' + errorSubida.message);
         cargaPendiente = { idCarga: carga.idCarga, destino:destinoFinal };
@@ -141,6 +150,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
       setMonto('');
       setNumero('');
       setExito(true);
+      if(resumenPendiente.current)onPagoRecibido?.({...resumenPendiente.current,idVoucher:resultado.idVoucher,estado:resultado.estadoVoucher});
       onRegistrado();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'No se pudo presentar el comprobante.');
@@ -159,7 +169,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
       {!puedeCargar && !pendiente && <p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">
         No hay cuotas disponibles para registrar otro pago. Si tienes un comprobante en revisión, espera su resultado antes de volver a pagar.
       </p>}
-      <fieldset disabled={!puedeCargar || actualizando || ocupado || !!pendiente} className="space-y-4 disabled:opacity-70">
+      <fieldset disabled={!puedeCargar || actualizando || ocupado || !!pendiente || exito} className="space-y-4 disabled:opacity-70">
         {!tipoPago&&<label className="block text-xs font-semibold text-slateux-600">Mi compra
           <select disabled={!!reintento} value={operacion?.idVenta ?? ''} onChange={e => {
             setVentaElegida(e.target.value); setCuotaElegida(''); setMonto('');
@@ -189,7 +199,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         </label>}
         {destinoFinal==='CUOTA'?<div className="rounded-xl border border-brass-200 bg-brass-50/70 p-4"><p className="text-xs font-semibold text-slateux-600">Importe a pagar</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink-800">{formatCurrency(saldo)}</p><p className="mt-1 text-xs text-slateux-600">Calculado automáticamente según el saldo de la cuota seleccionada.</p></div>:<label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)<input type="number" min="0.01" max={saldo} step="0.01" required value={montoEfectivo} onChange={e=>setMonto(e.target.value)} className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm"/></label>}
         <label className="block text-xs font-semibold text-slateux-600">Medio de pago
-          <select value={metodo} onChange={e => {setMetodo(e.target.value);setCuenta('');}} required
+          <select value={metodo} onChange={e => {setMetodo(e.target.value);setCuenta('');setNumero('');setArchivo(null);}} required
             className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             <option value="">Seleccione un medio</option>
             {metodos.filter(m=>cuentas.some(c=>c.metodos.includes(m.idMetodoPago))).map(m => <option value={m.idMetodoPago} key={m.idMetodoPago}>{m.nombre}</option>)}
@@ -201,16 +211,17 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
             onChange={e => setFecha(e.target.value)}
             className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm" />
         </label>
-        <label className="block text-xs font-semibold text-slateux-600">Número de operación (si corresponde)
+        {!efectivo&&<label className="block text-xs font-semibold text-slateux-600">Número de operación (si corresponde)
           <input type="text" maxLength={100} value={numero}
             onChange={e => setNumero(e.target.value)}
             className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm" />
-        </label>
-        <label className="block text-xs font-semibold text-slateux-600">Archivo del voucher
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required={!pendiente}
+        </label>}
+        <label className="block text-xs font-semibold text-slateux-600">{efectivo?"Comprobante de efectivo (opcional)":"Archivo del voucher"}
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required={!pendiente&&!efectivo} key={metodo}
             onChange={e => setArchivo(e.currentTarget.files?.[0] ?? null)}
             className="mt-2 block w-full rounded-xl border border-dashed border-slateux-300 bg-slateux-50 p-4 text-sm text-slateux-600 file:mr-3 file:rounded-lg file:border-0 file:bg-ink-800 file:px-3 file:py-2 file:font-semibold file:text-white" />
         </label>
+        {efectivo&&<p className="text-xs text-slateux-600">Si no adjuntas un archivo, generaremos una declaración de efectivo pendiente de verificación en caja.</p>}
       </fieldset>
       {pendiente && <p className="rounded-field border border-warn-200 bg-warn-50 p-3 text-xs text-warn-700">
         El archivo se subió correctamente, pero falta completar el registro. Reintente con el mismo comprobante.
@@ -219,13 +230,13 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
       {exito && <p role="status" className="flex gap-2 rounded-field bg-success-50 p-3 text-sm text-success-700">
         <CheckCircle2Icon className="h-4 w-4 shrink-0" />Comprobante recibido. En revisión por Finanzas; aún no reduce su saldo.
       </p>}
-      <Button type="submit" disabled={ocupado || (!pendiente && (!puedeCargar || actualizando || !cuentaValida))} loading={ocupado}
+      <div className="flex flex-col items-end gap-2 text-right"><Button type="submit" disabled={ocupado || exito || (!pendiente && (!puedeCargar || actualizando || !cuentaValida))} loading={ocupado}
         icon={<ShieldCheckIcon className="h-4 w-4" />}>
-        {pendiente ? 'Reintentar registro' : 'Enviar voucher'}
+        {pendiente ? 'Reintentar registro' : efectivo?'Registrar pago en efectivo':'Enviar voucher'}
       </Button>
       <p className="text-xs leading-relaxed text-slateux-500">
         Tu comprobante se revisará y el pago confirmado se reflejará en tu cronograma.
-      </p>
+      </p></div>
     </form>
   </Card>;
 }

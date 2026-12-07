@@ -10,7 +10,8 @@ import {portalCoreGet} from '../../lib/portalCoreApi';
 import {ApiError} from '../../lib/apiClient';
 import {getPortalSessionUser} from '../../lib/portalSession';
 import {leerAlertas,marcarAlertas,claveRechazo,eventoLecturas} from '../../lib/alertasLeidas';
-import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse} from '../../types/portal-vouchers';
+import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido} from '../../types/portal-vouchers';
+import {ModalPagoRecibido} from '../../components/portal/ModalPagoRecibido';
 import {formatCurrency,formatDate} from '../../utils/format';
 
 const tonos:Record<PortalVoucher['estadoVoucher'],string>={PENDIENTE:'bg-warn-50 text-warn-700',APROBADO:'bg-success-50 text-success-700',RECHAZADO:'bg-danger-50 text-danger-700'};
@@ -21,6 +22,9 @@ export function Pagos(){
  const navigate=useNavigate(),location=useLocation(),usuario=getPortalSessionUser()?.idUsuario;
  const formulario=useRef<HTMLDivElement>(null),historial=useRef<HTMLElement>(null),enlaceProcesado=useRef('');
  const [bloqueado,setBloqueado]=useState(false),[intento,setIntento]=useState(0),[registrando,setRegistrando]=useState(false);
+ const [recibido,setRecibido]=useState<ResumenPagoRecibido|null>(null),[inicioCuota,setInicioCuota]=useState<number|undefined>();
+ const [irAlHistorial,setIrAlHistorial]=useState(false);
+ useEffect(()=>{if(irAlHistorial&&!registrando){historial.current?.scrollIntoView({behavior:'smooth',block:'start'});setIrAlHistorial(false);}},[irAlHistorial,registrando]);
  const [reintento,setReintento]=useState<{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string}|undefined>();
  const [datos,setDatos]=useState<PortalVouchersResponse|null>(null),[error,setError]=useState<string|null>(null),[cargando,setCargando]=useState(true),[version,setVersion]=useState(0);
  const [venta,setVenta]=useState('TODAS'),[filtro,setFiltro]=useState<Filtro>('TODOS'),[detalle,setDetalle]=useState<number|null>(null);
@@ -58,13 +62,14 @@ export function Pagos(){
  {alertas.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border border-brass-200 bg-brass-50/60 px-4 py-3"><Info className="h-5 w-5 shrink-0 text-brass-600"/><p className="flex-1 text-sm text-ink-800">Tienes {alertas.length} {alertas.length===1?'comprobante rechazado':'comprobantes rechazados'} por revisar.</p><button type="button" className="text-xs font-semibold underline" onClick={()=>{irHistorial('RECHAZADO');setDetalle(alertas[0].idVoucher);marcar([alertas[0]]);}}>Ver detalles</button><button type="button" aria-label="Cerrar aviso" onClick={()=>marcar(alertas)}><X className="h-4 w-4 text-slateux-600"/></button></div>}
  </>}
  <div ref={formulario} className="space-y-2">{reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1)}}>Volver a elegir tipo de pago</Button>}
- <SelectorNuevoPago cuentas={datos.cuentas??[]} onPasoCambio={setRegistrando} key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando||!!error} onRegistrado={()=>setVersion(v=>v+1)}/></div>
+ <SelectorNuevoPago inicioCuota={inicioCuota} onPagoRecibido={setRecibido} cuentas={datos.cuentas??[]} onPasoCambio={setRegistrando} key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando||!!error} onRegistrado={()=>setVersion(v=>v+1)}/></div>
  {!registrando&&<section ref={historial} aria-label="Historial de pagos" className="scroll-mt-4"><Card as="section"><CardHeader title="Historial de pagos" description="Consulta todos tus pagos y el estado de tus comprobantes." icon={<ReceiptTextIcon className="h-5 w-5 text-brass-600"/>}
  action={datos.operaciones.length>1?<select aria-label="Filtrar por compra" value={venta} onChange={e=>setVenta(e.target.value)} className="rounded-field border border-slateux-300 bg-white p-2 text-xs"><option value="TODAS">Todas mis compras</option>{datos.operaciones.map(o=><option key={o.idVenta} value={o.idVenta}>{o.codigoVenta}</option>)}</select>:undefined}/>
  <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estadoVoucher===t.id).length})</button>)}</div>
  {!visibles.length?<p className="py-8 text-center text-sm text-slateux-600">No hay comprobantes en esta selección.</p>:<div className="overflow-x-auto rounded-lg border border-slateux-200"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-slateux-50 text-xs text-slateux-600"><tr>{['Fecha de registro','Tipo de pago','Comprobante','Importe','Estado','Acciones'].map(t=><th key={t} scope="col" className="px-3 py-3">{t}</th>)}</tr></thead><tbody className="divide-y divide-slateux-100">
  {visibles.map(v=><Fila key={v.idVoucher} v={v} abierto={detalle===v.idVoucher} onDetalle={()=>verDetalle(v)} reintentar={!!destinoReintento(v)} bloqueado={bloqueado} onReintento={()=>abrirReintento(v)}/>)}</tbody></table></div>}
  </div></Card></section>}</>}
+ {recibido&&<ModalPagoRecibido resumen={recibido} actualizando={cargando||!!error} onNuevo={()=>{setInicioCuota(recibido.idVenta);setReintento(undefined);setIntento(n=>n+1);setRecibido(null);setBloqueado(false);setVersion(v=>v+1);}} onSalir={()=>{setInicioCuota(undefined);setReintento(undefined);setIntento(n=>n+1);setRecibido(null);setBloqueado(false);setRegistrando(false);setFiltro('TODOS');setDetalle(recibido.idVoucher);setIrAlHistorial(true);}}/>}
  </div>;
 }
 function Fila({v,abierto,onDetalle,reintentar,bloqueado,onReintento}:{v:PortalVoucher;abierto:boolean;onDetalle:()=>void;reintentar:boolean;bloqueado:boolean;onReintento:()=>void}){

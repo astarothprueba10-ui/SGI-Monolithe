@@ -89,4 +89,6 @@ export interface PortalRegistroVoucher {
   saldoAplicado: number;
 }
 
-export interface PortalCuentaReceptora { idCuenta:number; nombre:string; entidad:string; titular:string|null; tipo:'BANCO'|'BILLETERA_DIGITAL'|'CAJA'; numero:string|null; cci:string|null; moneda:string; metodos:number[]; }
+export interface PortalCuentaReceptora { esEnsayo?:boolean; idCuenta:number; nombre:string; entidad:string; titular:string|null; tipo:'BANCO'|'BILLETERA_DIGITAL'|'CAJA'; numero:string|null; cci:string|null; moneda:string; metodos:number[]; }
+
+export interface ResumenPagoRecibido {idVenta:number;codigoVenta:string;concepto:string;lote:string;monto:number;medio:string;cuenta:string;fecha:string;idVoucher:number;estado:EstadoVoucher;ensayo:boolean;}

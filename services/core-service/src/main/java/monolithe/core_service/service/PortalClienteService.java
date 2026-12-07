@@ -20,6 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class PortalClienteService {
     private final JdbcTemplate jdbc;
     private final JsonMapper mapper;
+    @org.springframework.beans.factory.annotation.Value("${portal.cuentas.ensayo:false}")
+    private boolean cuentasEnsayo;
+    private void configurarEnsayo(){if(cuentasEnsayo)jdbc.queryForObject("SELECT set_config('sgi.portal_cuentas_ensayo','on',true)",String.class);}
 
     @Transactional(readOnly = true)
     public JsonNode resumenPrivado(Long actor) {
@@ -50,6 +53,7 @@ public class PortalClienteService {
     /** 5.4.4: opciones propias y estado de revisión, sin rutas de Storage. */
     @Transactional(readOnly = true)
     public JsonNode vouchersPrivados(Long actor) {
+        configurarEnsayo();
         return consultarPrivado(actor,
                 "SELECT public.sp_portal_cliente_vouchers_v1(CAST(? AS bigint))::text");
     }
@@ -62,6 +66,7 @@ public class PortalClienteService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Debe completar la información del comprobante.");
         }
+        configurarEnsayo();
         return consultarPrivado(actor, """
                 SELECT sgi_finanzas_privado.sp_portal_cliente_preparar_voucher_cuenta_v1(
                     CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar),
@@ -82,6 +87,7 @@ public class PortalClienteService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La referencia de comprobante no es válida.");
         }
+        configurarEnsayo();
         return consultarPrivado(actor, """
                 SELECT public.sp_portal_cliente_registrar_voucher_v1(
                     CAST(? AS bigint),CAST(? AS uuid),CAST(? AS varchar)
