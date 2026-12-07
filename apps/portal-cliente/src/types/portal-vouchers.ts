@@ -37,6 +37,7 @@ export interface PortalVoucher {
   numeroCuota: number | null;
   monto: number;
   metodoPago: string;
+  cuentaDeclarada?: string|null;
   fechaOperacion: string;
   fechaRegistro: string;
   fechaRevision: string | null;

@@ -121,7 +121,7 @@ test('Payment form prevents overlapping submissions and keeps the uploaded refer
   assert.match(form, /setPendiente\(cargaPendiente\)/);
   assert.match(form, /idCarga: cargaPendiente\.idCarga/);
   assert.match(form, /finally \{\s*enCurso\.current = false/);
-  assert.match(form, /disabled=\{ocupado \|\| \(!pendiente && \(!puedeCargar \|\| actualizando\)\)\}/);
+  assert.match(form, /disabled=\{ocupado \|\| \(!pendiente && \(!puedeCargar \|\| actualizando \|\| !cuentaValida\)\)\}/);
   assert.match(page, /actualizando=\{cargando\|\|!!error\}/);
   assert.match(page, /\{datos&&<>/);
   assert.match(page, /actualizando=\{cargando\|\|!!error\}/);
@@ -329,3 +329,5 @@ test('Schedule uses private confirmed balances and stable background refresh',()
 });
 
 test('pagos usa acciones directas, historial filtrable y rechazos accionables',()=>{const page=read('../src/pages/portal/Pagos.tsx');const s=read('../src/components/portal/SelectorNuevoPago.tsx');assert.match(s,/onClick=\{\(\)=>cambiarTipo\(id\)\}/);assert.doesNotMatch(s,/name="tipo-pago"/);assert.match(page,/rechazosAccionables/);assert.match(page,/marcarAlertas/);assert.match(page,/setInterval/);assert.doesNotMatch(page,/Acceso privado · Compras vinculadas/);});
+
+test('payment detail uses automatic quota amount and compatible receiver account',()=>{const f=read('../src/components/portal/RegistrarPagoForm.tsx');const page=read('../src/pages/portal/Pagos.tsx');const cuentas=read('../src/components/portal/CuentasParaPago.tsx');assert.match(f,/destinoFinal==='CUOTA'\?saldo\.toFixed\(2\):monto/);assert.match(f,/idCuenta:Number\(cuenta\)/);assert.match(f,/if \(!cuentaValida\)/);assert.match(cuentas,/navigator\.clipboard\.writeText\(valor\)/);assert.match(cuentas,/c\.metodos\.includes\(Number\(metodo\)\)/);assert.match(page,/!registrando&&<section ref=\{historial\}/);assert.match(page,/onPasoCambio=\{setRegistrando\}/);});
