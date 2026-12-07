@@ -8,7 +8,7 @@ export interface ProyeccionPrepago {
  capitalAntes:number; capitalExtraordinario:number; capitalDespues:number; interesDevengado:number;
  montoReferencialDeposito:number; cuotaReferencia:number; interesFuturoOriginal:number; interesFuturoNuevo:number;
  ahorroEstimado:number; cantidadCuotas:number; totalFuturo:number; cuotas:CuotaProyectada[];
- vinculante:false; advertencia:string;
+ vinculante:false; advertencia:string; soloEstimacion?:boolean; cuotasSupuestas?:number[]; cuotasAnticipadas?:number[];
 }
 export interface AtencionPrepago {
  idSolicitud:string; idVenta:number; idPlan:number; modalidad:ModalidadPrepago; montoReferencial:number|null;

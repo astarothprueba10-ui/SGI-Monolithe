@@ -45,3 +45,5 @@ test('pagos centraliza las cinco acciones sin consultas de orientación',()=>{
  assert.match(capital,/portalFlujoPrepago\.cotizar/);assert.match(capital,/portalFlujoPrepago\.conformar/);
  assert.match(capital,/<ComparacionPrepago/);assert.match(capital,/<ComprobanteAmortizacion/);
 });
+
+test('proyeccion condicional no autoriza un deposito',()=>{const s=read('../src/components/portal/PagoCapitalForm.tsx');const u=read('../src/utils/prepago.ts');assert.match(s,/!r\.soloEstimacion&&!!cuotasComparables/);assert.match(u,/!supuestas\.has\(c\.numero\)/);});

@@ -25,7 +25,7 @@ export function PagoCapitalForm({operacion,cuotasPago,modo,estado:datos,onBloque
  const opciones=opcionesCuotas(salto<0?futuras:futuras.slice(0,salto),fechaLima(),false);
  const seleccion=opciones.find(o=>o.cantidad===cantidad),total=modo==='LIQUIDACION_TOTAL';
  const q=datos.items.find(abierta)??local;
- const vigente=!!r&&!!cuotasComparables(operacion,r);
+ const vigente=!!r&&!r.soloEstimacion&&!!cuotasComparables(operacion,r);
  useEffect(()=>{onBloqueoCambio(ocupado);},[ocupado,onBloqueoCambio]);
  async function simular(){
  if(enCurso.current||(!total&&!seleccion))return;req.current?.abort();const ctrl=new AbortController();req.current=ctrl;setOcupado(true);setError(null);setR(null);
@@ -52,7 +52,7 @@ export function PagoCapitalForm({operacion,cuotasPago,modo,estado:datos,onBloque
  <div className="space-y-4 p-4 sm:p-5">
  {!activa&&<><p className="text-sm text-slateux-600">{total?'Calculamos el importe para cancelar tu financiamiento.':'Selecciona el importe equivalente a las cuotas que deseas destinar a capital. No es un adelanto de mensualidades.'}</p>
  {!total&&<label className="block text-sm font-semibold">Cantidad de cuotas<select disabled={ocupado} className="mt-1 block w-full rounded-field border border-slateux-300 p-3" value={cantidad} onChange={e=>{setCantidad(Number(e.target.value));setR(null);setError(null);}}><option value={0}>Seleccionar cantidad</option>{opciones.map(o=><option key={o.cantidad} value={o.cantidad}>{o.cantidad} {o.cantidad===1?'cuota':'cuotas'} · {formatCurrency(o.importe)}</option>)}</select></label>}
- {enRevision.size>0&&<p className="rounded-lg bg-slateux-50 p-3 text-sm text-slateux-600">Las cuotas {cuotasPago.filter(c=>c.enRevision).map(c=>c.numero).join(', ')} tienen pagos en revisión o pendientes de aplicación. No se incluyen en el importe seleccionado; deben conciliarse antes de recalcular el contrato.</p>}
+ {enRevision.size>0&&<p className="rounded-lg bg-slateux-50 p-3 text-sm text-slateux-600">Las cuotas {cuotasPago.filter(c=>c.enRevision).map(c=>c.numero).join(', ')} tienen pagos en revisión o pendientes de aplicación. No se incluyen en el importe seleccionado; la simulación puede mostrar cómo quedaría el plan si se aprueban, pero no aplica esos pagos.</p>}
  {seleccion&&!total&&<div className="rounded-xl border border-slateux-200 p-3"><p className="text-sm font-semibold">Cuotas de referencia para el abono a capital</p><div className="mt-2 flex flex-wrap gap-2">{operacion.cuotas.filter(c=>seleccion.numeros.includes(c.numero)).map(c=><div key={c.idCuota} className="rounded-lg bg-brass-50 p-2 text-xs"><strong>Cuota {c.numero}</strong><p>{fechaDMY(c.fechaVencimiento)} · {formatCurrency(c.montoCuota)}</p></div>)}</div><p className="mt-2 text-xs text-slateux-600">No equivale a pagar esas cuotas; el cronograma se recalcula sobre el capital.</p></div>}
  <Button loading={ocupado} disabled={!puedeSolicitar(operacion)||(!total&&!seleccion)} onClick={()=>void simular()}>{total?'Calcular importe':'Ver nuevo cronograma'}</Button>
  {r&&<ComparacionPrepago operacion={operacion} r={r}/>}
@@ -62,7 +62,8 @@ export function PagoCapitalForm({operacion,cuotasPago,modo,estado:datos,onBloque
  {evidencia?.estado==='RECIBIDA'&&<p className="rounded-field bg-warn-50 p-3 text-sm text-warn-700">Comprobante recibido. Finanzas revisará el pago; no necesitas enviar otra solicitud.</p>}
  {evidencia?.estado==='VERIFICADA'&&<p className="text-sm">Comprobante verificado, pendiente de aplicación.</p>}
  {evidencia?.mensaje&&<p className="rounded-field bg-warn-50 p-3 text-sm">{evidencia.mensaje}</p>}</>}
- {!datos.habilitado&&<p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">El pago extraordinario aún no está habilitado. Solo podrás continuar cuando el financiamiento permita calcular una propuesta válida.</p>}
+ {!datos.habilitado&&<p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">Puedes consultar la proyección. El registro del pago extraordinario requiere que esté habilitada la política de cálculo definitiva del sistema; no necesitas solicitar autorización individual a Finanzas.</p>}
+ {r?.soloEstimacion&&<p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">Esta propuesta es condicional. No realices un depósito con este importe. El registro de pago se habilita con una cotización definitiva calculada sobre el saldo conciliado.</p>}
  {error&&<p role="alert" className="rounded-field border border-slateux-200 bg-slateux-50 p-3 text-sm text-ink-800"><strong>Por ahora no podemos calcular tu nuevo cronograma.</strong><br/>{error}</p>}
  </div></Card>
  {datos.habilitado&&carga&&<ComprobanteAmortizacion key={activa.idSolicitud+'-'+(evidencia?.idCarga??'nueva')+'-'+(evidencia?.estado??'')} q={activa} metodos={datos.metodos} onBloqueoCambio={onBloqueoCambio} onCambio={()=>{setLocal(null);setR(null);onRegistrado();}}/>}

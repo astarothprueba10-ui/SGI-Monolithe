@@ -15,9 +15,10 @@ function Tabla({titulo,cuotas}:{titulo:string;cuotas:{numero:number;fecha:string
 export function ComparacionPrepago({operacion,r}:{operacion:PortalCronogramaOperacion;r:ProyeccionPrepago}) {
  const anteriores=cuotasComparables(operacion,r);
  if(!anteriores)return <p role="alert" className="rounded-field bg-warn-50 p-4 text-sm text-warn-700">El cronograma cambió o no coincide con la proyección. Actualiza la página y vuelve a simular.</p>;
- const valores=[['Capital pendiente actual',r.capitalAntes],['Abono a capital',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
- ['Interés devengado',r.interesDevengado],['Importe a pagar',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
+ const valores=[[r.soloEstimacion?'Capital pendiente proyectado':'Capital pendiente actual',r.capitalAntes],['Abono a capital',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
+ ['Interés devengado',r.interesDevengado],[r.soloEstimacion?'Importe estimado':'Importe a pagar',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
  return <div className="space-y-3">
+ {r.soloEstimacion&&<div role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-ink-800"><strong>Proyección condicional · no es una orden de pago</strong>{!!r.cuotasSupuestas?.length&&<p className="mt-1">Supone que Finanzas aprueba las cuotas {r.cuotasSupuestas.join(', ')} ya presentadas. No vuelve a cobrar esas cuotas.</p>}<p className="mt-1">Fecha de cálculo: {formatDate(r.fechaCorte)}. Si es futura, no corresponde a una liquidación al día de hoy.</p></div>}
  <p className="text-xs text-slateux-600">Estimación al {formatDate(r.fechaCorte)} · Cronograma V{r.version}. {r.advertencia}</p>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{valores.map(([t,n])=><Card key={t} className="p-3">
  <p className="text-xs text-slateux-600">{t}</p><p className={'mt-1 text-lg font-bold tabular-nums '+(t==='Ahorro estimado'?'text-success-700':'text-ink-800')}>{formatCurrency(n)}</p></Card>)}</div>

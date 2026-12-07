@@ -23,7 +23,8 @@ const cents=(n:number)=>Math.round(n*100);
 export function cuotasComparables(o:PortalCronogramaOperacion,r:ProyeccionPrepago) {
  const p=o.financiamiento;
  if(!p||o.idVenta!==r.idVenta||p.idPlanPago!==r.idPlan||r.moneda!=='PEN'||r.vinculante!==false)return null;
- const cuotas=o.cuotas.filter(c=>c.saldoCuota>0&&c.estadoCalculado!=='SUSTITUIDA'&&c.estadoCalculado!=='ANULADA');
+ const supuestas=new Set(r.soloEstimacion?r.cuotasSupuestas??[]:[]);
+ const cuotas=o.cuotas.filter(c=>!supuestas.has(c.numero)&&c.saldoCuota>0&&c.estadoCalculado!=='SUSTITUIDA'&&c.estadoCalculado!=='ANULADA');
  if(!cuotas.length||cuotas.some(c=>cents(c.saldoCuota)!==cents(c.montoCuota)||c.fechaVencimiento<=r.fechaCorte))return null;
  const capital=cuotas.reduce((s,c)=>s+cents(c.capital),0),interes=cuotas.reduce((s,c)=>s+cents(c.interes),0);
  if(capital!==cents(r.capitalAntes)||interes!==cents(r.interesFuturoOriginal)+cents(r.interesDevengado))return null;
