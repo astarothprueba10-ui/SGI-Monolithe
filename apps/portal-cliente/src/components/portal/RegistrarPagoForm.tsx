@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
-import {SeleccionarCuenta} from './CuentasParaPago';
+import {fechaDMY,modalidadCuota,siguienteCuota,inicioPagoCuota} from '../../utils/secuenciaCuotas';
+import {SeleccionarCuenta,variantesCuenta} from './CuentasParaPago';
 import {crearDeclaracionEfectivo} from '../../utils/declaracionEfectivo';
 import type {ResumenPagoRecibido} from '../../types/portal-vouchers';
 import { portalCorePost } from '../../lib/portalCoreApi';
@@ -56,7 +57,9 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     o.planActivo && (o.cuotas.some(c => c.saldo > 0) || o.saldoInicial > 0));
   const operacion = elegibles.find(o => String(o.idVenta) === ventaElegida)
     ?? (reintento?null:elegibles[0]??null);
-  const cuotasDisponibles = operacion?.cuotas.filter(c => c.saldo > 0 && !c.enRevision) ?? [];
+  const siguiente=siguienteCuota(operacion?.cuotas??[]);
+  const modoCuota=siguiente?modalidadCuota(siguiente,fechaHoyPeru()):null;
+  const cuotasDisponibles=siguiente&&(!tipoPago||tipoPago===modoCuota)?[siguiente]:[];
   const cuota = cuotasDisponibles.find(c => String(c.idCuota) === cuotaElegida)
     ?? (reintento ? null : cuotasDisponibles[0] ?? null);
   const tieneInicial = (operacion?.saldoInicial ?? 0) > 0;
@@ -68,7 +71,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   const destinoFinal=tipoPago==='INICIAL'?'INICIAL':tipoPago?'CUOTA':destino;
   const saldo = destinoFinal === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
   const montoEfectivo=destinoFinal==='CUOTA'?saldo.toFixed(2):monto;
-  const cuentaValida=cuentas.some(c=>String(c.idCuenta)===cuenta&&c.metodos.includes(Number(metodo)));
+  const cuentaSeleccionada=cuentas.flatMap(variantesCuenta).find(c=>c.clave===cuenta)?.cuenta;
+  const cuentaValida=!!cuentaSeleccionada?.metodos.includes(Number(metodo));
   const efectivo=metodos.some(m=>String(m.idMetodoPago)===metodo&&m.codigo==='EFECTIVO');
   const puedeCargar = !!operacion && saldo > 0 && metodos.length > 0;
 
@@ -96,9 +100,9 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         if (!fecha || fecha > fechaHoyPeru()) {
           throw new Error('Seleccione la fecha real de la operación.');
         }
-        const cuentaElegida=cuentas.find(c=>String(c.idCuenta)===cuenta)!;
+        const cuentaElegida=cuentaSeleccionada!;
         const concepto=destinoFinal==='CUOTA'?'Cuota '+cuota?.numero:'Inicial adicional';
-        const documento=archivo??(efectivo?crearDeclaracionEfectivo({venta:operacion.codigoVenta,concepto,monto:cantidad,cuenta:cuentaElegida.nombre,fecha}):null);
+        const documento=archivo??(efectivo?crearDeclaracionEfectivo({venta:operacion.codigoVenta,concepto,monto:cantidad,cuenta:cuentaElegida.entidad,fecha}):null);
         if (!documento || !MIMES.includes(documento.type)
             || documento.size < 1 || documento.size > MAX_BYTES
             || !documento.name.trim() || documento.name.length > 180) {
@@ -112,7 +116,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         const solicitud: PortalPrepararVoucherInput = {
           idVenta: operacion.idVenta, destino:destinoFinal,
           idCuota: destinoFinal === 'CUOTA' ? cuota?.idCuota ?? null : null,
-          monto: cantidad, idMetodoPago: Number(metodo), idCuenta:Number(cuenta),
+          monto: cantidad, idMetodoPago: Number(metodo), idCuenta:cuentaElegida.idCuenta,
+          tipoPago:destinoFinal==='INICIAL'?'INICIAL':modoCuota??'CUOTA',
           fechaOperacion: fecha, numeroOperacion: efectivo?null:numero.trim() || null,
           nombreArchivo: documento.name, tipoMime: documento.type,
           tamanioBytes: documento.size
@@ -167,7 +172,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     <form onSubmit={e => void registrar(e)} className="space-y-4 p-5">
       {reintento&&<div className="rounded-field bg-danger-50 p-3 text-xs text-danger-700"><strong>Nuevo registro de comprobante</strong><p className="mt-1">Motivo anterior: {reintento.motivo}</p><p className="mt-2">Completa los datos reales y adjunta la evidencia correcta. No realices otra transferencia si el dinero ya fue enviado.</p></div>}
       {!puedeCargar && !pendiente && <p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">
-        No hay cuotas disponibles para registrar otro pago. Si tienes un comprobante en revisión, espera su resultado antes de volver a pagar.
+        No hay un pago disponible en esta modalidad. Consulta la próxima cuota o el historial de pagos.
       </p>}
       <fieldset disabled={!puedeCargar || actualizando || ocupado || !!pendiente || exito} className="space-y-4 disabled:opacity-70">
         {!tipoPago&&<label className="block text-xs font-semibold text-slateux-600">Mi compra
@@ -187,16 +192,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
             <option value="INICIAL" disabled={!tieneInicial}>Inicial adicional</option>
           </select>
         </label>}
-        {destinoFinal === 'CUOTA' && <label className="block text-xs font-semibold text-slateux-600">
-          Cuota
-          <select disabled={!!reintento} value={cuota?.idCuota ?? ''} onChange={e => {
-            setCuotaElegida(e.target.value); setMonto('');
-          }} className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
-            {cuotasDisponibles.map(c => <option key={c.idCuota} value={c.idCuota}>
-              Cuota {c.numero} · vence {c.fechaVencimiento} · saldo {formatCurrency(c.saldo)}
-            </option>)}
-          </select>
-        </label>}
+        {destinoFinal==='CUOTA'&&<div className="rounded-xl border border-slateux-200 bg-white p-4"><p className="text-xs font-semibold text-slateux-600">Próxima cuota disponible</p>{cuota?<><p className="mt-1 text-lg font-bold text-ink-800">Cuota {cuota.numero}</p><p className="text-sm text-slateux-600">Vencimiento: {fechaDMY(cuota.fechaVencimiento)}</p></>:siguiente?<p className="mt-1 text-sm">Cuota {siguiente.numero} · Vence {fechaDMY(siguiente.fechaVencimiento)}. {modoCuota==='ADELANTO'?'El pago regular se habilita el '+fechaDMY(inicioPagoCuota(siguiente.fechaVencimiento))+'. Puedes utilizar Adelanto de cuotas.':'Esta cuota corresponde al pago regular.'}</p>:<p className="mt-1 text-sm">No tienes otra cuota disponible. Revisa tus comprobantes.</p>}</div>}
         {destinoFinal==='CUOTA'?<div className="rounded-xl border border-brass-200 bg-brass-50/70 p-4"><p className="text-xs font-semibold text-slateux-600">Importe a pagar</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink-800">{formatCurrency(saldo)}</p><p className="mt-1 text-xs text-slateux-600">Calculado automáticamente según el saldo de la cuota seleccionada.</p></div>:<label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)<input type="number" min="0.01" max={saldo} step="0.01" required value={montoEfectivo} onChange={e=>setMonto(e.target.value)} className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm"/></label>}
         <label className="block text-xs font-semibold text-slateux-600">Medio de pago
           <select value={metodo} onChange={e => {setMetodo(e.target.value);setCuenta('');setNumero('');setArchivo(null);}} required

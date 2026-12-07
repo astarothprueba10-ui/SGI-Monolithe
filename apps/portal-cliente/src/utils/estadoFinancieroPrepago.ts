@@ -1,3 +1,4 @@
+import {siguienteCuota} from './secuenciaCuotas';
 import type {PortalCronogramaOperacion} from '../types/portal-cronograma';
 import type {ResumenPrepago,AtencionPrepago} from '../types/portal-prepago';
 import type {PortalVoucher,PortalOpcionOperacion,DestinoVoucher} from '../types/portal-vouchers';
@@ -31,7 +32,8 @@ export function destinoReintentoSeguro(v:PortalVoucher,ops:PortalOpcionOperacion
  if(v.estadoVoucher!=='RECHAZADO'||v.destino==='PREPAGO'||v.idPlan==null)return;
  const op=ops.find(o=>o.idVenta===v.idVenta&&o.planActivo&&o.idPlan===v.idPlan);
  if(!op)return;
- const cuota=op.cuotas.find(c=>c.idCuota===v.idCuota);
+ const siguiente=siguienteCuota(op.cuotas);
+ const cuota=siguiente?.idCuota===v.idCuota?siguiente:null;
  if(v.destino==='CUOTA'?(!cuota||cuota.saldo<=0||cuota.enRevision):op.saldoInicial<=0)return;
  return {idVenta:v.idVenta,destino:v.destino,idCuota:v.destino==='CUOTA'?cuota!.idCuota:null,motivo:v.motivoRechazo??'Consulta con Finanzas.'};
 }

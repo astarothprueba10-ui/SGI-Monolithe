@@ -64,6 +64,7 @@ export interface PortalPrepararVoucherInput {
   monto: number;
   idMetodoPago: number;
   idCuenta: number;
+  tipoPago?: 'CUOTA'|'ADELANTO'|'INICIAL';
   fechaOperacion: string;
   numeroOperacion: string | null;
   nombreArchivo: string;

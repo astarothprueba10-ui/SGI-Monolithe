@@ -68,15 +68,15 @@ public class PortalClienteService {
         }
         configurarEnsayo();
         return consultarPrivado(actor, """
-                SELECT sgi_finanzas_privado.sp_portal_cliente_preparar_voucher_cuenta_v1(
+                SELECT sgi_finanzas_privado.sp_portal_cliente_preparar_voucher_secuencia_v1(
                     CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar),
                     CAST(? AS bigint),CAST(? AS numeric),CAST(? AS integer),
                     CAST(? AS date),CAST(? AS varchar),CAST(? AS varchar),
-                    CAST(? AS varchar),CAST(? AS bigint),CAST(? AS bigint)
+                    CAST(? AS varchar),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text)
                 )::text
                 """,req.idVenta(),req.destino(),req.idCuota(),req.monto(),
                 req.idMetodoPago(),req.fechaOperacion(),req.numeroOperacion(),
-                req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.idCuenta());
+                req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.idCuenta(),req.tipoPago());
     }
 
     /** Registro idempotente después de validar el objeto real de Storage. */

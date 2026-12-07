@@ -129,7 +129,7 @@ test('Payment form prevents overlapping submissions and keeps the uploaded refer
 
 test('Payment form offers only destinations with outstanding balance and preserves rejected destination', () => {
   const form = read('../src/components/portal/RegistrarPagoForm.tsx');
-  assert.match(form, /cuotas\.filter\(c => c\.saldo > 0 && !c\.enRevision\)/);
+  assert.match(form, /siguienteCuota\(operacion\?\.cuotas/);
   assert.match(form, /reintento \? destinoSolicitado/);
   assert.match(form, /destinoSolicitado === 'CUOTA' && !cuotasDisponibles\.length && tieneInicial \? 'INICIAL'/);
   assert.match(form, /destinoSolicitado === 'INICIAL' && !tieneInicial && cuotasDisponibles\.length \? 'CUOTA'/);
@@ -330,8 +330,10 @@ test('Schedule uses private confirmed balances and stable background refresh',()
 
 test('pagos usa acciones directas, historial filtrable y rechazos accionables',()=>{const page=read('../src/pages/portal/Pagos.tsx');const s=read('../src/components/portal/SelectorNuevoPago.tsx');assert.match(s,/onClick=\{\(\)=>cambiarTipo\(id\)\}/);assert.doesNotMatch(s,/name="tipo-pago"/);assert.match(page,/rechazosAccionables/);assert.match(page,/marcarAlertas/);assert.match(page,/setInterval/);assert.doesNotMatch(page,/Acceso privado · Compras vinculadas/);});
 
-test('payment detail uses automatic quota amount and compatible receiver account',()=>{const f=read('../src/components/portal/RegistrarPagoForm.tsx');const page=read('../src/pages/portal/Pagos.tsx');const cuentas=read('../src/components/portal/CuentasParaPago.tsx');assert.match(f,/destinoFinal==='CUOTA'\?saldo\.toFixed\(2\):monto/);assert.match(f,/idCuenta:Number\(cuenta\)/);assert.match(f,/if \(!cuentaValida\)/);assert.match(cuentas,/navigator\.clipboard\.writeText\(valor\)/);assert.match(cuentas,/c\.metodos\.includes\(Number\(metodo\)\)/);assert.match(page,/!registrando&&<section ref=\{historial\}/);assert.match(page,/onPasoCambio=\{setRegistrando\}/);});
+test('payment detail uses automatic quota amount and compatible receiver account',()=>{const f=read('../src/components/portal/RegistrarPagoForm.tsx');const page=read('../src/pages/portal/Pagos.tsx');const cuentas=read('../src/components/portal/CuentasParaPago.tsx');assert.match(f,/destinoFinal==='CUOTA'\?saldo\.toFixed\(2\):monto/);assert.match(f,/idCuenta:cuentaElegida\.idCuenta/);assert.match(f,/if \(!cuentaValida\)/);assert.match(cuentas,/navigator\.clipboard\.writeText\(valor\)/);assert.match(cuentas,/c\.metodos\.includes\(Number\(metodo\)\)/);assert.match(page,/!registrando&&<section ref=\{historial\}/);assert.match(page,/onPasoCambio=\{setRegistrando\}/);});
 
 test('cash uses optional evidence and explicit completion modal',()=>{const f=read('../src/components/portal/RegistrarPagoForm.tsx');const page=read('../src/pages/portal/Pagos.tsx');assert.match(f,/required=\{!pendiente&&!efectivo\}/);assert.match(f,/numeroOperacion: efectivo\?null/);assert.match(f,/crearDeclaracionEfectivo/);assert.match(page,/<ModalPagoRecibido/);});
 
 test('new payment awaits refreshed history and exit clears purchase filter',()=>{const page=read('../src/pages/portal/Pagos.tsx');assert.match(page,/!comprobantes\.some\(v=>v\.idVoucher===recibido\.idVoucher\)/);assert.match(page,/setVenta\('TODAS'\);setFiltro\('TODOS'\);setDetalle\(recibido\.idVoucher\)/);});
+
+test('payment sequence and account copy feedback are explicit',()=>{const f=read('../src/components/portal/RegistrarPagoForm.tsx');const a=read('../src/components/portal/CuentasParaPago.tsx');const p=read('../src/components/portal/PagoCapitalForm.tsx');assert.match(f,/modalidadCuota\(siguiente/);assert.match(f,/fechaDMY\(cuota.fechaVencimiento\)/);assert.match(a,/setTimeout\(\(\)=>setCopiado\(false\),2200\)/);assert.match(a,/\['Yape','Plin'\]/);assert.match(p,/!enRevision.has\(c.idCuota\)/);});

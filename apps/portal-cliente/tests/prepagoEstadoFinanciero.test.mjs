@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../src/utils/estadoFinancieroPrepago.ts',import.meta.url),'utf8');
-const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
+const seq=ts.transpileModule(readFileSync(new URL('../src/utils/secuenciaCuotas.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
+const seqUrl='data:text/javascript;base64,'+Buffer.from(seq).toString('base64');
+const {siguienteCuota,modalidadCuota,fechaDMY}=await import(seqUrl);
+const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace('./secuenciaCuotas',seqUrl);
 const {avanceCapital,saldoVersionado,liquidacionVersionada,progresoOperacion,destinoReintentoSeguro,textoAtencion,rechazosAccionables}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 const base={idPlan:2,estadoPlan:'ACTIVO',capitalContractual:25000,capitalPendiente:16416.73,interesesPendientes:400,saldoExigible:16816.73,inicialPorConciliar:0,pagosConfirmadosSinAplicar:0,versiones:[{idPlan:2,vigente:true,estado:'ACTIVO'}]};
 test('avance y saldo toman capital y obligaciones de la version actual',()=>{
@@ -59,3 +62,5 @@ test('rechazo anterior deja de requerir atención y cuota en revisión no admite
  assert.equal(rechazosAccionables([v,{...v,idVoucher:2}], [op])[0].idVoucher,2);
  assert.equal(destinoReintentoSeguro(v,[{...op,cuotas:[{idCuota:7,saldo:40,enRevision:true}]}]),undefined);
 });
+
+test('secuencia excluye pendientes, no permite saltar y abre siete días antes',()=>{const c=[{idCuota:4,numero:4,saldo:100,enRevision:true,fechaVencimiento:'2027-03-14'},{idCuota:5,numero:5,saldo:100,fechaVencimiento:'2027-04-14'},{idCuota:6,numero:6,saldo:100,fechaVencimiento:'2027-05-14'}];assert.equal(siguienteCuota(c).numero,5);assert.equal(modalidadCuota(c[1],'2027-04-06'),'ADELANTO');assert.equal(modalidadCuota(c[1],'2027-04-07'),'CUOTA');assert.equal(modalidadCuota(c[1],'2027-04-15'),'CUOTA');assert.equal(fechaDMY(c[1].fechaVencimiento),'14/04/2027');assert.equal(siguienteCuota([{...c[0],enRevision:false},...c.slice(1)]).numero,4);});

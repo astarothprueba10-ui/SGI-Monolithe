@@ -5,19 +5,22 @@ import {portalPrepago} from '../../lib/portalPrepago';
 import {portalFlujoPrepago,type EstadoFlujoPrepago,type CotizacionPrepago} from '../../lib/portalFlujoPrepago';
 import {fechaLima,opcionesCuotas} from '../../utils/cuotasPrepago';
 import {cuotasComparables,modalidades,puedeSolicitar} from '../../utils/prepago';
+import type {PortalOpcionCuota} from '../../types/portal-vouchers';
+import {fechaDMY} from '../../utils/secuenciaCuotas';
 import {formatCurrency} from '../../utils/format';
 import type {PortalCronogramaOperacion} from '../../types/portal-cronograma';
 import type {ModalidadPrepago,ProyeccionPrepago} from '../../types/portal-prepago';
 import {ComparacionPrepago} from './ComparacionPrepago';
 import {ComprobanteAmortizacion} from './ComprobanteAmortizacion';
 
-type Props={operacion:PortalCronogramaOperacion;modo:ModalidadPrepago;estado:EstadoFlujoPrepago;onBloqueoCambio:(v:boolean)=>void;onRegistrado:()=>void};
+type Props={operacion:PortalCronogramaOperacion;cuotasPago:PortalOpcionCuota[];modo:ModalidadPrepago;estado:EstadoFlujoPrepago;onBloqueoCambio:(v:boolean)=>void;onRegistrado:()=>void};
 const abierta=(q:CotizacionPrepago)=>['CONFORME','EN_REVISION','OBSERVADA'].includes(q.estado)||(q.estado==='SIMULADA'&&q.vigenteHoy);
-export function PagoCapitalForm({operacion,modo,estado:datos,onBloqueoCambio,onRegistrado}:Props){
+export function PagoCapitalForm({operacion,cuotasPago,modo,estado:datos,onBloqueoCambio,onRegistrado}:Props){
  const [cantidad,setCantidad]=useState(0),[r,setR]=useState<ProyeccionPrepago|null>(null),[error,setError]=useState<string|null>(null),[ocupado,setOcupado]=useState(false),[local,setLocal]=useState<CotizacionPrepago|null>(null);
  const req=useRef<AbortController|null>(null),solicitud=useRef<{clave:string;id:string}|null>(null),enCurso=useRef(false);
  useEffect(()=>()=>req.current?.abort(),[]);
- const opciones=opcionesCuotas(operacion.cuotas.map(c=>({numero:c.numero,vencimiento:c.fechaVencimiento,importe:c.montoCuota,capital:c.capital,saldo:c.saldoCuota,abonado:c.abonadoConfirmado,estado:c.estadoCalculado})),fechaLima(),false);
+ const enRevision=new Set(cuotasPago.filter(c=>c.enRevision).map(c=>c.idCuota));
+ const opciones=opcionesCuotas(operacion.cuotas.filter(c=>!enRevision.has(c.idCuota)).map(c=>({numero:c.numero,vencimiento:c.fechaVencimiento,importe:c.montoCuota,capital:c.capital,saldo:c.saldoCuota,abonado:c.abonadoConfirmado,estado:c.estadoCalculado})),fechaLima(),false);
  const seleccion=opciones.find(o=>o.cantidad===cantidad),total=modo==='LIQUIDACION_TOTAL';
  const q=datos.items.find(abierta)??local;
  const vigente=!!r&&!!cuotasComparables(operacion,r);
@@ -47,6 +50,8 @@ export function PagoCapitalForm({operacion,modo,estado:datos,onBloqueoCambio,onR
  <div className="space-y-4 p-4 sm:p-5">
  {!activa&&<><p className="text-sm text-slateux-600">{total?'Calculamos el importe para cancelar tu financiamiento.':'Selecciona el importe equivalente a las cuotas que deseas destinar a capital. No es un adelanto de mensualidades.'}</p>
  {!total&&<label className="block text-sm font-semibold">Cantidad de cuotas<select disabled={ocupado} className="mt-1 block w-full rounded-field border border-slateux-300 p-3" value={cantidad} onChange={e=>{setCantidad(Number(e.target.value));setR(null);setError(null);}}><option value={0}>Seleccionar cantidad</option>{opciones.map(o=><option key={o.cantidad} value={o.cantidad}>{o.cantidad} {o.cantidad===1?'cuota':'cuotas'} · {formatCurrency(o.importe)}</option>)}</select></label>}
+ {enRevision.size>0&&<p className="rounded-lg bg-slateux-50 p-3 text-sm text-slateux-600">Las cuotas {cuotasPago.filter(c=>c.enRevision).map(c=>c.numero).join(', ')} tienen pagos en revisión o pendientes de aplicación. No se incluyen en el importe seleccionado; deben conciliarse antes de recalcular el contrato.</p>}
+ {seleccion&&!total&&<div className="rounded-xl border border-slateux-200 p-3"><p className="text-sm font-semibold">Cuotas de referencia para el abono a capital</p><div className="mt-2 flex flex-wrap gap-2">{operacion.cuotas.filter(c=>seleccion.numeros.includes(c.numero)).map(c=><div key={c.idCuota} className="rounded-lg bg-brass-50 p-2 text-xs"><strong>Cuota {c.numero}</strong><p>{fechaDMY(c.fechaVencimiento)} · {formatCurrency(c.montoCuota)}</p></div>)}</div><p className="mt-2 text-xs text-slateux-600">No equivale a pagar esas cuotas; el cronograma se recalcula sobre el capital.</p></div>}
  <Button loading={ocupado} disabled={!puedeSolicitar(operacion)||(!total&&!seleccion)} onClick={()=>void simular()}>{total?'Calcular importe':'Ver nuevo cronograma'}</Button>
  {r&&<ComparacionPrepago operacion={operacion} r={r}/>}
  {r&&vigente&&<Button className="w-full" loading={ocupado} disabled={!datos.habilitado} onClick={()=>void continuar()}>Continuar al pago · {formatCurrency(r.montoReferencialDeposito)}</Button>}</>}
@@ -55,8 +60,8 @@ export function PagoCapitalForm({operacion,modo,estado:datos,onBloqueoCambio,onR
  {evidencia?.estado==='RECIBIDA'&&<p className="rounded-field bg-warn-50 p-3 text-sm text-warn-700">Comprobante recibido. Finanzas revisará el pago; no necesitas enviar otra solicitud.</p>}
  {evidencia?.estado==='VERIFICADA'&&<p className="text-sm">Comprobante verificado, pendiente de aplicación.</p>}
  {evidencia?.mensaje&&<p className="rounded-field bg-warn-50 p-3 text-sm">{evidencia.mensaje}</p>}</>}
- {!datos.habilitado&&<p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">La simulación está disponible. El pago extraordinario aún no está habilitado en este entorno; no realices un depósito usando esta estimación.</p>}
- {error&&<p role="alert" className="rounded-field bg-danger-50 p-3 text-sm text-danger-700">{error}</p>}
+ {!datos.habilitado&&<p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">El pago extraordinario aún no está habilitado. Solo podrás continuar cuando el financiamiento permita calcular una propuesta válida.</p>}
+ {error&&<p role="alert" className="rounded-field border border-slateux-200 bg-slateux-50 p-3 text-sm text-ink-800"><strong>Por ahora no podemos calcular tu nuevo cronograma.</strong><br/>{error}</p>}
  </div></Card>
  {datos.habilitado&&carga&&<ComprobanteAmortizacion key={activa.idSolicitud+'-'+(evidencia?.idCarga??'nueva')+'-'+(evidencia?.estado??'')} q={activa} metodos={datos.metodos} onBloqueoCambio={onBloqueoCambio} onCambio={()=>{setLocal(null);setR(null);onRegistrado();}}/>}
  </div>;
