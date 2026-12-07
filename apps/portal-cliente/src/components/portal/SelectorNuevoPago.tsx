@@ -11,6 +11,7 @@ import {portalFlujoPrepago,type EstadoFlujoPrepago} from '../../lib/portalFlujoP
 import type {PortalCronogramaResponse} from '../../types/portal-cronograma';
 import type {PortalOpcionOperacion,PortalMetodoPago,DestinoVoucher,PortalCuentaReceptora,ResumenPagoRecibido} from '../../types/portal-vouchers';
 import {fechaLima} from '../../utils/cuotasPrepago';
+import {siguienteCuota,modalidadCuota} from '../../utils/secuenciaCuotas';
 import {formatCurrency} from '../../utils/format';
 
 type Tipo='CUOTA'|'ADELANTO'|'REDUCIR_PLAZO'|'REDUCIR_CUOTA'|'LIQUIDACION_TOTAL'|'INICIAL';
@@ -55,12 +56,14 @@ export function SelectorNuevoPago({operaciones,metodos,reintento,onBloqueoCambio
  if(paso&&seleccion){
  const normal=seleccion==='CUOTA'||seleccion==='INICIAL'||seleccion==='ADELANTO';
  const futuro=o;
+ const proxima=siguienteCuota(o.cuotas);
+ const regularFuturo=seleccion==='CUOTA'&&!!proxima&&modalidadCuota(proxima,fechaLima())==='ADELANTO';
  return <div className="space-y-3"><Button variant="ghost" disabled={bloqueo} icon={<ArrowLeft className="h-4 w-4"/>} onClick={()=>setPaso(false)}>Cambiar tipo de pago</Button>
  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink-800 p-5 text-white shadow-sm"><div className="flex items-center gap-3"><span className="rounded-xl bg-white/10 p-3 text-brass-400"><Wallet className="h-6 w-6"/></span><div><p className="text-xs font-semibold uppercase tracking-widest text-brass-400">Registrar pago</p><h2 className="mt-1 text-xl font-bold">{acciones.find(a=>a.id===seleccion)?.titulo}</h2></div></div><div className="rounded-xl border border-white/20 bg-white/5 px-4 py-2"><p className="text-xs text-white/75">{o.proyecto}</p><p className="font-semibold">{o.manzana?'Manzana '+o.manzana.replace(/^MZ-?/i,'')+' · ':''}Lote {o.numeroLote}</p></div></div>
- {normal&&<CuentasParaPago cuentas={cuentas}/>}
+ {normal&&!regularFuturo&&<CuentasParaPago cuentas={cuentas}/>}
  {!normal&&estado?.habilitado&&<CuentasParaPago cuentas={cuentas}/>}
 
- {normal?(<>{seleccion==='ADELANTO'&&<p className="text-sm text-slateux-600">Solo puedes adelantar la próxima cuota disponible. El importe y los intereses pactados no cambian.</p>}<RegistrarPagoForm onPagoRecibido={onPagoRecibido} cuentas={cuentas} key={o.idVenta+'-'+seleccion} tipoPago={seleccion} operaciones={[futuro]} metodos={metodos} actualizando={actualizando} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/></>):op&&estado?<PagoCapitalForm key={o.idVenta+'-'+seleccion} operacion={op} cuotasPago={o.cuotas} modo={seleccion} estado={estado} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/>:<Card className="p-5"><p role={error?'alert':'status'} className="text-sm">{error??'Consultando tu financiamiento…'}</p>{error&&<Button size="sm" onClick={()=>setRevision(v=>v+1)}>Reintentar</Button>}</Card>}</div>;
+ {normal?(<>{seleccion==='ADELANTO'&&<p className="text-sm text-slateux-600">Solo puedes adelantar la próxima cuota disponible. El importe y los intereses pactados no cambian.</p>}<RegistrarPagoForm onAdelantarCuota={()=>{if(!bloqueo&&!actualizando)cambiarTipo('ADELANTO')}} onPagoRecibido={onPagoRecibido} cuentas={cuentas} key={o.idVenta+'-'+seleccion} tipoPago={seleccion} operaciones={[futuro]} metodos={metodos} actualizando={actualizando} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/></>):op&&estado?<PagoCapitalForm key={o.idVenta+'-'+seleccion} operacion={op} cuotasPago={o.cuotas} modo={seleccion} estado={estado} onBloqueoCambio={setBloqueo} onRegistrado={recargar}/>:<Card className="p-5"><p role={error?'alert':'status'} className="text-sm">{error??'Consultando tu financiamiento…'}</p>{error&&<Button size="sm" onClick={()=>setRevision(v=>v+1)}>Reintentar</Button>}</Card>}</div>;
  }
  return <Card as="section"><CardHeader title="Registrar nuevo pago" description={'Selecciona el tipo de pago · '+(o.manzana?'Manzana '+o.manzana+' · ':'')+'Lote '+o.numeroLote} icon={<Wallet className="h-5 w-5 text-brass-500"/>}/>
  <div className="space-y-4 p-4 sm:p-5">{elegibles.length>1&&<label className="block text-sm font-semibold">Selecciona tu compra<select className="mt-1 block w-full rounded-field border border-slateux-300 p-3" value={o.idVenta} onChange={e=>{setVenta(Number(e.target.value));setTipo('CUOTA');}}>{elegibles.map(x=><option key={x.idVenta} value={x.idVenta}>{x.manzana?'Manzana '+x.manzana+' · ':''}Lote {x.numeroLote} · {x.proyecto}</option>)}</select></label>}

@@ -35,7 +35,7 @@ BEGIN
   ('FIXTURE-YAPE-PLIN-PEN','Yape / Plin - Cobranzas','Yape / Plin','BILLETERA_DIGITAL','900000000')
  ), creadas AS (
  INSERT INTO public.fin_cuentas_financieras(id_tipo_cuenta_financiera,id_moneda,codigo,nombre,entidad_financiera,numero_cuenta,cci,titular,permite_ingresos,permite_egresos,observaciones,activo,id_usuario_registro)
- SELECT t.id_tipo_cuenta_financiera,moneda,f.codigo,f.nombre,f.entidad,f.numero,NULL,'Titular sintético SIGI',true,false,
+ SELECT t.id_tipo_cuenta_financiera,moneda,f.codigo,f.nombre,f.entidad,f.numero,NULL,'Jorge Perez-Acuña Medina',true,false,
  'FIXTURE ENSAYO 190: carga administrativa SQL autorizada para pruebas; no cuenta bancaria verificada. No transferir. Actor de auditoría: referencia técnica de Gerencia, no acción individual.',
  true,actor
  FROM fixtures f JOIN public.cfg_tipos_cuenta_financiera t ON t.codigo=f.tipo AND t.activo

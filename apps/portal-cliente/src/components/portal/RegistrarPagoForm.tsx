@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
+import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon, CalendarClock, ArrowRight } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import {fechaDMY,modalidadCuota,siguienteCuota,inicioPagoCuota} from '../../utils/secuenciaCuotas';
@@ -25,7 +25,7 @@ function fechaHoyPeru(): string {
   return `${valor('year')}-${valor('month')}-${valor('day')}`;
 }
 
-export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago, cuentas = [], onPagoRecibido }: {
+export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago, cuentas = [], onPagoRecibido, onAdelantarCuota }: {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   onRegistrado: () => void;
@@ -35,6 +35,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   tipoPago?: 'CUOTA'|'INICIAL'|'ADELANTO';
   cuentas?: PortalCuentaReceptora[];
   onPagoRecibido?:(r:ResumenPagoRecibido)=>void;
+  onAdelantarCuota?:()=>void;
 }) {
   const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
   const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??(tipoPago==='INICIAL'?'INICIAL':'CUOTA'));
@@ -165,6 +166,21 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     }
   }
 
+  // No mostrar un formulario vacío ni cambiar el destino de una carga existente.
+  if(tipoPago==='CUOTA'&&!reintento&&siguiente&&modoCuota==='ADELANTO'&&!ocupado&&!pendiente&&!exito){
+    return <Card as="section"><CardHeader title="Próximo pago de cuota" description="Consulta cuándo se habilita tu próxima mensualidad." icon={<CalendarClock className="h-5 w-5 text-brass-600"/>}/>
+      <div className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slateux-200 bg-slateux-50 p-4">
+          <div className="space-y-1"><p className="text-xs font-semibold text-slateux-600">Próxima cuota disponible</p><p className="text-xl font-bold text-ink-800">Cuota {siguiente.numero}</p><p className="text-sm text-slateux-600">Vencimiento: {fechaDMY(siguiente.fechaVencimiento)}</p><p className="text-sm font-semibold text-ink-800">Pago habilitado desde el {fechaDMY(inicioPagoCuota(siguiente.fechaVencimiento))}</p></div>
+          <div className="rounded-xl bg-white px-4 py-3 text-right"><p className="text-xs text-slateux-600">Importe de la cuota</p><p className="text-2xl font-bold tabular-nums text-ink-800">{formatCurrency(siguiente.saldo)}</p></div>
+        </div>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4">
+          <div className="flex-1"><p className="text-sm font-semibold text-ink-800">El pago de su cuota se habilita una semana antes de su fecha de corte.</p><p className="mt-1 text-sm text-slateux-600">Si desea adelantar su pago, presione aquí.</p></div>
+          {onAdelantarCuota&&<Button type="button" disabled={actualizando} icon={<ArrowRight className="h-4 w-4"/>} onClick={onAdelantarCuota}>Adelantar cuota</Button>}
+        </div>
+      </div>
+    </Card>;
+  }
   return <Card as="section">
     <CardHeader title="Presentar comprobante"
       icon={<FileUpIcon className="h-[18px] w-[18px]" />}

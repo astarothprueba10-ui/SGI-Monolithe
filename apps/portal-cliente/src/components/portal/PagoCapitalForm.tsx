@@ -30,7 +30,7 @@ export function PagoCapitalForm({operacion,cuotasPago,modo,estado:datos,onBloque
  async function simular(){
  if(enCurso.current||(!total&&!seleccion))return;req.current?.abort();const ctrl=new AbortController();req.current=ctrl;setOcupado(true);setError(null);setR(null);
  try{const p=await portalPrepago.proyectar(operacion.idVenta,modo,total?null:seleccion!.importe,ctrl.signal);if(!ctrl.signal.aborted)setR(p);}
- catch(e){if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'No se pudo calcular el nuevo cronograma.');}
+ catch(e){if(!ctrl.signal.aborted){const mensaje=e instanceof Error?e.message:'No se pudo calcular el nuevo cronograma.';setError(mensaje.includes('Las condiciones financieras originales del contrato aún deben verificarse')?'Esta simulación no está disponible temporalmente mientras se validan las condiciones de su financiamiento.':mensaje);}}
  finally{if(!ctrl.signal.aborted)setOcupado(false);}
  }
  async function continuar(){
