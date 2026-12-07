@@ -27,6 +27,7 @@ export interface PoliticaFinanciamientoActual {
   inicialMaxima: number | null;
   inicialFija: number | null;
   tasaNominalAnualPct: number;
+  tasaEfectivaAnualPct?: number | null;
   cuotasMin: number;
   cuotasMax: number;
   diasVencimientoSeparacion: number;

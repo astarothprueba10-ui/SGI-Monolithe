@@ -9,7 +9,7 @@ import { EditarDatosCompradorModal } from './EditarDatosCompradorModal';
 import { crmBackend, type CrmReservaVigenteVenta, type CrmSaleValidationInput, type CrmDatosCompradorVenta, type CrmPreferenciaVentaLote } from '../../services/crmBackend';
 import type { LoteResponse } from '../../types/core';
 import { coreService } from '../../services/coreService';
-import { calcularVenta, validarInicialTotal, type CondicionesFrancesas } from '../../utils/financiamientoFrances';
+import { calcularVenta, validarInicialTotal, tasaEfectivaAnual, formatTea, type CondicionesFrancesas } from '../../utils/financiamientoFrances';
 import { formatSoles } from '../../utils/financeMoney';
 import { validarPagoVenta, type MetodoPagoVenta } from '../../utils/crmPagoVenta';
 
@@ -173,7 +173,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     {d.modalidad==='FINANCIADA'&&<div className="grid grid-cols-2 gap-3">
      <label className="text-xs font-medium">Inicial total (S/)<Input type="number" step="0.01" value={d.inicial} disabled={d.politica.modoInicial==='FIJA'} onChange={e=>actualizar(id,{inicial:e.target.value,archivo:null,referencia:''})}/></label>
      <label className="text-xs font-medium">Cuotas ({d.politica.cuotasMin}–{d.politica.cuotasMax})<Input type="number" min={d.politica.cuotasMin} max={d.politica.cuotasMax} value={d.cuotas} onChange={e=>actualizar(id,{cuotas:e.target.value})}/></label>
-     <p className="col-span-2 text-xs text-brand-500">Tasa nominal anual: {d.politica.tasaNominalAnualPct}% · Política v{d.politica.version}</p>
+     <p className="col-span-2 text-xs text-brand-500">TEA: {formatTea(tasaEfectivaAnual(d.politica))}% · Política v{d.politica.version}</p>
      {r&&<div className="col-span-2 flex flex-wrap justify-between gap-2 rounded-lg bg-brand-50 p-3 text-xs"><span>Capital: <strong>{formatSoles(r.capitalFinanciado)}</strong></span><span>Cuota mensual: <strong>{formatSoles(r.cuotaMensual)}</strong></span><span>Intereses: <strong>{formatSoles(r.interesTotal)}</strong></span></div>}
     </div>}
     <div className="flex justify-between border-t border-brand-100 pt-2 text-sm"><strong>{d.modalidad==='FINANCIADA'?'Inicial adicional a pagar':'Saldo al contado'}</strong><strong>{debe===null?'—':formatSoles(debe)}</strong></div>

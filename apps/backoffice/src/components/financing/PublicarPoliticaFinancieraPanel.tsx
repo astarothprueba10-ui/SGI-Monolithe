@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockKeyholeIcon, PencilLineIcon } from 'lucide-react';
+import { formatTea, tasaEfectivaAnual } from '../../utils/financiamientoFrances';
 import { formatSoles } from '../../utils/financeMoney';
 import { Alert } from '../ui/Feedback';
 import { Button } from '../ui/Button';
@@ -36,7 +37,7 @@ function interpretarErrorFinanciero(e: unknown, etapa: 'validacion' | 'totp' | '
 }
 
 type CampoNumero = 'montoSeparacion' | 'inicialMinima' | 'inicialMaxima' |
-  'inicialFija' | 'tasaNominalAnualPct' | 'cuotasMin' | 'cuotasMax' |
+  'inicialFija' | 'tasaEfectivaAnualPct' | 'cuotasMin' | 'cuotasMax' |
   'diasVencimientoSeparacion';
 
 export function PublicarPoliticaFinancieraPanel({
@@ -163,12 +164,13 @@ export function PublicarPoliticaFinancieraPanel({
       return formatearMonto(datos.inicialMinima) + ' a ' + formatearMonto(datos.inicialMaxima);
     return 'Mínima · ' + formatearMonto(datos.inicialMinima);
   };
+  const actual = {...politica,tasaEfectivaAnualPct:tasaEfectivaAnual(politica)};
   const camposEditables: CampoNumero[] = [
     'montoSeparacion','inicialMinima','inicialMaxima','inicialFija',
-    'tasaNominalAnualPct','cuotasMin','cuotasMax','diasVencimientoSeparacion'
+    'tasaEfectivaAnualPct','cuotasMin','cuotasMax','diasVencimientoSeparacion'
   ];
-  const cambiosPendientes = camposEditables.filter(c => borrador[c] !== politica[c]).length +
-    Number(borrador.modoInicial !== politica.modoInicial) + Number(borrador.modoAplicacion !== politica.modoAplicacion);
+  const cambiosPendientes = camposEditables.filter(c => borrador[c] !== actual[c]).length +
+    Number(politica.tasaEfectivaAnualPct==null && borrador.modoAplicacion!=='GENERAL') + Number(borrador.modoInicial !== politica.modoInicial) + Number(borrador.modoAplicacion !== politica.modoAplicacion);
 
   const comparacion = vista ? [
     { etiqueta: 'Aplicación', actual: politica.modoAplicacion??'GENERAL', nueva: vista.condiciones.modoAplicacion??'GENERAL',
@@ -182,9 +184,9 @@ export function PublicarPoliticaFinancieraPanel({
         politica.inicialMinima !== vista.condiciones.inicialMinima ||
         politica.inicialMaxima !== vista.condiciones.inicialMaxima ||
         politica.inicialFija !== vista.condiciones.inicialFija },
-    { etiqueta: 'Interés nominal anual', actual: politica.tasaNominalAnualPct + '%',
-      nueva: vista.condiciones.tasaNominalAnualPct + '%',
-      cambia: politica.tasaNominalAnualPct !== vista.condiciones.tasaNominalAnualPct },
+    { etiqueta: 'Tasa efectiva anual (TEA)', actual: formatTea(tasaEfectivaAnual(politica))+'%'+(politica.tasaEfectivaAnualPct==null?' (equivalente TNA)':''),
+      nueva: formatTea(tasaEfectivaAnual(vista.condiciones))+'%',
+      cambia: tasaEfectivaAnual(politica)!==tasaEfectivaAnual(vista.condiciones)|| (politica.tasaEfectivaAnualPct==null && vista.condiciones.tasaEfectivaAnualPct!=null) },
     { etiqueta: 'Número de cuotas', actual: politica.cuotasMin + ' a ' + politica.cuotasMax,
       nueva: vista.condiciones.cuotasMin + ' a ' + vista.condiciones.cuotasMax,
       cambia: politica.cuotasMin !== vista.condiciones.cuotasMin ||
@@ -198,7 +200,7 @@ export function PublicarPoliticaFinancieraPanel({
     className="block min-w-0 text-xs font-medium text-brand-700" key={campo}>
     <span className="flex flex-wrap items-center justify-between gap-1.5">
       <span>{etiqueta}</span>
-      {borrador[campo] !== politica[campo] && <span className="font-semibold text-amber-700">
+      {borrador[campo] !== actual[campo] && <span className="font-semibold text-amber-700">
         Modificado
       </span>}
     </span>
@@ -275,7 +277,8 @@ export function PublicarPoliticaFinancieraPanel({
         {borrador.modoInicial!=='FIJA' && entrada('Inicial mínima (S/)', 'inicialMinima','0.01','0')}
         {borrador.modoInicial==='RANGO' && entrada('Inicial máxima (S/)', 'inicialMaxima','0.01','0')}
         {borrador.modoInicial==='FIJA' && entrada('Inicial fija (S/)', 'inicialFija','0.01','0')}
-        {entrada('Tasa nominal anual (%)', 'tasaNominalAnualPct','0.0001','0')}
+        {entrada('Tasa efectiva anual (TEA %)', 'tasaEfectivaAnualPct','0.000000000001','0')}
+        <div className="rounded-lg bg-brand-50 p-3 text-xs text-brand-700"><strong>Tasa efectiva mensual</strong><p className="mt-1 text-lg font-semibold tabular-nums">{borrador.tasaEfectivaAnualPct==null||borrador.tasaEfectivaAnualPct<0?'—':formatTea(Math.expm1(Math.log1p(borrador.tasaEfectivaAnualPct/100)/12)*100)+' %'}</p><p>Se calcula automáticamente. No cambia los contratos existentes.</p></div>
         {entrada('Cuotas mínimas', 'cuotasMin','1','1')}
         {entrada('Cuotas máximas', 'cuotasMax','1','1')}
         {entrada('Vencimiento de separación (días)', 'diasVencimientoSeparacion','1','1')}
@@ -284,7 +287,7 @@ export function PublicarPoliticaFinancieraPanel({
       <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-brand-100 pt-3 text-xs text-brand-500">
         <span>Moneda: PEN</span>
         <span>Amortización: francesa</span>
-        <span>Interés: tasa nominal anual</span>
+        <span>Interés: tasa efectiva anual (TEA) · mensual derivada</span>
       </div>
       <label className="block text-xs font-medium text-brand-700">
         Justificación del cambio

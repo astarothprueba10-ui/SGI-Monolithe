@@ -1,4 +1,5 @@
 import { authSecuredApi } from '../lib/apiClient';
+import { tasaEfectivaAnual } from '../utils/financiamientoFrances';
 import type { PoliticaFinanciamientoActual } from './financingConfigService';
 
 /** La normalización y el hash definitivo se calculan exclusivamente en PostgreSQL. */
@@ -12,7 +13,8 @@ export interface BorradorFinanciero {
   inicialMinima: number | null;
   inicialMaxima: number | null;
   inicialFija: number | null;
-  tasaNominalAnualPct: number | null;
+  tasaEfectivaAnualPct: number | null;
+  tasaNominalAnualPct?: number | null; // Solo respuestas históricas del servidor
   cuotasMin: number | null;
   cuotasMax: number | null;
   diasVencimientoSeparacion: number | null;
@@ -59,7 +61,7 @@ export const crearBorradorPolitica = (p: PoliticaFinanciamientoActual): Borrador
   inicialMinima: p.inicialMinima,
   inicialMaxima: p.inicialMaxima,
   inicialFija: p.inicialFija,
-  tasaNominalAnualPct: p.tasaNominalAnualPct,
+  tasaEfectivaAnualPct: tasaEfectivaAnual(p),
   cuotasMin: p.cuotasMin,
   cuotasMax: p.cuotasMax,
   diasVencimientoSeparacion: p.diasVencimientoSeparacion,

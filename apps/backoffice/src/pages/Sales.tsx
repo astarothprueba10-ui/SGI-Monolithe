@@ -66,7 +66,7 @@ import { LotVisualPickerPanel } from '../components/sales/LotVisualPickerPanel';
 import { selectedVisualLot, visualLotAction } from '../lib/lotVisualFocus';
 import { PagoSeparacionPanel } from '../components/sales/PagoSeparacionPanel';
 import { centavosImporte, crearPagoSeparacion, resolverPagosSeparacion, validarPagosSeparacion, type PagoSeparacionBorrador } from '../utils/pagosSeparacion';
-import { calcularVenta, validarInicialTotal, type ResumenVentaCalculado, type CondicionesFrancesas } from '../utils/financiamientoFrances';
+import { calcularVenta, validarInicialTotal, tasaEfectivaAnual, formatTea, type ResumenVentaCalculado, type CondicionesFrancesas } from '../utils/financiamientoFrances';
 
 // Registro acumulado habilitado tras validar y aplicar la migración 154.
 const SEPARACION_ENVIO_DESHABILITADO = false;
@@ -1243,7 +1243,7 @@ export function Sales() {
         codigoProspecto: validacion.codigoProspecto,
         codigoLote: validacion.codigoLote,
         idAsesor: validacion.idAsesor,
-        tasaAnualPct: condicionesVenta.tasaNominalAnualPct,
+        tasaAnualPct: tasaEfectivaAnual(condicionesVenta),
         idPolitica: condicionesVenta.idPolitica,
         resumen: resumenValidado
       });
@@ -3141,13 +3141,13 @@ export function Sales() {
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
                       <div>
-                        <p className="text-xs font-semibold text-sky-900">Interés nominal anual fijo</p>
+                        <p className="text-xs font-semibold text-sky-900">Tasa efectiva anual (TEA)</p>
                         <p className="mt-0.5 text-[11px] text-sky-700">
-                          Equivalente nominal mensual: {(condicionesVenta.tasaNominalAnualPct / 12).toFixed(4)} %. No modificable por el asesor.
+                          Tasa efectiva mensual: {(condicionesVenta.tasaNominalAnualPct / 12).toFixed(4)} %. No modificable por el asesor.
                         </p>
                       </div>
                       <strong className="text-xl font-bold tabular-nums text-sky-900">
-                        {condicionesVenta?.tasaNominalAnualPct ?? '—'} % anual
+                        {condicionesVenta?formatTea(tasaEfectivaAnual(condicionesVenta)):'—'} % anual
                       </strong>
                     </div>
                   </div>
@@ -3203,7 +3203,7 @@ export function Sales() {
                             </dd>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <dt className="text-brand-600">Intereses totales ({condicionesVenta?.tasaNominalAnualPct ?? '—'} % anual)</dt>
+                            <dt className="text-brand-600">Intereses totales ({condicionesVenta?formatTea(tasaEfectivaAnual(condicionesVenta)):'—'} % anual)</dt>
                             <dd className="font-semibold tabular-nums text-brand-900">
                               {formatSoles(resumenVenta.interesTotal)}
                             </dd>
@@ -3516,9 +3516,9 @@ export function Sales() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-brand-500">Tasa nominal anual fija</dt>
+                    <dt className="text-brand-500">Tasa efectiva anual (TEA)</dt>
                     <dd className="font-semibold text-brand-900">
-                      {confirmacionVenta.tasaAnualPct} % anual
+                      {formatTea(confirmacionVenta.tasaAnualPct)} % anual
                     </dd>
                   </div>
                   <div>
