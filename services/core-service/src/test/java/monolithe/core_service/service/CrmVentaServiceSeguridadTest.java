@@ -146,6 +146,37 @@ class CrmVentaServiceSeguridadTest {
     }
 
     @Test
+    void confirmacionTraduceReglasFinancierasSinExponerDetalleSql() {
+        var req = new monolithe.core_service.dto.RevisarVoucherCuotaRequest(true,null,"Cobro conciliado",8L);
+        var casos = java.util.Map.of(
+          "SALDO_CAMBIO","saldo",
+          "CUENTA_DECLARADA_DISTINTA","declarada",
+          "CUENTA_NO_APTA","cuenta receptora",
+          "ARCHIVO_NO_VERIFICABLE","evidencia",
+          "MONTO_INCONSISTENTE","desglose",
+          "CONCILIACION_CONFLICTO","conciliación",
+          "APLICACION_INCOMPLETA","importe completo",
+          "PAGO_DUPLICADO","número de operación");
+        for(var caso : casos.entrySet()) {
+            reset(jdbc);
+            when(jdbc.queryForObject(anyString(),eq(String.class),any(Object[].class)))
+              .thenThrow(new org.springframework.dao.DataIntegrityViolationException(caso.getKey()+"|Detalle SQL privado"));
+            var e=assertThrows(ResponseStatusException.class,()->service.revisarVoucherCuota(3L,27L,req));
+            assertEquals(HttpStatus.CONFLICT,e.getStatusCode(),caso.getKey());
+            assertTrue(e.getReason().contains(caso.getValue()),caso.getKey());
+            assertFalse(e.getReason().contains("Detalle SQL privado"));
+        }
+    }
+
+    @Test
+    void confirmacionInesperadaConservaSqlStateParaReferenciaDeSoporte() {
+        var req=new monolithe.core_service.dto.RevisarVoucherCuotaRequest(true,null,null,8L);
+        var error=new org.springframework.dao.DataAccessResourceFailureException("Fallo interno",new java.sql.SQLException("detalle privado","55000"));
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(Object[].class))).thenThrow(error);
+        assertSame(error,assertThrows(org.springframework.dao.DataAccessException.class,()->service.revisarVoucherCuota(3L,27L,req)));
+    }
+
+    @Test
     void revisionVoucherCuotaExigeMotivoYActorAntesDeAccederABase() {
         assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
           ()->service.revisarVoucherCuota(null,3L,

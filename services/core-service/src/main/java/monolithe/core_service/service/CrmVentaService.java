@@ -2680,7 +2680,15 @@ public class CrmVentaService {
                     parametros);
 
         } catch (DataAccessException ex) {
+            boolean confirmacionFinanciera = sql.contains("sp_fin_confirmar_financiamiento_v1") || sql.contains("sp_finanzas_revisar_voucher_financiamiento_v2") || sql.contains("sp_finanzas_revisar_voucher_separacion_v1");
             ResponseStatusException traducido = traducirError(ex);
+            if (confirmacionFinanciera && traducido.getReason()!=null && traducido.getReason().equals("No fue posible completar la operacion comercial.")) {
+                // Dejar que el manejador global genere una referencia de soporte y clasifique SQLSTATE.
+                throw ex;
+            }
+            if (confirmacionFinanciera && traducido.getReason()!=null && traducido.getReason().startsWith("El comprobante no puede registrarse") && java.util.Objects.toString(ex.getMostSpecificCause().getMessage(), "").contains("PAGO_DUPLICADO|")) {
+                traducido = new ResponseStatusException(HttpStatus.CONFLICT,"El número de operación ya está asociado a un pago confirmado. Verifique la referencia antes de continuar.",ex);
+            }
             if (traducido.getStatusCode().value() >= 500) {
                 // No registrar parámetros JDBC: incluyen identidad, ficha y referencias privadas.
                 String estado = "desconocido";
@@ -2694,7 +2702,7 @@ public class CrmVentaService {
                         if (codigo.find()) regla = codigo.group().replace("|","");
                     }
                 }
-                var nombre = java.util.regex.Pattern.compile("public\\.([a-z0-9_]+)\\s*\\(").matcher(sql);
+                var nombre = java.util.regex.Pattern.compile("(?:public|sgi_finanzas_privado)\\.([a-z0-9_]+)\\s*\\(").matcher(sql);
                 LOG.error("Fallo de operación CRM: procedimiento={}, SQLSTATE={}, regla={}",
                     nombre.find() ? nombre.group(1) : "desconocido", estado, regla);
             }
@@ -2855,6 +2863,33 @@ public class CrmVentaService {
             return new ResponseStatusException(HttpStatus.CONFLICT,
                     "La política aceptada por esta operación no admite cambios.", ex);
         }
+
+
+        // Validaciones financieras explícitas: conservar el rollback y no revelar mensajes SQL.
+        if (mensaje.contains("SALDO_CAMBIO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El saldo de una o más cuotas cambió. Actualice la bandeja y revise el importe antes de confirmar.",ex);
+        if (mensaje.contains("CUENTA_DECLARADA_DISTINTA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta verificada debe coincidir con la cuenta receptora declarada en el comprobante.",ex);
+        if (mensaje.contains("CUENTA_NO_APTA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora está inactiva, cerrada o no es compatible con la moneda o el medio de pago.",ex);
+        if (mensaje.contains("CUENTA_OBLIGATORIA|"))
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione la cuenta receptora verificada.",ex);
+        if (mensaje.contains("ARCHIVO_NO_VERIFICABLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"No se pudo verificar la evidencia del pago. Revise los archivos del comprobante.",ex);
+        if (mensaje.contains("COBRO_NO_APTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora o la evidencia del cobro no está disponible. Revise ambos datos.",ex);
+        if (mensaje.contains("MONTO_INCONSISTENTE|") || mensaje.contains("DESGLOSE_NO_APTO|") || mensaje.contains("EVIDENCIA_NO_DESGLOSADA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El importe o desglose del comprobante no coincide con los destinos del pago. Revise las cuotas y documentos.",ex);
+        if (mensaje.contains("CONCILIACION_CONFLICTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El pago ya fue procesado, revertido o presenta una conciliación inconsistente. Revise el historial antes de continuar.",ex);
+        if (mensaje.contains("CONCILIACION_INCOMPLETA|") || mensaje.contains("APLICACION_INCOMPLETA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"No se pudo conciliar y aplicar el importe completo. No se confirmó el cobro en este intento; revise la operación.",ex);
+        if (mensaje.contains("PAGO_INCONSISTENTE|") || mensaje.contains("PAGO_NO_APTO|") || mensaje.contains("VOUCHER_NO_APTO|") || mensaje.contains("COMPROBANTE_NO_APTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El pago o comprobante no cumple las condiciones para confirmarse. Revise su estado, importe y evidencia.",ex);
+        if (mensaje.contains("INICIAL_NO_DISPONIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La inicial no tiene saldo disponible o cambió de estado.",ex);
+        if (mensaje.contains("CATEGORIA_NO_APTA|") || mensaje.contains("AUDITORIA_FALLIDA|"))
+            return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se pudo completar el registro financiero por una configuración o auditoría pendiente. Contacte al administrador.",ex);
 
         // Imputación de dinero confirmado / reversión auditada 5.3.4.
         if(mensaje.contains("AUTOANULACION_DENEGADA|")) {
