@@ -85,6 +85,8 @@ class PortalClienteControllerSeguridadTest {
             if (a==null || a.value().contains("ROLE_CLIENTE")) continue;
             if (m.getName().equals("revisar")) {
                 assertEquals("hasAuthority('finance.view') and hasAuthority('finance.edit')",a.value());
+            } else if (m.getName().equals("verificarHistorico")) {
+                assertEquals("hasAuthority('finance.view') and hasAuthority('finance.edit') and hasAuthority('financing.configure')",a.value());
             } else if (m.getName().equals("proyectar")) {
                 assertEquals("hasAuthority('finance.view') or hasAuthority('sales.view')",a.value());
             } else {
