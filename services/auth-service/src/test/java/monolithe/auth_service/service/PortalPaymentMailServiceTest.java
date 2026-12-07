@@ -37,6 +37,17 @@ class PortalPaymentMailServiceTest {
    if(evento.equals("RECHAZADO"))assertTrue(html.contains("Evidencia &lt;ilegible&gt;"));
   }
  }
+ @Test void ensayoSoloReservaDestinatarioExplicitoYRecuperaUnaVez(){
+  var repo=mock(PortalPaymentMailRepository.class);var mail=mock(EmailService.class);
+  var svc=new PortalPaymentMailService(repo,mail);
+  ReflectionTestUtils.setField(svc,"destinatarioPrueba","cliente@example.test");
+  ReflectionTestUtils.setField(svc,"codigoRecuperacion","PAG-CUO-2026-000039");
+  when(repo.reservar("cliente@example.test")).thenReturn(Optional.empty());
+  svc.enviarPendientes();svc.enviarPendientes();
+  verify(repo,times(1)).recuperarOmitido("PAG-CUO-2026-000039","cliente@example.test");
+  verify(repo,times(2)).reservar("cliente@example.test");
+  verify(repo,never()).reservar();verifyNoInteractions(mail);
+ }
  @Test void reintentaYOmiteSinDestinatario(){
   var repo=mock(PortalPaymentMailRepository.class);var mail=mock(EmailService.class);
   var a=aviso("RECIBIDO","cliente@example.test");var b=aviso("CONFIRMADO",null);
