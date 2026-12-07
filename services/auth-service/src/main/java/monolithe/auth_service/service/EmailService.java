@@ -34,6 +34,65 @@ public class EmailService {
   @Value("${security.portal.cliente-url}")
   private String portalClienteUrl;
 
+  /** Avisos de cobros: recibido no equivale a acreditado. No adjunta evidencia ni datos bancarios. */
+  public void enviarAvisoPagoPortal(monolithe.auth_service.repository.PortalPaymentMailRepository.Aviso a) {
+    try {
+      String base=portalClienteUrl.strip().replaceAll("/+$","");
+      URI uri=URI.create(base);
+      boolean local="http".equalsIgnoreCase(uri.getScheme())&&("localhost".equalsIgnoreCase(uri.getHost())||"127.0.0.1".equals(uri.getHost()));
+      if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||(!"https".equalsIgnoreCase(uri.getScheme())&&!local))
+          throw new IllegalStateException("URL de portal no válida.");
+      String enlace=base+"/portal/pagos";
+      boolean confirmado="CONFIRMADO".equals(a.evento()), rechazado="RECHAZADO".equals(a.evento());
+      if(!confirmado&&!rechazado&&!"RECIBIDO".equals(a.evento())) throw new IllegalArgumentException("Evento desconocido.");
+      String titulo=confirmado?"¡Tu pago fue confirmado!":rechazado?"Tu comprobante requiere atención":"¡Recibimos tu comprobante!";
+      String estado=confirmado?"Pago confirmado":rechazado?"Rechazado":"En revisión";
+      String descripcion=confirmado?"Finanzas verificó y confirmó tu pago. Consulta el historial de tu compra para revisar el estado actualizado.":rechazado?"Finanzas revisó tu comprobante y no pudo validarlo. Si ya transferiste, no realices otra transferencia: revisa la observación.":"Tu comprobante fue registrado. Nuestro equipo de Finanzas verificará el ingreso; el saldo aún no se ha reducido. Te avisaremos cuando finalice la revisión.";
+      String nombre=a.nombre()==null||a.nombre().isBlank()?"Cliente":a.nombre();
+      java.text.NumberFormat nf=java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-PE"));
+      nf.setCurrency(java.util.Currency.getInstance(a.moneda()));
+      String monto=nf.format(a.monto());
+      String fecha=a.fechaOperacion().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+      String evento=a.fechaEvento().atZoneSameInstant(java.time.ZoneId.of("America/Lima")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+      String observacion=rechazado&&a.motivo()!=null?a.motivo():"";
+      String texto="Hola, "+nombre+". "+titulo+"\n"+descripcion+"\n\nReferencia: "+a.referencia()+"\nPago: "+a.codigoPago()
+        +"\nProyecto: "+a.proyecto()+"\nLote: "+a.lote()+"\nConcepto: "+a.concepto()+"\nImporte: "+monto+"\nFecha de operación: "+fecha
+        +"\nEstado: "+estado+"\nFecha de actualización: "+evento+(observacion.isEmpty()?"":"\nMotivo: "+observacion)+"\n\nConsulta tus pagos: "+enlace+"\nMONOLITHE";
+      String color=confirmado?"#18784c":rechazado?"#9f1239":"#9a6b16";
+      String avance=confirmado?"&#10003; Registro &nbsp; &rarr; &nbsp; &#10003; Revisión &nbsp; &rarr; &nbsp; &#10003; Confirmado":rechazado?"&#10003; Registro &nbsp; &rarr; &nbsp; Revisión finalizada &nbsp; &rarr; &nbsp; Rechazado":"&#10003; Registro &nbsp; &rarr; &nbsp; En revisión &nbsp; &rarr; &nbsp; Confirmación";
+      String html="""
+        <!doctype html><html lang="es"><body style="margin:0;background:#f2f5f8;color:#142b43;font-family:Arial,sans-serif">
+        <table role="presentation" width="100%%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px">
+        <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="max-width:600px;background:white;border:1px solid #dbe4ee;border-radius:16px;overflow:hidden">
+        <tr><td style="padding:28px;background:#142b43;border-bottom:4px solid #c9a85f;color:white">
+        <strong style="font-size:22px;letter-spacing:2px;color:#e4c783">MONOLITHE</strong><p style="margin:6px 0 0;font-size:12px">Tu inversión, paso a paso</p><h1 style="margin:20px 0 0;font-size:26px;line-height:1.25">%s</h1></td></tr>
+        <tr><td style="padding:28px"><h2 style="font-size:19px;margin:0 0 12px">Hola, %s</h2><p style="font-size:14px;line-height:1.7">%s</p>
+        <div style="padding:16px;background:#f7f4ec;border-radius:10px;text-align:center;margin:22px 0"><span style="font-size:12px;font-weight:bold;color:%s">%s</span><p style="margin:9px 0 0;font-size:26px;font-weight:bold">%s</p></div>
+        <div style="padding:12px;text-align:center;background:#f2f5f8;color:#142b43;font-size:12px;border-radius:8px">%s</div>
+        <table role="presentation" width="100%%" cellpadding="8" cellspacing="0" style="font-size:13px;line-height:1.5;margin-top:20px">
+        <tr><td style="color:#64748b">Compra / reserva</td><td><strong>%s</strong></td></tr>
+        <tr><td style="color:#64748b">Código de pago</td><td>%s</td></tr>
+        <tr><td style="color:#64748b">Proyecto</td><td>%s</td></tr><tr><td style="color:#64748b">Lote</td><td>%s</td></tr>
+        <tr><td style="color:#64748b">Concepto</td><td>%s</td></tr><tr><td style="color:#64748b">Fecha de operación</td><td>%s</td></tr>
+        <tr><td style="color:#64748b">Actualización (Perú)</td><td>%s</td></tr></table>
+        %s
+        <p style="text-align:center;margin:26px 0"><a href="%s" style="display:inline-block;padding:14px 28px;background:#142b43;color:white;border-radius:8px;text-decoration:none;font-weight:bold">Ver historial de pagos</a></p>
+        <p style="font-size:12px;color:#475569;line-height:1.6">Gracias por confiar en Monolithe. Si ya enviaste un comprobante, no dupliques tu pago.</p></td></tr>
+        <tr><td style="background:#f8fafc;padding:18px;text-align:center;font-size:11px;color:#64748b">Notificación automática · MONOLITHE<br>Nunca solicitamos contraseñas ni códigos de seguridad por correo.</td></tr>
+        </table></td></tr></table></body></html>
+        """.formatted(HtmlUtils.htmlEscape(titulo),HtmlUtils.htmlEscape(nombre),HtmlUtils.htmlEscape(descripcion),color,HtmlUtils.htmlEscape(estado),HtmlUtils.htmlEscape(monto),avance,
+          HtmlUtils.htmlEscape(a.referencia()),HtmlUtils.htmlEscape(a.codigoPago()),HtmlUtils.htmlEscape(a.proyecto()),HtmlUtils.htmlEscape(a.lote()),HtmlUtils.htmlEscape(a.concepto()),HtmlUtils.htmlEscape(fecha),HtmlUtils.htmlEscape(evento),
+          observacion.isEmpty()?"":"<p style=\"padding:12px;background:#fff5f6;color:#9f1239;border-radius:8px\"><strong>Motivo:</strong> "+HtmlUtils.htmlEscape(observacion)+"</p>",HtmlUtils.htmlEscape(enlace));
+      MimeMessage mensaje=mailSender.createMimeMessage();
+      MimeMessageHelper helper=new MimeMessageHelper(mensaje,true,"UTF-8");
+      helper.setFrom(remitente);
+      helper.setTo(monolithe.auth_service.validation.EmailAddressPolicy.normalizeRequired(a.destinatario()));
+      helper.setSubject(titulo+" | MONOLITHE");
+      helper.setText(texto,html);
+      mailSender.send(mensaje);
+    }catch(MessagingException e){throw new MailException("No se pudo preparar el aviso de pago.",e){};}
+  }
+
   /** Aviso financiero transaccional; no incluye archivos ni tokens de acceso. */
   public void enviarRechazoComprobantePortal(monolithe.auth_service.repository.PortalRejectionMailRepository.Aviso a) {
     try {
