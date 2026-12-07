@@ -16,8 +16,9 @@ function Comparacion({r,cuotas}:{r:ProyeccionPrepago;cuotas:CuotaReferenciaPrepa
  const original=r.cuotasOriginales.map(c=>{const reales=cuotas.filter(q=>q.vencimiento===c.vencimiento);return {...c,numero:reales.length===1?reales[0].numero:NaN,fecha:c.vencimiento};});
  const filas=original.every(c=>Number.isFinite(c.numero))&&compararPorVencimiento(original,r.cuotas.map(c=>({...c,fecha:c.vencimiento})),r.modalidad);
  if(!filas)return <Alert tone="info" title="Cronograma no comparable">Actualiza los datos para verificar la correspondencia de las cuotas por vencimiento.</Alert>;
+ if(r.modalidad==='LIQUIDACION_TOTAL')return <Card className="p-4 space-y-2"><p className="font-semibold">Liquidación anticipada · importe referencial</p><p className="text-2xl font-bold">{dinero(r.montoReferencialDeposito,r.moneda)}</p><p>Capital pendiente: {dinero(r.capitalAntes,r.moneda)}</p><p>Interés futuro eliminado: {dinero(r.interesFuturoOriginal,r.moneda)}</p>{r.interesDevengadoCondonado!=null&&<p>Interés devengado condonado: {dinero(r.interesDevengadoCondonado,r.moneda)}</p>}<p>Ahorro total: {dinero(r.ahorroTotalIntereses??r.ahorroEstimado,r.moneda)}</p><p className="text-xs text-brand-500">{r.advertencia}</p></Card>;
  const valores=[['Capital anterior',r.capitalAntes],['Capital amortizado',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
- ['Interés devengado',r.interesDevengado],['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
+ ['Interés devengado',r.interesDevengado],['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroTotalIntereses??r.ahorroEstimado]] as const;
  return <div className="space-y-3">
  <Alert title={'Estimación al '+r.fechaCorte+' · V'+r.version}>{r.advertencia}</Alert>
  <div className="grid gap-3 sm:grid-cols-3">{valores.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p>

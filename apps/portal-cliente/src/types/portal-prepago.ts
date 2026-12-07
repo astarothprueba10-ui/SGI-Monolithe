@@ -7,6 +7,7 @@ export interface ProyeccionPrepago {
  idVenta:number; idPlan:number; version:number; moneda:'PEN'; modalidad:ModalidadPrepago; fechaCorte:string;
  capitalAntes:number; capitalExtraordinario:number; capitalDespues:number; interesDevengado:number;
  montoReferencialDeposito:number; cuotaReferencia:number; interesFuturoOriginal:number; interesFuturoNuevo:number;
+ interesDevengadoCondonado?:number; ahorroTotalIntereses?:number; politicaLiquidacion?:'SOLO_CAPITAL_V1';
  ahorroEstimado:number; cantidadCuotas:number; totalFuturo:number; cuotas:CuotaProyectada[];
  vinculante:false; advertencia:string; soloEstimacion?:boolean; cuotasSupuestas?:number[]; cuotasAnticipadas?:number[];
 }

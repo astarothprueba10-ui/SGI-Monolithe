@@ -13,6 +13,7 @@ FUNCTIONS = [
     (260, "fn_prepago_proyeccion_tea_v3"),
     (260, "fn_fin_tcea_flujos_v1"),
     (260, "fn_prepago_continuar_proyeccion_v1"),
+    (263, "fn_prepago_liquidacion_capital_v1"),
 ]
 
 def extract(number: int, name: str) -> str:
