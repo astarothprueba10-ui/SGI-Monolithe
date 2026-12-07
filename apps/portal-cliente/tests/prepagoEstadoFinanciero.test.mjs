@@ -64,3 +64,18 @@ test('rechazo anterior deja de requerir atención y cuota en revisión no admite
 });
 
 test('secuencia excluye pendientes, no permite saltar y abre siete días antes',()=>{const c=[{idCuota:4,numero:4,saldo:100,enRevision:true,fechaVencimiento:'2027-03-14'},{idCuota:5,numero:5,saldo:100,fechaVencimiento:'2027-04-14'},{idCuota:6,numero:6,saldo:100,fechaVencimiento:'2027-05-14'}];assert.equal(siguienteCuota(c).numero,5);assert.equal(modalidadCuota(c[1],'2027-04-06'),'ADELANTO');assert.equal(modalidadCuota(c[1],'2027-04-07'),'CUOTA');assert.equal(modalidadCuota(c[1],'2027-04-15'),'CUOTA');assert.equal(fechaDMY(c[1].fechaVencimiento),'14/04/2027');assert.equal(siguienteCuota([{...c[0],enRevision:false},...c.slice(1)]).numero,4);});
+
+const comparacionJs=ts.transpileModule(readFileSync(new URL('../src/utils/compararCronogramas.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
+const {compararPorVencimiento}=await import('data:text/javascript;base64,'+Buffer.from(comparacionJs).toString('base64'));
+test('comparación conserva cuotas 7 a 12 y no muestra numeración interna de propuesta',()=>{
+ const original=Array.from({length:6},(_,i)=>({numero:i+7,fecha:'2027-'+String(i+6).padStart(2,'0')+'-14',capital:2000,interes:197.9,importe:2197.9}));
+ const nuevas=original.map((c,i)=>({...c,numero:i+1,importe:1443.74}));
+ const reduce=compararPorVencimiento(original,nuevas,'REDUCIR_CUOTA');
+ assert.deepEqual(reduce.map(f=>f.actual.numero),[7,8,9,10,11,12]);assert.equal(reduce[0].propuesta.importe,1443.74);
+ const plazo=compararPorVencimiento(original,nuevas.slice(0,4),'REDUCIR_PLAZO');
+ assert.deepEqual(plazo.filter(f=>!f.propuesta).map(f=>f.actual.numero),[11,12]);
+ assert.ok(compararPorVencimiento(original,[],'LIQUIDACION_TOTAL').every(f=>!f.propuesta));
+ assert.equal(compararPorVencimiento(original,nuevas.slice(1),'REDUCIR_PLAZO'),null);
+ assert.equal(compararPorVencimiento(original,nuevas.slice(0,4),'REDUCIR_CUOTA'),null);
+ assert.equal(compararPorVencimiento(original,[nuevas[0],nuevas[0]],'REDUCIR_PLAZO'),null);
+});

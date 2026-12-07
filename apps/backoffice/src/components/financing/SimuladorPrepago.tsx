@@ -1,3 +1,4 @@
+import {compararPorVencimiento} from '../../utils/compararCronogramas';
 import {useEffect,useRef,useState} from 'react';
 import {Card,CardHeader} from '../ui/Card';
 import {Button} from '../ui/Button';
@@ -6,18 +7,15 @@ import {Alert} from '../ui/Feedback';
 import {Table,TH,TD,TR} from '../ui/Table';
 import {useAuth} from '../../contexts/AuthContext';
 import {prepagoBackend} from '../../services/prepagoBackend';
-import {modalidadesPrepago,type ModalidadPrepago,type ProyeccionPrepago,type CuotaProyectada,type ResumenPrepago} from '../../types/prepago';
+import {modalidadesPrepago,type ModalidadPrepago,type ProyeccionPrepago,type ResumenPrepago} from '../../types/prepago';
 import {crmBackend} from '../../services/crmBackend';
 import {fechaLima,opcionesCuotas,type CuotaReferenciaPrepago,type OpcionCuotasPrepago} from '../../utils/cuotasPrepago';
 
 const dinero=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda}).format(n);
-function Cronograma({titulo,cuotas,moneda}:{titulo:string;cuotas:CuotaProyectada[];moneda:string}) {
- return <Card><CardHeader title={titulo}/>{cuotas.length===0?<p className="p-4 text-sm text-brand-500">Sin cuotas futuras.</p>:
- <Table head={<><TH>N°</TH><TH>Vencimiento</TH><TH align="right">Capital</TH><TH align="right">Interés</TH><TH align="right">Importe</TH></>}>
- {cuotas.map(q=><TR key={q.numero}><TD>{q.numero}</TD><TD>{q.vencimiento}</TD><TD align="right">{dinero(q.capital,moneda)}</TD>
- <TD align="right">{dinero(q.interes,moneda)}</TD><TD align="right">{dinero(q.importe,moneda)}</TD></TR>)}</Table>}</Card>;
-}
-function Comparacion({r}:{r:ProyeccionPrepago}) {
+function Comparacion({r,cuotas}:{r:ProyeccionPrepago;cuotas:CuotaReferenciaPrepago[]}) {
+ const original=r.cuotasOriginales.map(c=>{const reales=cuotas.filter(q=>q.vencimiento===c.vencimiento);return {...c,numero:reales.length===1?reales[0].numero:NaN,fecha:c.vencimiento};});
+ const filas=original.every(c=>Number.isFinite(c.numero))&&compararPorVencimiento(original,r.cuotas.map(c=>({...c,fecha:c.vencimiento})),r.modalidad);
+ if(!filas)return <Alert tone="info" title="Cronograma no comparable">Actualiza los datos para verificar la correspondencia de las cuotas por vencimiento.</Alert>;
  const valores=[['Capital anterior',r.capitalAntes],['Capital amortizado',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
  ['Interés devengado',r.interesDevengado],['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroEstimado]] as const;
  return <div className="space-y-3">
@@ -29,8 +27,9 @@ function Comparacion({r}:{r:ProyeccionPrepago}) {
  <TR><TD>Cuota de referencia</TD><TD>{dinero(r.cuotaOriginalReferencia,r.moneda)}</TD><TD>{dinero(r.cuotaReferencia,r.moneda)}</TD></TR>
  <TR><TD>Interés futuro desde el corte</TD><TD>{dinero(r.interesFuturoOriginal,r.moneda)}</TD><TD>{dinero(r.interesFuturoNuevo,r.moneda)}</TD></TR>
  </Table><p className="mt-2 text-xs text-brand-500">El interés del cronograma original incluye el período en curso; la comparación de interés futuro descuenta el devengo hasta el corte. La última cuota puede variar.</p></Card>
- <Cronograma titulo="Cronograma pendiente actual" cuotas={r.cuotasOriginales} moneda={r.moneda}/>
- <Cronograma titulo="Propuesta de cronograma" cuotas={r.cuotas} moneda={r.moneda}/>
+ <Card><CardHeader title="Comparación de cuotas restantes" description="El abono a capital no cancela mensualidades individuales."/>
+ <Table head={<><TH>Cuota</TH><TH>Vencimiento</TH><TH align="right">Importe actual</TH><TH align="right">Importe propuesto</TH><TH>Cambio</TH></>}>
+ {filas.map(({actual,propuesta})=><TR key={actual.fecha}><TD>{actual.numero}</TD><TD>{actual.fecha}</TD><TD align="right">{dinero(actual.importe,r.moneda)}</TD><TD align="right">{propuesta?dinero(propuesta.importe,r.moneda):'—'}</TD><TD>{propuesta?(Math.round(propuesta.importe*100)===Math.round(actual.importe*100)?'Sin cambio':'Recalculada'):r.modalidad==='LIQUIDACION_TOTAL'?'Se liquidaría':'Se eliminaría del plazo'}</TD></TR>)}</Table></Card>
  </div>;
 }
 type Props={idVenta:number;resumen?:ResumenPrepago;sinCondiciones?:boolean};
@@ -60,10 +59,10 @@ function useCuotas(idVenta:number,abierto:boolean,resumen?:ResumenPrepago) {
 }
 function SelectorCuotas({opciones,cantidad,onChange,adelanto}:{opciones:OpcionCuotasPrepago[];cantidad:number;onChange:(n:number)=>void;adelanto:boolean}) {
  const seleccion=opciones.find(o=>o.cantidad===cantidad);
- return <div><FieldLabel>{adelanto?'Cuotas a adelantar':'Cuotas equivalentes a amortizar'}</FieldLabel>
- <Select aria-label="Cantidad de cuotas" value={seleccion?cantidad:0} onChange={e=>onChange(Number(e.target.value))}>
+ return <div><FieldLabel>{adelanto?'Cuotas a adelantar':'Importe equivalente para abonar a capital'}</FieldLabel>
+ <Select aria-label={adelanto?"Cantidad de cuotas":"Importe equivalente para abonar a capital"} value={seleccion?cantidad:0} onChange={e=>onChange(Number(e.target.value))}>
  <option value={0}>Seleccionar cantidad</option>
- {opciones.map(o=><option key={o.cantidad} value={o.cantidad}>{o.cantidad} {o.cantidad===1?'cuota':'cuotas'} · {dinero(o.importe,'PEN')}</option>)}</Select>
+ {opciones.map(o=><option key={o.cantidad} value={o.cantidad}>{!adelanto&&'Equivalente a '}{o.cantidad} {o.cantidad===1?'cuota':'cuotas'} · {dinero(o.importe,'PEN')}</option>)}</Select>
  {seleccion&&<p className="mt-2 text-xs text-brand-600">{(seleccion.cantidad===1?'Cuota ':'Cuotas ')+seleccion.numeros.join(', ')} · {adelanto?'Total de cuotas':'Capital referencial'}: <strong>{dinero(seleccion.importe,'PEN')}</strong></p>}</div>;
 }
 export function SimuladorPrepago(props:Props) {
@@ -110,5 +109,5 @@ function Formulario({idVenta,resumen,sinCondiciones}:Props) {
  {error&&<Alert tone="info" title="No es posible simular esta operación todavía">{error}
  {resumen&&resumen.inicialPorConciliar>0&&<p className="mt-1">Inicial por acreditar: {dinero(resumen.inicialPorConciliar,'PEN')}.</p>}
  {sinCondiciones&&<p className="mt-1">Falta verificar las condiciones financieras originales del contrato.</p>}</Alert>}
- {resultado&&<Comparacion r={resultado}/>}</div>}</Card>;
+ {resultado&&<Comparacion r={resultado} cuotas={lectura.cuotas}/>}</div>}</Card>;
 }

@@ -1,3 +1,4 @@
+import {compararPorVencimiento} from './compararCronogramas';
 import type {ModalidadPrepago,EstadoAtencion,AtencionPrepago,ProyeccionPrepago} from '../types/portal-prepago';
 import type {PortalCronogramaOperacion} from '../types/portal-cronograma';
 export const modalidades:Record<ModalidadPrepago,string>={
@@ -28,5 +29,6 @@ export function cuotasComparables(o:PortalCronogramaOperacion,r:ProyeccionPrepag
  if(!cuotas.length||cuotas.some(c=>cents(c.saldoCuota)!==cents(c.montoCuota)||c.fechaVencimiento<=r.fechaCorte))return null;
  const capital=cuotas.reduce((s,c)=>s+cents(c.capital),0),interes=cuotas.reduce((s,c)=>s+cents(c.interes),0);
  if(capital!==cents(r.capitalAntes)||interes!==cents(r.interesFuturoOriginal)+cents(r.interesDevengado))return null;
+ if(r.cantidadCuotas!==r.cuotas.length||!compararPorVencimiento(cuotas.map(c=>({numero:c.numero,fecha:c.fechaVencimiento,capital:c.capital,interes:c.interes,importe:c.montoCuota})),r.cuotas.map(c=>({...c,fecha:c.vencimiento})),r.modalidad))return null;
  return cuotas;
 }
