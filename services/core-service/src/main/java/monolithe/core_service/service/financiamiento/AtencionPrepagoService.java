@@ -62,6 +62,11 @@ public class AtencionPrepagoService {
         return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_regularizacion_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,venta);
     }
 
+    @Transactional
+    public JsonNode verificarHistorico(long actor,long venta,long archivo,String tipo,java.math.BigDecimal tasa,String motivo) {
+        validarVenta(venta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_prepago_verificar_historico_v1(?::bigint,?::bigint,?::bigint,?::text,?::numeric,?::text)::text",actor,venta,archivo,tipo,tasa,motivo);
+    }
     @Transactional(readOnly = true)
     public JsonNode resumen(long actor, long venta) {
         validarVenta(venta);

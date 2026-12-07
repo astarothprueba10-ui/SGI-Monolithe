@@ -72,6 +72,12 @@ public class AtencionPrepagoController {
         return respuesta(service.regularizacion(actor(jwt),idVenta));
     }
 
+    public record VerificarHistorico(@NotNull @Positive Long idArchivo,@NotNull @Size(max=3) String tipoTasa,@NotNull java.math.BigDecimal tasaAnualPct,@NotNull @Size(min=12,max=500) String motivo) {}
+    @PostMapping("/finanzas/prepagos/ventas/{idVenta}/verificar-condiciones")
+    @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit') and hasAuthority('financing.configure')")
+    public ResponseEntity<JsonNode> verificarHistorico(@AuthenticationPrincipal Jwt jwt,@PathVariable long idVenta,@Valid @RequestBody VerificarHistorico r) {
+        return respuesta(service.verificarHistorico(actor(jwt),idVenta,r.idArchivo(),r.tipoTasa(),r.tasaAnualPct(),r.motivo()));
+    }
     @GetMapping("/finanzas/prepagos/ventas/{idVenta}/resumen")
     @PreAuthorize("hasAuthority('finance.view')")
     public ResponseEntity<JsonNode> resumen(@AuthenticationPrincipal Jwt jwt,@PathVariable long idVenta) {

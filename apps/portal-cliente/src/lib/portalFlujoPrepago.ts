@@ -6,7 +6,7 @@ export interface EvidenciaPrepago {
  idMetodoPago:number; fechaDeclarada:string; montoDeclarado:number; nombreArchivo:string; numeroOperacion:string; expiraEn:string; mensaje:string|null;
 }
 export interface CotizacionPrepago {
- idSolicitud:string; idVenta:number; idPlan:number; modalidad:ModalidadPrepago; fechaCorte:string; montoCotizado:number;
+ idSolicitud:string; codigoSolicitud?:string; idVenta:number; idPlan:number; modalidad:ModalidadPrepago; fechaCorte:string; montoCotizado:number;
  estado:'SIMULADA'|'CONFORME'|'EN_REVISION'|'OBSERVADA'|'RECHAZADA'|'APLICADA'|'REVERTIDA'|'EXPIRADA';
  vigenteHoy:boolean; simulacion:ProyeccionPrepago; evidencia:EvidenciaPrepago|null; aplicada:boolean; rectificada:boolean;
 }

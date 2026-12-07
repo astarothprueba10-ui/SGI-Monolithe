@@ -13,5 +13,6 @@ export const prepagoBackend={
     ruta+'/atenciones/'+encodeURIComponent(id),{versionRevision,estado,mensaje:mensaje.trim()||null}),
   diagnostico: (signal?:AbortSignal)=>coreApi.get<DiagnosticoPrepago>(ruta+'/diagnostico',{signal,cache:'no-store'}),
   regularizacion: (id:number,signal?:AbortSignal)=>coreApi.get<RegularizacionPrepago>(ruta+'/ventas/'+id+'/regularizacion',{signal,cache:'no-store'}),
+  verificarHistorico:(id:number,datos:{idArchivo:number;tipoTasa:'TNA'|'TEA';tasaAnualPct:number;motivo:string})=>coreApi.post<{verificado:boolean}>(ruta+'/ventas/'+id+'/verificar-condiciones',datos),
   resumen: (id:number,signal?:AbortSignal)=>coreApi.get<ResumenPrepago>(ruta+'/ventas/'+id+'/resumen',{signal,cache:'no-store'})
 };

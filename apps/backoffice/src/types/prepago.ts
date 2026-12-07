@@ -35,6 +35,9 @@ export interface RegularizacionPrepago {
   idVenta: number; idPlan: number; version: number; motivos: string[];
   diferenciaCapital: number | null; diferenciaInteres: number | null; diferenciaTotal: number | null;
   cuotasParciales: number; cuotasExigiblesAlCorte: number; cuotasAdelantadas: number;
+  capitalCuotasAdelantadas?: number; interesCuotasAdelantadas?: number;
+  documentosFirmados?: {idArchivo:number;nombre:string}[];
+  verificacionHistorica?: {tipoTasaContractual:string;tasaNominalAnualPct:number;idVerificacion:number}|null;
 }
 export const estadosAtencion: Record<EstadoAtencion,string> = {
   RECIBIDA:'Recibida', EN_REVISION:'En revisión', REQUIERE_INFORMACION:'Requiere información',

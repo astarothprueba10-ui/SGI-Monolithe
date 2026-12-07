@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import {useAuth} from '../../contexts/AuthContext';
+import {VerificacionHistoricaPanel} from './VerificacionHistoricaPanel';
 import { coreService } from '../../services/coreService';
 import type { ProyectoResponse } from '../../types/core';
 import {
@@ -60,6 +62,7 @@ function valorInicial(p: PoliticaFinanciamientoActual): string {
 }
 
 export function ConfiguracionPlanesFinanciamientoPanel() {
+  const {can}=useAuth();
   const [datos, setDatos] = useState<PoliticaFinanciamientoActual | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -207,5 +210,6 @@ export function ConfiguracionPlanesFinanciamientoPanel() {
 
     <SeguridadFinancieraTotpPanel />
     <HistorialPoliticasFinancierasPanel politica={datos} />
+    {can('finance.view')&&can('finance.edit')&&can('financing.configure')&&<VerificacionHistoricaPanel/>}
   </div>;
 }
