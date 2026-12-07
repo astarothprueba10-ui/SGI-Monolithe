@@ -19,6 +19,8 @@ export interface PortalFinanciamientoReal {
   capitalFinanciado: number;
   interesTotalPactado: number;
   tasaInteresMensualPct: number;
+  tceaReferencialPct?: number | null;
+  tceaIncluyeOtrosCargos?: boolean;
   tasaEfectivaAnualPct?: number | null;
   tipoTasaContractual?: 'TEA' | 'TNA' | 'NO_VERIFICADA';
   totalCuotasPactado: number;

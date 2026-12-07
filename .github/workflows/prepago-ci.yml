@@ -82,3 +82,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 database/tests/prepago_motor_ci.py
       - run: psql -v ON_ERROR_STOP=1 -f database/tests/prepago_continuidad_239_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/prepago_tea_tcea_260_pg_test.sql
