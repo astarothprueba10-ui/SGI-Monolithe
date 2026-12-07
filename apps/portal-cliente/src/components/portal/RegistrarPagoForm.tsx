@@ -3,10 +3,11 @@ import type { FormEvent } from 'react';
 import { CheckCircle2Icon, FileUpIcon, ShieldCheckIcon } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
+import {SeleccionarCuenta} from './CuentasParaPago';
 import { portalCorePost } from '../../lib/portalCoreApi';
 import { supabase } from '../../lib/supabase';
 import type {
-  DestinoVoucher, PortalCargaVoucher, PortalMetodoPago,
+  DestinoVoucher, PortalCargaVoucher, PortalMetodoPago, PortalCuentaReceptora,
   PortalOpcionOperacion, PortalPrepararVoucherInput, PortalRegistroVoucher
 } from '../../types/portal-vouchers';
 import { formatCurrency } from '../../utils/format';
@@ -21,7 +22,7 @@ function fechaHoyPeru(): string {
   return `${valor('year')}-${valor('month')}-${valor('day')}`;
 }
 
-export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago }: {
+export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintento, onBloqueoCambio, actualizando = false, tipoPago, cuentas = [] }: {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   onRegistrado: () => void;
@@ -29,12 +30,14 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   onBloqueoCambio?:(bloqueado:boolean)=>void;
   actualizando?: boolean;
   tipoPago?: 'CUOTA'|'INICIAL'|'ADELANTO';
+  cuentas?: PortalCuentaReceptora[];
 }) {
   const [ventaElegida, setVentaElegida] = useState(reintento?String(reintento.idVenta):'');
   const [destinoSolicitado, setDestino] = useState<DestinoVoucher>(reintento?.destino??(tipoPago==='INICIAL'?'INICIAL':'CUOTA'));
   const [cuotaElegida, setCuotaElegida] = useState(reintento?.idCuota?String(reintento.idCuota):'');
   const [monto, setMonto] = useState('');
   const [metodo, setMetodo] = useState('');
+  const [cuenta,setCuenta]=useState('');
   const [fecha, setFecha] = useState(reintento?'':fechaHoyPeru());
   const [numero, setNumero] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -60,7 +63,8 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
     : destinoSolicitado;
   const destinoFinal=tipoPago==='INICIAL'?'INICIAL':tipoPago?'CUOTA':destino;
   const saldo = destinoFinal === 'CUOTA' ? (cuota?.saldo ?? 0) : (operacion?.saldoInicial ?? 0);
-  const montoEfectivo=tipoPago==='ADELANTO'?saldo.toFixed(2):monto;
+  const montoEfectivo=destinoFinal==='CUOTA'?saldo.toFixed(2):monto;
+  const cuentaValida=cuentas.some(c=>String(c.idCuenta)===cuenta&&c.metodos.includes(Number(metodo)));
   const puedeCargar = !!operacion && saldo > 0 && metodos.length > 0;
 
   async function registrar(e: FormEvent<HTMLFormElement>) {
@@ -83,6 +87,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         if (!metodos.some(m => String(m.idMetodoPago) === metodo)) {
           throw new Error('Seleccione el medio de pago utilizado.');
         }
+        if (!cuentaValida) throw new Error('Selecciona la cuenta receptora utilizada.');
         if (!fecha || fecha > fechaHoyPeru()) {
           throw new Error('Seleccione la fecha real de la operación.');
         }
@@ -98,7 +103,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         const solicitud: PortalPrepararVoucherInput = {
           idVenta: operacion.idVenta, destino:destinoFinal,
           idCuota: destinoFinal === 'CUOTA' ? cuota?.idCuota ?? null : null,
-          monto: cantidad, idMetodoPago: Number(metodo),
+          monto: cantidad, idMetodoPago: Number(metodo), idCuenta:Number(cuenta),
           fechaOperacion: fecha, numeroOperacion: numero.trim() || null,
           nombreArchivo: archivo.name, tipoMime: archivo.type,
           tamanioBytes: archivo.size
@@ -148,7 +153,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
   return <Card as="section">
     <CardHeader title="Presentar comprobante"
       icon={<FileUpIcon className="h-[18px] w-[18px]" />}
-      description="Solo compras propias y archivos privados · máximo 5 MiB" />
+      description="Completa los datos de tu transferencia y adjunta el comprobante." />
     <form onSubmit={e => void registrar(e)} className="space-y-4 p-5">
       {reintento&&<div className="rounded-field bg-danger-50 p-3 text-xs text-danger-700"><strong>Nuevo registro de comprobante</strong><p className="mt-1">Motivo anterior: {reintento.motivo}</p><p className="mt-2">Completa los datos reales y adjunta la evidencia correcta. No realices otra transferencia si el dinero ya fue enviado.</p></div>}
       {!puedeCargar && !pendiente && <p className="rounded-field bg-slateux-50 p-3 text-sm text-slateux-600">
@@ -182,19 +187,15 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
             </option>)}
           </select>
         </label>}
-        <p className="text-xs text-slateux-600">Saldo disponible para documentar: <strong>{formatCurrency(saldo)}</strong></p>
-        <label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)
-          <input type="number" min="0.01" max={saldo} step="0.01" required
-            value={montoEfectivo} readOnly={tipoPago==='ADELANTO'} onChange={e => setMonto(e.target.value)}
-            className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm" />
-        </label>
+        {destinoFinal==='CUOTA'?<div className="rounded-xl border border-brass-200 bg-brass-50/70 p-4"><p className="text-xs font-semibold text-slateux-600">Importe a pagar</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink-800">{formatCurrency(saldo)}</p><p className="mt-1 text-xs text-slateux-600">Calculado automáticamente según el saldo de la cuota seleccionada.</p></div>:<label className="block text-xs font-semibold text-slateux-600">Importe presentado (S/)<input type="number" min="0.01" max={saldo} step="0.01" required value={montoEfectivo} onChange={e=>setMonto(e.target.value)} className="mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm"/></label>}
         <label className="block text-xs font-semibold text-slateux-600">Medio de pago
-          <select value={metodo} onChange={e => setMetodo(e.target.value)} required
+          <select value={metodo} onChange={e => {setMetodo(e.target.value);setCuenta('');}} required
             className="mt-1 block w-full rounded-field border border-slateux-300 bg-white p-2.5 text-sm">
             <option value="">Seleccione un medio</option>
-            {metodos.map(m => <option value={m.idMetodoPago} key={m.idMetodoPago}>{m.nombre}</option>)}
+            {metodos.filter(m=>cuentas.some(c=>c.metodos.includes(m.idMetodoPago))).map(m => <option value={m.idMetodoPago} key={m.idMetodoPago}>{m.nombre}</option>)}
           </select>
         </label>
+        <SeleccionarCuenta cuentas={cuentas} metodo={metodo} value={cuenta} onChange={setCuenta}/>
         <label className="block text-xs font-semibold text-slateux-600">Fecha de operación
           <input type="date" required value={fecha} max={fechaHoyPeru()}
             onChange={e => setFecha(e.target.value)}
@@ -208,7 +209,7 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
         <label className="block text-xs font-semibold text-slateux-600">Archivo del voucher
           <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required={!pendiente}
             onChange={e => setArchivo(e.currentTarget.files?.[0] ?? null)}
-            className="mt-1 block w-full text-sm text-slateux-600" />
+            className="mt-2 block w-full rounded-xl border border-dashed border-slateux-300 bg-slateux-50 p-4 text-sm text-slateux-600 file:mr-3 file:rounded-lg file:border-0 file:bg-ink-800 file:px-3 file:py-2 file:font-semibold file:text-white" />
         </label>
       </fieldset>
       {pendiente && <p className="rounded-field border border-warn-200 bg-warn-50 p-3 text-xs text-warn-700">
@@ -218,12 +219,12 @@ export function RegistrarPagoForm({ operaciones, metodos, onRegistrado, reintent
       {exito && <p role="status" className="flex gap-2 rounded-field bg-success-50 p-3 text-sm text-success-700">
         <CheckCircle2Icon className="h-4 w-4 shrink-0" />Comprobante recibido. En revisión por Finanzas; aún no reduce su saldo.
       </p>}
-      <Button type="submit" disabled={ocupado || (!pendiente && (!puedeCargar || actualizando))} loading={ocupado}
+      <Button type="submit" disabled={ocupado || (!pendiente && (!puedeCargar || actualizando || !cuentaValida))} loading={ocupado}
         icon={<ShieldCheckIcon className="h-4 w-4" />}>
         {pendiente ? 'Reintentar registro' : 'Enviar voucher'}
       </Button>
       <p className="text-xs leading-relaxed text-slateux-500">
-        El voucher se guarda en Storage privado. Solo un pago confirmado y aplicado por Finanzas se reflejará en su cronograma.
+        Tu comprobante se revisará y el pago confirmado se reflejará en tu cronograma.
       </p>
     </form>
   </Card>;

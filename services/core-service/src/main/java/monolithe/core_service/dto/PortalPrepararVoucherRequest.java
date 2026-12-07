@@ -11,6 +11,7 @@ public record PortalPrepararVoucherRequest(
     Long idCuota,
     @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal monto,
     @NotNull @Positive Integer idMetodoPago,
+    @Positive Long idCuenta,
     @NotNull LocalDate fechaOperacion,
     @Size(max=100) String numeroOperacion,
     @NotBlank @Size(max=180) String nombreArchivo,

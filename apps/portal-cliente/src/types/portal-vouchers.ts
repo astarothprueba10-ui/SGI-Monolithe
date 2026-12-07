@@ -51,6 +51,7 @@ export interface PortalVouchersResponse {
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   comprobantes: PortalVoucher[];
+  cuentas?: PortalCuentaReceptora[];
   total: number;
   moneda: 'PEN';
   advertencia: string;
@@ -61,6 +62,7 @@ export interface PortalPrepararVoucherInput {
   idCuota: number | null;
   monto: number;
   idMetodoPago: number;
+  idCuenta: number;
   fechaOperacion: string;
   numeroOperacion: string | null;
   nombreArchivo: string;
@@ -85,3 +87,5 @@ export interface PortalRegistroVoucher {
   reutilizado: boolean;
   saldoAplicado: number;
 }
+
+export interface PortalCuentaReceptora { idCuenta:number; nombre:string; entidad:string; titular:string|null; tipo:'BANCO'|'BILLETERA_DIGITAL'|'CAJA'; numero:string|null; cci:string|null; moneda:string; metodos:number[]; }

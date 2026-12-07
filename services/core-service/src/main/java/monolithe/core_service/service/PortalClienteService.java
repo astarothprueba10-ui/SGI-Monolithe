@@ -63,15 +63,15 @@ public class PortalClienteService {
                     "Debe completar la información del comprobante.");
         }
         return consultarPrivado(actor, """
-                SELECT public.sp_portal_cliente_preparar_voucher_v1(
+                SELECT sgi_finanzas_privado.sp_portal_cliente_preparar_voucher_cuenta_v1(
                     CAST(? AS bigint),CAST(? AS bigint),CAST(? AS varchar),
                     CAST(? AS bigint),CAST(? AS numeric),CAST(? AS integer),
                     CAST(? AS date),CAST(? AS varchar),CAST(? AS varchar),
-                    CAST(? AS varchar),CAST(? AS bigint)
+                    CAST(? AS varchar),CAST(? AS bigint),CAST(? AS bigint)
                 )::text
                 """,req.idVenta(),req.destino(),req.idCuota(),req.monto(),
                 req.idMetodoPago(),req.fechaOperacion(),req.numeroOperacion(),
-                req.nombreArchivo(),req.tipoMime(),req.tamanioBytes());
+                req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.idCuenta());
     }
 
     /** Registro idempotente después de validar el objeto real de Storage. */
@@ -162,7 +162,7 @@ public class PortalClienteService {
             if (message.contains("PORTAL_MONTO_INVALIDO|")
                     || message.contains("PORTAL_CARGA_EXPIRADA|")
                     || message.contains("PORTAL_ARCHIVO_NO_EXISTE|")
-                    || message.contains("PORTAL_PAGO_DUPLICADO|")) {
+                    || message.contains("CUENTA_NO_APTA|") || message.contains("PORTAL_PAGO_DUPLICADO|")) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "El comprobante no pudo registrarse. Revise el saldo, archivo o número de operación.", ex);
             }
