@@ -1,14 +1,14 @@
 import {liquidacionVersionada,saldoVersionado} from './estadoFinancieroPrepago';
 import type {PortalCronogramaOperacion,PortalCuotaReal} from '../types/portal-cronograma';
 import type {PortalFinanciamientoReal} from '../types/portal-resumen';
-export type FiltroCronograma='TODAS'|'PENDIENTE'|'PAGADA'|'ATRASADAS'|'VENCIDA'|'PROXIMAS'|'INICIAL';
+export type FiltroCronograma='TODAS'|'EN_REVISION'|'PENDIENTE'|'PAGADA'|'ATRASADAS'|'VENCIDA'|'PROXIMAS'|'INICIAL';
 const cents=(n:number)=>Math.round(n*100);
 export function inicialConciliada(p:PortalFinanciamientoReal):number{
  return Math.max(0,cents(p.inicialAdicionalPactada)-cents(p.saldoInicial))/100;
 }
 export function coincideCuota(c:PortalCuotaReal,filtro:FiltroCronograma,busqueda:string):boolean{
  const q=busqueda.trim().toLowerCase();
- const estado=filtro==='TODAS'||(filtro==='PENDIENTE'?(c.estadoCalculado==='PENDIENTE'||(c.estadoCalculado==='PARCIAL'&&!c.cuotaAtrasada)):filtro==='ATRASADAS'?c.cuotaAtrasada:filtro==='PROXIMAS'?c.proxima7Dias:filtro==='INICIAL'?false:c.estadoCalculado===filtro);
+ const estado=filtro==='TODAS'||(filtro==='EN_REVISION'?!!c.enRevision:filtro==='PENDIENTE'?!c.enRevision&&((c.estadoCalculado==='PENDIENTE'||(c.estadoCalculado==='PARCIAL'&&!c.cuotaAtrasada))):filtro==='ATRASADAS'?c.cuotaAtrasada:filtro==='PROXIMAS'?c.proxima7Dias:filtro==='INICIAL'?false:c.estadoCalculado===filtro);
  return estado&&(!q||('cuota '+c.numero).includes(q)||String(c.numero)===q||c.fechaVencimiento.includes(q));
 }
 export function resumenPago(o:PortalCronogramaOperacion):{total:number;conciliado:number;saldo:number;liquidado:boolean}|null{

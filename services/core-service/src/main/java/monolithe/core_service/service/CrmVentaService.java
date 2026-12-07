@@ -2865,6 +2865,8 @@ public class CrmVentaService {
         }
 
 
+        if (mensaje.contains("CUOTA_PREVIA_EN_REVISION|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"Existe una cuota anterior pendiente de revisión en este contrato. Atienda ese comprobante antes de confirmar este cobro.",ex);
         // Validaciones financieras explícitas: conservar el rollback y no revelar mensajes SQL.
         if (mensaje.contains("SALDO_CAMBIO|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"El saldo de una o más cuotas cambió. Actualice la bandeja y revise el importe antes de confirmar.",ex);

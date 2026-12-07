@@ -20,6 +20,7 @@ import type {FiltroCronograma as Filtro} from '../../utils/cronogramaReal';
 const filtros: { valor: Filtro; texto: string }[] = [
   { valor: 'TODAS', texto: 'Todas' },
   { valor: 'PENDIENTE', texto: 'Pendientes' },
+  { valor: 'EN_REVISION', texto: 'En revisión' },
   { valor: 'PAGADA', texto: 'Pagadas' },
   { valor: 'ATRASADAS', texto: 'Atrasadas' },
   { valor: 'VENCIDA', texto: 'Vencidas' },
@@ -62,6 +63,7 @@ function EstadoPago({operacion}:{operacion:PortalCronogramaOperacion}) {
 }
 
 function Estado({ cuota }: { cuota: PortalCuotaReal }) {
+  if(cuota.enRevision) return <div className="flex flex-col items-start gap-1"><span className="inline-flex rounded-full bg-warn-50 px-2.5 py-1 text-xs font-semibold text-warn-700">En revisión</span><span className="text-xs text-slateux-600">Comprobante recibido · pendiente de validación</span>{cuota.cuotaAtrasada&&!cuota.revisionATiempo&&<span className="text-xs text-danger-700">Saldo pendiente fuera de plazo</span>}</div>;
   const label = cuota.estadoCalculado.replace(/_/g, ' ').toLowerCase();
   return <div className="flex flex-col items-start gap-1">
     <span className={'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' + tonos[cuota.estadoCalculado]}>
@@ -71,9 +73,7 @@ function Estado({ cuota }: { cuota: PortalCuotaReal }) {
       Atrasada {cuota.diasMora} {cuota.diasMora === 1 ? 'día' : 'días'}
     </span>}
     {cuota.proxima7Dias && <span className="text-xs text-warn-700">Vence en los próximos 7 días</span>}
-    {cuota.estadoDifiereRegistro && <span className="text-xs text-slateux-500">
-      Estado histórico distinto
-    </span>}
+
   </div>;
 }
 
@@ -153,7 +153,7 @@ export function Cronograma() {
   const cuotas = actual?.cuotas ?? [];
   const visibles = useMemo(() => cuotas.filter(c => coincideCuota(c,filtro,busqueda)),[cuotas,filtro,busqueda]);
   const plan = actual?.financiamiento;
-  const proxima=cuotas.filter(c=>c.saldoCuota>0&&c.estadoCalculado!=='ANULADA'&&c.estadoCalculado!=='SUSTITUIDA'&&!c.cuotaAtrasada).sort((a,b)=>a.fechaVencimiento.localeCompare(b.fechaVencimiento)||a.numero-b.numero)[0];
+  const proxima=cuotas.filter(c=>c.saldoCuota>0&&!c.enRevision&&c.estadoCalculado!=='ANULADA'&&c.estadoCalculado!=='SUSTITUIDA'&&!c.cuotaAtrasada).sort((a,b)=>a.fechaVencimiento.localeCompare(b.fechaVencimiento)||a.numero-b.numero)[0];
   const inicial=plan?inicialConciliada(plan):0;
   const mostrarInicial=Boolean(plan&&plan.inicialAdicionalPactada>0&&(filtro==='INICIAL'||filtro==='TODAS')&&(!busqueda.trim()||'inicial'.includes(busqueda.trim().toLowerCase())));
   const liquidado=actual?resumenPago(actual)?.liquidado===true:false;
@@ -215,6 +215,7 @@ export function Cronograma() {
           <Indicador titulo="Inicial Conciliada" valor={formatCurrency(inicial)} detalle="Importe inicial para financiamiento" tono={inicial>0?'verde':'dorado'} Icon={CoinsIcon}/>
           <Indicador titulo="Cuotas pagadas" valor={actual.resumenEstados.pagadas+' de '+plan.numeroCuotas} tono={actual.resumenEstados.pagadas>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
           <Indicador titulo="Reserva acreditada" valor={actual.reservaConfirmada==null?'Por verificar':formatCurrency(actual.reservaConfirmada)} detalle="Reserva aplicada al precio de venta" tono={(actual.reservaConfirmada??0)>0?'verde':'dorado'} Icon={CoinsIcon}/>
+          <Indicador titulo="Cuotas en revisión" valor={String(cuotas.filter(c=>c.enRevision).length)} detalle="Comprobantes recibidos por Finanzas" Icon={ReceiptTextIcon}/>
           <Indicador titulo="Cuotas atrasadas" valor={String(actual.resumenEstados.atrasadas)} detalle={formatCurrency(actual.resumenEstados.montoAtrasado)+' con atraso'} tono={actual.resumenEstados.atrasadas>0?'alerta':'verde'} Icon={CircleAlertIcon}/>
           <Indicador titulo={proxima?.proxima7Dias?'Cuota a punto de vencer':'Próxima cuota'} valor={proxima?'Cuota '+proxima.numero:'Sin próximas cuotas'} detalle={proxima?'Vence el '+formatDate(proxima.fechaVencimiento)+' · '+formatCurrency(proxima.saldoCuota):undefined} Icon={CalendarClockIcon}/>
         </div>

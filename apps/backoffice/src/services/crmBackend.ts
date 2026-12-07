@@ -856,6 +856,7 @@ export interface CrmRevisionVoucherCuotaResultado {
 }
 
 export interface CrmVoucherCuotaItem {
+  cuota_previa_revision?: number|null;
   cuenta_receptora?:string|null;
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
   codigo_metodo?:string; moneda?:string; proyecto?:string|null; lote?:string|null;

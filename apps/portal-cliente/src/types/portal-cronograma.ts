@@ -13,6 +13,9 @@ export interface PortalCuotaReal {
   abonadoConfirmado: number;
   saldoCuota: number;
   estadoCalculado: EstadoCuotaReal;
+  enRevision?: boolean;
+  montoEnRevision?: number;
+  revisionATiempo?: boolean;
   estadoRegistrado: string;
   estadoDifiereRegistro: boolean;
   cuotaAtrasada: boolean;
@@ -21,6 +24,7 @@ export interface PortalCuotaReal {
 }
 export interface PortalResumenEstados {
   cantidad: number;
+  enRevision?: number;
   pendientes: number;
   parciales: number;
   vencidas: number;
