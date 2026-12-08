@@ -26,7 +26,7 @@ export interface PortalMetodoPago {
   codigo: string;
 }
 export interface PortalVoucher {
-  observacionPendiente?:boolean; motivoObservacion?:string|null; idObservacion?:string|null;
+  subsanado?:boolean; observacionPendiente?:boolean; motivoObservacion?:string|null; idObservacion?:string|null;
   idCuentaDeclarada?:number|null; idMetodoPago?:number; codigoMetodo?:string;
   idVoucher: number;
   codigoVoucher: string;
