@@ -935,6 +935,10 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode observarVoucherPortal(Long actor,Long voucher,CancelarVentaPendienteRequest request) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_observar_voucher_portal_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,voucher,request.motivo().trim());
+    }
+
     public JsonNode observarSeparacionIndividual(Long actor,Long voucher,CancelarVentaPendienteRequest request) {
         validarActor(actor);
         if(voucher==null||voucher<=0||request==null||request.motivo()==null||request.motivo().trim().length()<10||request.motivo().trim().length()>250)
