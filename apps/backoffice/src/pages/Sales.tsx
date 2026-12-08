@@ -1603,11 +1603,11 @@ export function Sales() {
         condicionesVenta
       )
     : null;
+  const errorPlazoVenta = !formSaleInstallments.trim() || !/^[0-9]+$/.test(formSaleInstallments) || Number(formSaleInstallments) < cuotasMinimas || Number(formSaleInstallments) > cuotasMaximas
+    ? `La cantidad de cuotas debe ser de ${cuotasMinimas} a ${cuotasMaximas} meses.` : null;
   const ventaFinanciadaInvalida = opType === 'Venta' && formSaleModality === 'FINANCIADA'
     && (!condicionesVenta || !formSaleDownPayment.trim() || Boolean(errorMontoInicial)
-      || !/^[0-9]{1,2}$/.test(formSaleInstallments)
-      || Number(formSaleInstallments) < cuotasMinimas
-      || Number(formSaleInstallments) > cuotasMaximas);
+      || Boolean(errorPlazoVenta));
 
   const lotesVencidos = (s: Sale) => s.groupedLots?.length
     ? s.groupedLots.filter(l => l.estado === 'VENCIDA').map(l => l.lote)
@@ -3124,22 +3124,18 @@ export function Sales() {
                         </label>
                         <Input
                           id="venta-plazo"
-                          type="text"
+                          type="number"
+                          min={cuotasMinimas}
+                          max={cuotasMaximas}
+                          step={1}
                           inputMode="numeric"
-                          pattern="[0-9]{1,2}"
-                          maxLength={2}
-                          placeholder={`${cuotasMinimas} a ${cuotasMaximas} meses`}
                           value={formSaleInstallments}
-                          onChange={(e) => {
-                            const limpio = e.target.value.replace(/[^0-9]/g, '');
-                            if (!limpio || (Number(limpio) >= 1 && Number(limpio) <= cuotasMaximas)) {
-                              setFormSaleInstallments(limpio);
-                            }
-                          }}
-                          className="bg-white"
+                          onChange={e=>setFormSaleInstallments(e.target.value)}
+                          aria-invalid={Boolean(errorPlazoVenta)}
+                          className={errorPlazoVenta?'border-red-500 bg-red-50 text-red-700':'bg-white'}
                         />
-                        <p className="mt-1.5 text-[11px] text-brand-500">
-                          Ingresa un plazo entero entre {cuotasMinimas} y {cuotasMaximas} meses.
+                        <p className={`mt-1.5 text-[11px] ${errorPlazoVenta?'text-red-600':'text-brand-500'}`}>
+                          {errorPlazoVenta??`Ingresa un plazo entero entre ${cuotasMinimas} y ${cuotasMaximas} meses.`}
                         </p>
                       </div>
                     </div>
