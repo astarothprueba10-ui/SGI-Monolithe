@@ -775,7 +775,9 @@ public class CrmVentaController {
                 @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=255) String nombreArchivo,
                 @jakarta.validation.constraints.NotBlank String tipoMime,
                 @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes,
-                @jakarta.validation.constraints.Size(max=80) String numeroOperacion) {}
+                @jakarta.validation.constraints.Size(max=80) String numeroOperacion,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idCuentaFinanciera,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PastOrPresent java.time.LocalDate fechaOperacion) {}
 
         @GetMapping("/situaciones-comerciales")
         @PreAuthorize("hasAuthority('crm.view')")
@@ -793,7 +795,7 @@ public class CrmVentaController {
         public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacionComercial(@AuthenticationPrincipal Jwt jwt,
                 @PathVariable Long idVenta,@Valid @RequestBody PrepararSubsanacionComercialRequest req) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-                separacionStorageService.prepararCargaSubsanacionComercial(obtenerActor(jwt),idVenta,req.idObservacion(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.numeroOperacion()));
+                separacionStorageService.prepararCargaSubsanacionComercial(obtenerActor(jwt),idVenta,req.idObservacion(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.numeroOperacion(),req.idCuentaFinanciera(),req.fechaOperacion()));
         }
         @PostMapping("/ventas/subsanaciones/confirmar")
         @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
