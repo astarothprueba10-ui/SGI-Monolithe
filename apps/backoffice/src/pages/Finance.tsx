@@ -27,8 +27,8 @@ import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
 import { AmortizacionesFinanzasPanel } from '../components/finance/AmortizacionesFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado'};
-const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar'};
+const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado',PREPAGOS:'Amortizaciones y liquidaciones'};
+const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar',AMORTIZACION_CUOTA:'Amortización · Reducir cuota',AMORTIZACION_PLAZO:'Amortización · Reducir plazo',LIQUIDACION_ANTICIPADA:'Liquidación anticipada'};
 const TAMANO_PAGINA=15;
 const hoyLima=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type==='year'||p.type==='month'||p.type==='day').reduce((a,p)=>({...a,[p.type]:p.value}),{} as Record<string,string>);
 const fechaHoy=()=>{const f=hoyLima();return f.year+'-'+f.month+'-'+f.day;};
@@ -204,10 +204,10 @@ export function Finance() {
         {!invalido&&cargando&&<p className="p-5 text-sm text-brand-500">Consultando movimientos…</p>}
         {!invalido&&!cargando&&!error&&datos?.total===0&&<EmptyState title="Sin movimientos" description="No hay movimientos registrados para los filtros seleccionados."/>}
         {!invalido&&!cargando&&!error&&Boolean(datos?.total)&&
-          <Table showOverflowHint={false} columnWidths={[145,215,165,230,135,155,115,125,80]}
+          <Table showOverflowHint={false} columnWidths={[165,215,190,230,135,155,115,125,80]}
             head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
-              <TD className="whitespace-nowrap">{fecha(item.estadoPresentacion==='RECHAZADO'?item.fechaOrdenHora??item.fechaOperacion:item.fechaOperacion)}<span className="block text-xs text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):item.estadoPresentacion==='RECHAZADO'?'Rechazo '+hora(item.fechaOrdenHora??item.fechaOperacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
+              <TD className="whitespace-normal align-top leading-tight">{fecha(item.estadoPresentacion==='RECHAZADO'?item.fechaOrdenHora??item.fechaOperacion:item.fechaOperacion)}<span className="mt-1 block whitespace-normal break-words text-xs leading-relaxed text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):item.estadoPresentacion==='RECHAZADO'?'Rechazo '+hora(item.fechaOrdenHora??item.fechaOperacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??(item.direccion==='EGRESO'?'Beneficiario no vinculado':'Cliente no vinculado')}</span></TD>
               <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.venta??item.reserva)&&<span className="block text-xs text-brand-500">{item.venta??item.reserva}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
