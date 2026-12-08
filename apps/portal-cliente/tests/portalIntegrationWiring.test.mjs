@@ -344,3 +344,16 @@ test('future regular payment offers a direct advance action without showing zero
 test('contract verification message is clear to the customer',()=>{const p=read('../src/components/portal/PagoCapitalForm.tsx');assert.match(p,/Esta simulación no está disponible temporalmente mientras se validan las condiciones de su financiamiento\./);assert.match(p,/datos\.habilitado/);});
 
 test('cronograma muestra revision sin descontar el saldo ni confundir estados historicos',()=>{const c=read('../src/pages/portal/Cronograma.tsx');const u=read('../src/utils/cronogramaReal.ts');assert.match(c,/if\(cuota\.enRevision\)/);assert.match(c,/Cuotas en revisión/);assert.match(c,/valor: 'EN_REVISION'/);assert.match(u,/filtro==='EN_REVISION'\?!!c\.enRevision/);assert.doesNotMatch(c,/Estado histórico distinto/);});
+
+test('Documentos filtra por operaciones autorizadas incluso sin publicaciones y conserva enlaces firmados',()=>{
+ const docs=read('../src/pages/portal/Documentos.tsx');
+ assert.match(docs,/portalCoreGet<PortalLotesContratosResponse>\('\/portal-cliente\/lotes-contratos'/);
+ assert.match(docs,/seleccionarOperacion\(operaciones,venta\)/);
+ assert.match(docs,/d\.idVenta===actual\.idVenta/);
+ assert.match(docs,/operaciones\.map\(x=>/);
+ assert.match(docs,/setFiltro\('TODOS'\)/);
+ assert.match(docs,/Este lote aún no tiene documentos publicados/);
+ assert.doesNotMatch(docs,/Documentación de amortizaciones|PDF publicados y verificados en Storage privado|>Actualizar</);
+ assert.match(docs,/url-firmada/);
+ assert.match(docs,/validarEnlace\(enlace\)/);
+});

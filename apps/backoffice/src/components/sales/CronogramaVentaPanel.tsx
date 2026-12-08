@@ -18,90 +18,117 @@ const fecha=(v?:string|null)=>{
  }).format(d);
 };
 const p=StyleSheet.create({
- page:{padding:34,fontFamily:'Helvetica',fontSize:9,color:'#17314B'},
- title:{fontSize:17,fontFamily:'Helvetica-Bold',marginBottom:7},
- subtitle:{fontSize:10,color:'#506986',marginBottom:5},
- band:{backgroundColor:'#EAF2FA',padding:12,borderRadius:5,marginVertical:12},
- row:{display:'flex',flexDirection:'row',borderBottomWidth:0.5,borderBottomColor:'#E3EAF1',paddingVertical:7},
- head:{backgroundColor:'#17314B',color:'#FFFFFF',fontFamily:'Helvetica-Bold',paddingVertical:10},
+ page:{paddingTop:34,paddingHorizontal:32,paddingBottom:50,fontFamily:'Helvetica',fontSize:10,color:'#17314B',lineHeight:1.35},
+ brand:{fontSize:10,fontFamily:'Helvetica-Bold',color:'#967334',letterSpacing:1.6,marginBottom:6},
+ title:{fontSize:21,fontFamily:'Helvetica-Bold',color:'#142B42',marginBottom:4},
+ subtitle:{fontSize:10,color:'#506986',marginBottom:14},
+ rule:{height:2,backgroundColor:'#C2A05C',marginBottom:16},
+ band:{backgroundColor:'#F0F5FA',padding:12,borderRadius:6,marginBottom:16},
+ meta:{fontSize:9,color:'#506986',marginBottom:4},
+ metaStrong:{fontSize:11,fontFamily:'Helvetica-Bold',color:'#17314B',marginBottom:5},
+ section:{fontSize:13,fontFamily:'Helvetica-Bold',marginBottom:8,marginTop:4},
+ row:{flexDirection:'row',alignItems:'center',borderBottomWidth:0.5,borderBottomColor:'#DDE6EE',paddingVertical:7,minHeight:25},
+ stripe:{backgroundColor:'#F6F8FB'},
+ extra:{backgroundColor:'#EEF5FA'},
+ head:{backgroundColor:'#17314B',color:'#FFFFFF',fontFamily:'Helvetica-Bold',fontSize:9,paddingVertical:9,borderBottomWidth:0},
  cellN:{width:'7%',paddingHorizontal:3},cellDate:{width:'15%',paddingHorizontal:3},
- cellAmount:{width:'13%',paddingHorizontal:3,textAlign:'right'},cellStatus:{width:'13%',paddingHorizontal:3,textAlign:'right'},
- footer:{position:'absolute',bottom:22,left:34,right:34,fontSize:8,color:'#60718A'},
- warn:{fontSize:8,color:'#935116',marginTop:6}
+ cellAmount:{width:'13%',paddingHorizontal:2,textAlign:'right'},cellStatus:{width:'13%',paddingHorizontal:2,textAlign:'right',fontSize:9},
+ footer:{position:'absolute',bottom:20,left:32,right:32,borderTopWidth:0.6,borderTopColor:'#DDE6EE',paddingTop:7,flexDirection:'row',justifyContent:'space-between',fontSize:8,color:'#60718A'},
+ warn:{fontSize:9,color:'#935116',marginTop:8,lineHeight:1.5},
+ metrics:{flexDirection:'row',gap:9,marginBottom:16},
+ metric:{flex:1,backgroundColor:'#F0F5FA',borderRadius:6,padding:10},
+ metricLabel:{fontSize:9,color:'#506986',marginBottom:5},
+ metricValue:{fontSize:14,fontFamily:'Helvetica-Bold',color:'#17314B'},
+ green:{color:'#217653'},blue:{color:'#386AA4'},
+ note:{backgroundColor:'#F4F7FA',padding:12,borderRadius:6,marginTop:12,fontSize:10,color:'#506986',lineHeight:1.5},
+ detail:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:10,borderBottomWidth:0.5,borderBottomColor:'#DDE6EE'},
+ detailLeft:{flex:1,paddingRight:12},
+ detailLabel:{fontSize:11,fontFamily:'Helvetica-Bold',color:'#17314B'},
+ detailMeta:{fontSize:9,color:'#506986',marginTop:4},
+ detailAmount:{fontFamily:'Helvetica-Bold',fontSize:12,textAlign:'right'},
+ total:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:'#17314B',color:'#FFFFFF',padding:13,borderRadius:6,marginTop:12},
+ totalLabel:{fontSize:11,fontFamily:'Helvetica-Bold',flex:1,paddingRight:8},
+ totalAmount:{fontSize:15,fontFamily:'Helvetica-Bold'},
+ property:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:'#EAF5EF',padding:13,borderRadius:6,marginTop:10,color:'#217653'}
 });
+function CabeceraPdf({datos,subtitulo}:{datos:CrmCronogramaVenta;subtitulo:string}){
+ return <>
+  <PdfText style={p.brand}>SGI MONOLITHE  /  GESTIÓN INMOBILIARIA</PdfText>
+  <PdfText style={p.title}>{subtitulo}</PdfText>
+  <PdfText style={p.subtitle}>Operación {datos.codigoVenta}</PdfText>
+  <PdfView style={p.rule}/>
+ </>;
+}
+function PiePdf(){
+ return <PdfView style={p.footer} fixed><PdfText>Documento informativo · {fecha(new Date().toISOString())} · No constituye constancia de pago.</PdfText><PdfText render={({pageNumber,totalPages})=>pageNumber+' / '+totalPages}/></PdfView>;
+}
+function MetricaPdf({label,value,verde=false}:{label:string;value:string;verde?:boolean}){
+ return <PdfView style={p.metric}><PdfText style={p.metricLabel}>{label}</PdfText><PdfText style={verde?[p.metricValue,p.green]:p.metricValue}>{value}</PdfText></PdfView>;
+}
+function FilaResumenPdf({label,detalle,importe}:{label:string;detalle?:string;importe:number}){
+ return <PdfView style={p.detail} wrap={false}><PdfView style={p.detailLeft}><PdfText style={p.detailLabel}>{label}</PdfText>{detalle&&<PdfText style={p.detailMeta}>{detalle}</PdfText>}</PdfView><PdfText style={p.detailAmount}>{formatoSoles(importe)}</PdfText></PdfView>;
+}
 function CronogramaDocumento({datos}:{datos:CrmCronogramaVenta}) {
  const cierre=datos.prepago?.cierreLiquidacion;
  const conciliacion=cierre?conciliarCierre(cierre):null;
- return <PdfDocument title={`MONOLITHE - Cronograma ${datos.codigoVenta}`}
-   author="SGI MONOLITHE" subject="Cronograma comercial de la venta">
-  <PdfPage size="A4" style={p.page} wrap>
-    <PdfText style={p.title}>SGI MONOLITHE</PdfText>
-    <PdfText style={p.subtitle}>Cronograma de financiamiento - {datos.codigoVenta}</PdfText>
-    <PdfView style={p.band}>
-      <PdfText>Plan: {datos.codigoPlan??'Sin código'}  |  Cuotas: {datos.numeroCuotas??datos.items.length}</PdfText>
-      <PdfText>Tipo: {datos.prepago?.cierreLiquidacion?'Financiamiento liquidado':datos.tipoCronograma==='PROYECTADO'?'Proyección no exigible':'Cronograma registrado'}</PdfText>
-      <PdfText>Primera fecha prevista: {fecha(datos.items[0]?.fechaVencimiento??datos.fechaPrimeraCuota)}</PdfText>
+ const filas=[
+   ...datos.items.map(item=>({key:'cuota-'+item.numero,n:String(item.numero),fecha:item.fechaVencimiento,capital:item.capital,interes:item.interes,importe:item.cuota,cubierto:cierre&&item.estado==='LIQUIDADA'?item.capital:item.abonadoConfirmado,saldo:item.saldoCuota,estado:item.estado.replace(/_/g,' ')+(item.cuotaAtrasada?' (atrasada)':''),extra:false})),
+   ...(conciliacion?.valida?conciliacion.amortizaciones.map(op=>({key:op.codigoPago,n:'Extra',fecha:op.fecha,capital:op.capital,interes:op.interes,importe:op.importe,cubierto:op.importe,saldo:0,estado:'APLICADA',extra:true})):[])
+ ];
+ const paginas=Array.from({length:Math.max(1,Math.ceil(filas.length/16))},(_,i)=>filas.slice(i*16,(i+1)*16));
+ const estado=cierre?'Financiamiento liquidado':datos.tipoCronograma==='PROYECTADO'?'Proyección no exigible':'Cronograma registrado';
+ return <PdfDocument title={`MONOLITHE - Cronograma ${datos.codigoVenta}`} author="SGI MONOLITHE" subject="Cronograma comercial de la venta">
+ {paginas.map((filasPagina,i)=><PdfPage key={i} size="A4" style={p.page} wrap>
+    <CabeceraPdf datos={datos} subtitulo={i===0?'Cronograma de financiamiento':'Cronograma · continuación'}/>
+    <PdfView style={p.band} wrap={false}>
+      <PdfText style={p.metaStrong}>{estado} · {datos.numeroCuotas??datos.items.length} cuotas</PdfText>
+      <PdfText style={p.meta}>Plan: {datos.codigoPlan??'Sin código'}</PdfText>
+      <PdfText style={p.meta}>Primera fecha prevista: {fecha(datos.items[0]?.fechaVencimiento??datos.fechaPrimeraCuota)}</PdfText>
     </PdfView>
-    <PdfView style={[p.row,p.head]} fixed>
-      <PdfText style={p.cellN}>N.º</PdfText>
-      <PdfText style={p.cellDate}>Vencimiento</PdfText>
-      <PdfText style={p.cellAmount}>Capital</PdfText>
-      <PdfText style={p.cellAmount}>Interés</PdfText>
-      <PdfText style={p.cellAmount}>Cuota</PdfText>
-      <PdfText style={p.cellAmount}>{cierre?'Cubierto':'Abonado'}</PdfText>
-      <PdfText style={p.cellAmount}>Saldo</PdfText>
+    <PdfText style={p.section}>Detalle de cuotas{paginas.length>1?' · '+(i+1)+' de '+paginas.length:''}</PdfText>
+    <PdfView style={[p.row,p.head]}>
+      <PdfText style={p.cellN}>N.º</PdfText><PdfText style={p.cellDate}>Fecha</PdfText>
+      {['Capital','Interés','Importe',cierre?'Cubierto':'Abonado','Saldo'].map(t=><PdfText key={t} style={p.cellAmount}>{t}</PdfText>)}
       <PdfText style={p.cellStatus}>Estado</PdfText>
     </PdfView>
-    {datos.items.map(item=><PdfView key={item.numero} style={p.row} wrap={false}>
-      <PdfText style={p.cellN}>{item.numero}</PdfText>
-      <PdfText style={p.cellDate}>{fecha(item.fechaVencimiento)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(item.capital)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(item.interes)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(item.cuota)}</PdfText>
-      <PdfText style={p.cellAmount}>
-        {cierre&&item.estado==='LIQUIDADA'?formatoSoles(item.capital):item.abonadoConfirmado===undefined?'—':formatoSoles(item.abonadoConfirmado)}
-      </PdfText>
-      <PdfText style={p.cellAmount}>
-        {item.saldoCuota===undefined?'—':formatoSoles(item.saldoCuota)}
-      </PdfText>
-      <PdfText style={p.cellStatus}>
-        {item.estado.replace(/_/g,' ')}{item.cuotaAtrasada?' (atrasada)':''}
-      </PdfText>
+    {filasPagina.map((f,j)=><PdfView key={f.key} style={[p.row,f.extra?p.extra:j%2?p.stripe:{}]} wrap={false}>
+      <PdfText style={p.cellN}>{f.n}</PdfText><PdfText style={p.cellDate}>{fecha(f.fecha)}</PdfText>
+      <PdfText style={p.cellAmount}>{formatoSoles(f.capital)}</PdfText><PdfText style={p.cellAmount}>{formatoSoles(f.interes)}</PdfText><PdfText style={p.cellAmount}>{formatoSoles(f.importe)}</PdfText>
+      <PdfText style={p.cellAmount}>{f.cubierto===undefined?'—':formatoSoles(f.cubierto)}</PdfText>
+      <PdfText style={p.cellAmount}>{f.saldo===undefined?'—':formatoSoles(f.saldo)}</PdfText>
+      <PdfText style={[p.cellStatus,f.estado==='LIQUIDADA'?p.blue:f.estado==='PAGADA'||f.extra?p.green:{}]}>{f.estado}</PdfText>
     </PdfView>)}
-    {conciliacion?.valida&&conciliacion.amortizaciones.map(op=><PdfView key={op.codigoPago} style={p.row} wrap={false}>
-      <PdfText style={p.cellN}>Extra</PdfText><PdfText style={p.cellDate}>{fecha(op.fecha)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(op.capital)}</PdfText><PdfText style={p.cellAmount}>{formatoSoles(op.interes)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(op.importe)}</PdfText><PdfText style={p.cellAmount}>{formatoSoles(op.importe)}</PdfText>
-      <PdfText style={p.cellAmount}>{formatoSoles(0)}</PdfText><PdfText style={p.cellStatus}>APLICADA</PdfText>
-    </PdfView>)}
-    {conciliacion?.valida?<PdfView style={p.band}>
-      <PdfText>Capital financiado: {formatoSoles(conciliacion.capital)}</PdfText>
-      <PdfText>Intereses pagados: {formatoSoles(conciliacion.intereses)}</PdfText>
-      <PdfText>Total definitivo del financiamiento: {formatoSoles(conciliacion.total)}</PdfText>
-      <PdfText>Saldo pendiente: {formatoSoles(0)}</PdfText>
-      <PdfText>Las cuotas liquidadas muestran capital cubierto por un único pago, no abonos individuales. Las filas Extra son amortizaciones aplicadas.</PdfText>
-      <PdfText>Pagos ordinarios a cuotas: {formatoSoles(cierre!.aplicadoCuotas)}</PdfText>
-      {conciliacion.operaciones.map(op=><PdfText key={op.codigoPago}>{fecha(op.fecha)} · {op.codigoPago} · {etiquetaExtraordinaria(op.modalidad)} · {formatoSoles(op.importe)}</PdfText>)}
-      <PdfText>Total de ingresos del financiamiento: {formatoSoles(conciliacion.total)}</PdfText>
-      {cierre?.totalPropiedad!=null&&<PdfText>Total pagado por la propiedad: {formatoSoles(cierre.totalPropiedad)}</PdfText>}
-    </PdfView>:<PdfView style={p.band}>
+    {i===paginas.length-1&&conciliacion?.valida&&<PdfView style={p.total} wrap={false}><PdfText style={p.totalLabel}>Total definitivo del financiamiento</PdfText><PdfText style={p.totalAmount}>{formatoSoles(conciliacion.total)}</PdfText></PdfView>}
+    {i===paginas.length-1&&!conciliacion?.valida&&<PdfView style={p.note} wrap={false}>
       <PdfText>Capital de las cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.capital*100),0)/100)}</PdfText>
       <PdfText>Intereses de las cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.interes*100),0)/100)}</PdfText>
       <PdfText>Total de cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.cuota*100),0)/100)}</PdfText>
-      {datos.prepago?.cierreLiquidacion&&<PdfText>Amortización previa: {formatoSoles(datos.prepago.cierreLiquidacion.amortizacionConfirmada)} · Liquidación: {formatoSoles(datos.prepago.cierreLiquidacion.liquidacionConfirmada)} · Total definitivo: {formatoSoles(datos.prepago.cierreLiquidacion.totalFinanciamiento)}. Las cuotas liquidadas no son pagos individuales.</PdfText>}
-      {cierre&&<PdfText style={p.warn}>No se pudo verificar el desglose de pagos extraordinarios. Los subtotales de cuotas no incluyen las amortizaciones previas.</PdfText>}
-      {datos.tipoCronograma==='REGISTRADO'&&
-        <PdfText>Saldo vencido: {formatoSoles(datos.montoVencido??0)} · Cuotas atrasadas: {datos.cuotasAtrasadas??0}</PdfText>}
+      {cierre&&<><PdfText>Amortización previa: {formatoSoles(cierre.amortizacionConfirmada)} · Liquidación: {formatoSoles(cierre.liquidacionConfirmada)} · Total definitivo: {formatoSoles(cierre.totalFinanciamiento)}</PdfText><PdfText style={p.warn}>No se pudo verificar el desglose extraordinario. Los subtotales no incluyen amortizaciones previas.</PdfText></>}
+      {datos.tipoCronograma==='REGISTRADO'&&<PdfText>Saldo vencido: {formatoSoles(datos.montoVencido??0)} · Cuotas atrasadas: {datos.cuotasAtrasadas??0}</PdfText>}
     </PdfView>}
-    {datos.tipoCronograma==='PROYECTADO'&&
-      <PdfText style={p.warn}>{datos.advertencia??'Proyección sujeta a aprobación contractual.'}</PdfText>}
-    {!!datos.estadosDiferentesRegistro&&
-      <PdfText style={p.warn}>Estado calculado desde pagos confirmados; existen diferencias con el registro histórico.</PdfText>}
-    <PdfText style={p.footer} fixed>
-      Documento informativo de SGI MONOLITHE. Fecha de consulta: {fecha(new Date().toISOString())}.
-      {' '}No constituye constancia de pago.
-    </PdfText>
-  </PdfPage>
+    {datos.tipoCronograma==='PROYECTADO'&&<PdfText style={p.warn}>{datos.advertencia??'Proyección sujeta a aprobación contractual.'}</PdfText>}
+    {!!datos.estadosDiferentesRegistro&&<PdfText style={p.warn}>Estado calculado desde pagos confirmados; existen diferencias con el registro histórico.</PdfText>}
+    <PiePdf/>
+ </PdfPage>)}
+ {conciliacion?.valida&&cierre&&<PdfPage size="A4" style={p.page} wrap>
+    <CabeceraPdf datos={datos} subtitulo="Resumen y conciliación financiera"/>
+    <PdfView style={p.metrics}>
+      <MetricaPdf label="Capital financiado" value={formatoSoles(conciliacion.capital)}/>
+      <MetricaPdf label="Intereses pagados" value={formatoSoles(conciliacion.intereses)}/>
+      <MetricaPdf label="Saldo pendiente" value={formatoSoles(0)} verde/>
+    </PdfView>
+    <PdfText style={p.section}>Ingresos confirmados</PdfText>
+    <FilaResumenPdf label="Pagos ordinarios a cuotas" detalle={cierre.cuotasPagadas+' cuotas pagadas'} importe={cierre.aplicadoCuotas}/>
+    {conciliacion.operaciones.map(op=><FilaResumenPdf key={op.codigoPago} label={etiquetaExtraordinaria(op.modalidad)} detalle={fecha(op.fecha)+'  ·  '+op.codigoPago} importe={op.importe}/>)}
+    <PdfView style={p.total} wrap={false}><PdfText style={p.totalLabel}>Total de ingresos del financiamiento</PdfText><PdfText style={p.totalAmount}>{formatoSoles(conciliacion.total)}</PdfText></PdfView>
+    {cierre.totalPropiedad!=null&&<PdfView wrap={false}>
+      {cierre.inicialConfirmada!=null&&<FilaResumenPdf label="Inicial conciliada" importe={cierre.inicialConfirmada}/>}
+      {cierre.reservaConfirmada!=null&&<FilaResumenPdf label="Reserva acreditada" importe={cierre.reservaConfirmada}/>}
+      <PdfView style={p.property}><PdfText style={p.totalLabel}>Total pagado por la propiedad</PdfText><PdfText style={p.totalAmount}>{formatoSoles(cierre.totalPropiedad)}</PdfText></PdfView>
+    </PdfView>}
+    <PdfView style={p.note} wrap={false}><PdfText style={p.detailLabel}>Nota de conciliación</PdfText><PdfText style={{marginTop:6}}>Las cuotas liquidadas muestran capital cubierto mediante una única operación de liquidación, no pagos individuales. Las filas Extra son amortizaciones aplicadas y no incrementan el número de cuotas.</PdfText></PdfView>
+    <PiePdf/>
+ </PdfPage>}
  </PdfDocument>;
 }
 export function CronogramaVentaPanel({idVenta}:{idVenta:number}) {
