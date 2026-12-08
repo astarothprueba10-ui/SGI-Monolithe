@@ -25,7 +25,14 @@ export interface CuotaPrepago {
   idCuota: number; numero: number; vencimiento: string; capital: number; interes: number;
   importe: number; estadoRegistrado: string; abonadoConfirmado: number; saldoExigible: number;
 }
+export interface CierreLiquidacion {
+ cantidadCuotas:number; cuotasPagadas:number; cuotasLiquidadas:number;
+ aplicadoCuotas:number; amortizacionConfirmada:number; liquidacionConfirmada:number;
+ codigoPagoLiquidacion:string; interesesPagados:number; totalFinanciamiento:number; ahorroIntereses:number;
+ cuotas:Array<{idCuota:number;numero:number;fechaVencimiento:string;capital:number;interes:number;montoCuota:number;abonadoConfirmado:number;saldoCuota:number;estadoCalculado:'PAGADA'|'LIQUIDADA';estadoRegistrado:string}>;
+}
 export interface ResumenPrepago {
+ cierreLiquidacion?:CierreLiquidacion|null;
   idVenta: number; idPlan: number; version: number; capitalContractual: number; capitalApertura: number;
   capitalPendiente: number | null; interesesPendientes: number | null; saldoExigible: number;
   inicialPorConciliar: number; pagosConfirmadosSinAplicar: number; capitalExtraordinarioConfirmado: number;

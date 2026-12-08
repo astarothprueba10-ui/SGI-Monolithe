@@ -1,3 +1,4 @@
+import type {PortalCuotaReal} from './portal-cronograma';
 export type ModalidadPrepago='REDUCIR_PLAZO'|'REDUCIR_CUOTA'|'LIQUIDACION_TOTAL';
 export type EstadoAtencion='RECIBIDA'|'EN_REVISION'|'REQUIERE_INFORMACION'|'ATENDIDA'|'CANCELADA';
 export interface CuotaProyectada {
@@ -23,7 +24,14 @@ export interface VersionPrepago {
  capitalApertura:number;interesPlan:number;totalPlan:number;fechaCierre:string|null;motivoCierre:string|null;
  fechaAplicacion?:string|null; cuotas?:Array<{numero:number;vencimiento:string;capital:number;interes:number;importe:number;estadoRegistrado:string;abonadoConfirmado:number}>;
 }
+export interface CierreLiquidacion {
+ cantidadCuotas:number; cuotasPagadas:number; cuotasLiquidadas:number;
+ aplicadoCuotas:number; amortizacionConfirmada:number; liquidacionConfirmada:number;
+ codigoPagoLiquidacion:string; interesesPagados:number; totalFinanciamiento:number; ahorroIntereses:number;
+ cuotas:PortalCuotaReal[];
+}
 export interface ResumenPrepago {
+ cierreLiquidacion?:CierreLiquidacion|null;
  idVenta:number;idPlan:number;version:number;estadoPlan:string;capitalContractual:number;capitalApertura:number;
  capitalPendiente:number|null;interesesPendientes:number|null;saldoExigible:number;saldoVencido:number;
  inicialPorConciliar:number;pagosConfirmadosSinAplicar:number;capitalExtraordinarioConfirmado:number;

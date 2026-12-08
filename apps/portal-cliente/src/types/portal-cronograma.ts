@@ -1,7 +1,7 @@
 import type { PortalFinanciamientoReal } from './portal-resumen';
 
 /** Contrato de GET /api/core/portal-cliente/cronograma (5.4.3). */
-export type EstadoCuotaReal = 'PENDIENTE' | 'PARCIAL' | 'VENCIDA' | 'PAGADA' | 'ANULADA' | 'SUSTITUIDA';
+export type EstadoCuotaReal = 'PENDIENTE' | 'PARCIAL' | 'VENCIDA' | 'PAGADA' | 'ANULADA' | 'SUSTITUIDA' | 'LIQUIDADA';
 
 export interface PortalCuotaReal {
   idCuota: number;

@@ -1,3 +1,4 @@
+import type {CierreLiquidacion} from '../types/prepago';
 import { coreApi, authSecuredApi } from '../lib/apiClient';
 import type { CondicionesFrancesas } from '../utils/financiamientoFrances';
 import { supabase } from '../lib/supabase';
@@ -973,7 +974,7 @@ export interface CrmCuotaCronograma {
   interes:number;
   cuota:number;
   estado:string;
-  estadoCalculado?:'PENDIENTE'|'PARCIAL'|'VENCIDA'|'PAGADA'|'ANULADA';
+  estadoCalculado?:'PENDIENTE'|'PARCIAL'|'VENCIDA'|'PAGADA'|'ANULADA'|'SUSTITUIDA'|'LIQUIDADA';
   estadoRegistrado?:string;
   estadoDifiereRegistro?:boolean;
   abonadoConfirmado?:number;
@@ -984,6 +985,7 @@ export interface CrmCuotaCronograma {
   fechaPagoCompleto?:string|null;
 }
 export interface CrmCronogramaVenta {
+  prepago?:{cierreLiquidacion?:CierreLiquidacion|null};
   idVenta:number;
   codigoVenta:string;
   codigoPlan?:string|null;
@@ -1114,6 +1116,7 @@ export interface CrmSaldoCuota {
 
 /** Cifras contables de venta, construidas solo desde aplicaciones confirmadas. */
 export interface CrmSaldoVenta {
+  prepago?:{cierreLiquidacion?:CierreLiquidacion|null};
   idVenta: number;
   codigoVenta: string;
   idCliente: number | null;
@@ -2241,7 +2244,13 @@ export const crmBackend = {
   obtenerCronogramaVenta: (idVenta:number) => {
     if (!Number.isSafeInteger(idVenta) || idVenta<=0)
       throw new Error('Identificador de venta inválido.');
-    return coreApi.get<CrmCronogramaVenta>(`/crm/ventas/${idVenta}/cronograma`);
+    return coreApi.get<CrmCronogramaVenta>(`/crm/ventas/${idVenta}/cronograma`).then(d=>{
+      const c=d.prepago?.cierreLiquidacion;
+      if(!c)return d;
+      return {...d,numeroCuotas:c.cantidadCuotas,cuotasPagadas:c.cuotasPagadas,interesTotal:c.interesesPagados,
+        totalCuotas:c.totalFinanciamiento,estadosDiferentesRegistro:0,
+        items:c.cuotas.map(q=>({...q,cuota:q.montoCuota,estado:q.estadoCalculado}))};
+    });
   },
 
   obtenerSaldoVenta: (idVenta: number) => {

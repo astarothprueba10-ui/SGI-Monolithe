@@ -17,6 +17,8 @@ const fecha = (v?: string | null) => v
 function estadoCuota(c: CrmCuotaCronograma) {
   const calculado = c.estadoCalculado ?? c.estado;
   if (calculado === 'ANULADA') return { label: 'Anulada', clase: 'border-slate-200 bg-slate-50 text-slate-600' };
+  if (calculado === 'LIQUIDADA') return { label: 'Liquidada', clase: 'border-sky-200 bg-sky-50 text-sky-700' };
+  if (calculado === 'SUSTITUIDA') return { label: 'Sustituida', clase: 'border-slate-200 bg-slate-50 text-slate-600' };
   if (calculado === 'PAGADA') return { label: 'Pagada', clase: 'border-emerald-200 bg-emerald-50 text-emerald-700' };
   if (c.cuotaAtrasada || calculado === 'VENCIDA') {
     return { label: calculado === 'PARCIAL' ? 'Parcial atrasada' : 'Vencida', clase: 'border-rose-200 bg-rose-50 text-rose-700' };
@@ -68,7 +70,8 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
   const exigible = Boolean(plan.cuotasExigibles && saldo?.cuotasExigibles &&
     cronograma?.tipoCronograma === 'REGISTRADO' &&
     cronograma?.fuenteEstados === 'APLICACIONES_CONFIRMADAS');
-  const cuotas = useMemo(() => exigible ? cronograma?.items ?? [] : [], [cronograma, exigible]);
+  const cierre=cronograma?.prepago?.cierreLiquidacion;
+  const cuotas = useMemo(() => exigible || cierre ? cronograma?.items ?? [] : [], [cronograma, exigible, cierre]);
   const totalInicial = plan.inicialAdicional + plan.reservaAplicada;
   // La cuota mensual procede exclusivamente del cronograma registrado, nunca de una simulación.
   const montoCuotaMensual = exigible
@@ -96,7 +99,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
       });
     }finally{setExportandoPdf(false);}
   };
-  const cuotasVisibles = soloConSaldo ? cuotas.filter(c =>
+  const cuotasVisibles = soloConSaldo && !cierre ? cuotas.filter(c =>
     c.estadoCalculado !== 'PAGADA' && c.estadoCalculado !== 'ANULADA' &&
     (c.saldoCuota ?? c.cuota) > 0
   ) : cuotas;
@@ -133,7 +136,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
               <p className="text-[11px] font-medium text-brand-200">Estado del financiamiento</p>
               <p className="mt-1.5 inline-flex items-center gap-2 text-sm font-semibold text-accent-300">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-accent-400" aria-hidden="true" />
-                {exigible ? 'Contrato vigente · cuotas exigibles' : 'Pendiente de formalización'}
+                {cierre?'Financiamiento liquidado':exigible ? 'Contrato vigente · cuotas exigibles' : 'Pendiente de formalización'}
               </p>
             </div>
             <div className="border-t border-white/15 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-3">
@@ -149,10 +152,10 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
         <Dato etiqueta="Precio base de venta" valor={soles(plan.precioVenta)} />
         <Dato etiqueta="Inicial pactada" valor={soles(totalInicial)} />
         <Dato etiqueta="Capital financiado" valor={soles(plan.capitalFinanciado)} />
-        <Dato etiqueta="Número de cuotas" valor={plan.numeroCuotas} />
-        <Dato etiqueta="Interés total" valor={soles(plan.interesTotal)} dorado />
-        <Dato etiqueta="Total contractual en cuotas" valor={soles(saldo?.totalPlanCuotas ?? plan.totalCuotas)} />
-        <Dato etiqueta="Saldo actual" valor={exigible ? soles(saldo?.saldoFinanciamiento) : 'No exigible'} destacado={exigible} />
+        <Dato etiqueta="Número de cuotas" valor={cierre?cierre.cuotasPagadas+' de '+cierre.cantidadCuotas+' pagadas':plan.numeroCuotas} />
+        <Dato etiqueta="Interés total" valor={soles(cierre?.interesesPagados??plan.interesTotal)} dorado />
+        <Dato etiqueta={cierre?'Total definitivo del financiamiento':'Total contractual en cuotas'} valor={soles(cierre?.totalFinanciamiento??saldo?.totalPlanCuotas??plan.totalCuotas)} />
+        <Dato etiqueta="Saldo actual" valor={cierre?soles(0):exigible ? soles(saldo?.saldoFinanciamiento) : 'No exigible'} destacado={exigible||!!cierre} />
         <Dato etiqueta="Separación acreditada" valor={separacionAcreditada ? 'Sí' : 'No'} destacado={separacionAcreditada} />
         <Dato etiqueta="Monto de cuota mensual" valor={montoCuotaMensual != null ? soles(montoCuotaMensual) : '—'} dorado />
         <Dato etiqueta="Fecha de primera cuota" valor={fecha(cronograma?.fechaPrimeraCuota ?? plan.fechaPrimeraCuota)} />
@@ -166,7 +169,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
               Cronograma detallado de cuotas
             </h4>
             <p className="mt-1 text-xs text-brand-500">
-              {exigible ? `${totalPendiente} con saldo pendiente de ${cuotas.length} cuotas` :
+              {cierre?`${cierre.cuotasLiquidadas} cuotas liquidadas · Liquidación: ${soles(cierre.liquidacionConfirmada)}`:exigible ? `${totalPendiente} con saldo pendiente de ${cuotas.length} cuotas` :
                 'Las cuotas solo son exigibles tras la formalización del contrato.'}
             </p>
           </div>
@@ -194,7 +197,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
 
         {cargando && <p className="px-4 py-6 text-sm text-brand-500">Consultando el plan y sus pagos confirmados…</p>}
         {!cargando && error && <div className="m-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">{error}</div>}
-        {!cargando && !error && !exigible && <div className="flex items-start gap-3 p-5 text-sm text-amber-900">
+        {!cargando && !error && !exigible && !cierre && <div className="flex items-start gap-3 p-5 text-sm text-amber-900">
           <FileTextIcon className="h-5 w-5 shrink-0 text-amber-600"/>
           Esta venta aún no tiene cronograma exigible. Se conserva el plan pactado,
           pero no se muestran proyecciones como deuda vencida ni cuotas pendientes de pago.
@@ -202,7 +205,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
         {!cargando && !error && exigible && cuotas.length===0 && <p className="p-5 text-sm text-brand-500">
           No hay cuotas registradas para este plan.
         </p>}
-        {!cargando && !error && exigible && cuotas.length>0 && <>
+        {!cargando && !error && (exigible||!!cierre) && cuotas.length>0 && <>
           <p className="px-4 pt-3 text-[11px] text-brand-400 sm:hidden">Desliza horizontalmente para consultar todas las columnas.</p>
           <Table className="pb-1" head={<>
             <TH>Cuota</TH><TH>Fecha de vencimiento</TH>
@@ -228,9 +231,10 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
           </Table>
           <div className="flex flex-wrap items-center gap-4 border-t border-brand-100 bg-brand-50/60 p-4 text-xs text-brand-600">
             <span className="inline-flex items-center gap-1.5"><WalletIcon className="h-4 w-4 text-emerald-600" />
-              Abonado confirmado: <strong>{soles(saldo?.abonadoCuotasConfirmado)}</strong>
+              Abonado confirmado: <strong>{soles(cierre?.aplicadoCuotas??saldo?.abonadoCuotasConfirmado)}</strong>
             </span>
-            <span>Saldo vigente: <strong className="text-brand-900">{soles(saldo?.saldoFinanciamiento)}</strong></span>
+            {cierre&&<span>Amortización previa: <strong>{soles(cierre.amortizacionConfirmada)}</strong> · Liquidación: <strong>{soles(cierre.liquidacionConfirmada)}</strong></span>}
+             <span>Saldo vigente: <strong className="text-brand-900">{soles(saldo?.saldoFinanciamiento)}</strong></span>
             {Boolean(cronograma?.estadosDiferentesRegistro) && <span className="text-amber-700">
               Atención: estados históricos pendientes de conciliación
             </span>}

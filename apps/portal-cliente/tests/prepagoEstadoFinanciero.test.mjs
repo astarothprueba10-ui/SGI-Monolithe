@@ -90,3 +90,21 @@ test('liquidación suma capital e interés en céntimos, incluido devengo condon
  assert.equal(totalesLiquidacion(cuotas,{...r,montoReferencialDeposito:2111.14}),null);
  assert.deepEqual(cuotasPendientesRevision({cuotas:[{numero:5,enRevision:true}]},[{numero:5,enRevision:true},{numero:6,enRevision:true}]),[5,6]);
 });
+
+const estadoUrl='data:text/javascript;base64,'+Buffer.from(js).toString('base64');
+const cronogramaJs=ts.transpileModule(readFileSync(new URL('../src/utils/cronogramaReal.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace('./estadoFinancieroPrepago',estadoUrl);
+const {resumenCuotasConsolidado,coincideCuota}=await import('data:text/javascript;base64,'+Buffer.from(cronogramaJs).toString('base64'));
+test('cierre distingue siete cuotas pagadas y cinco liquidadas sin imputaciones ficticias',()=>{
+ const pagadas=Array.from({length:7},(_,i)=>({numero:i+1,estadoCalculado:'PAGADA',saldoCuota:0}));
+ const sustituidas=Array.from({length:5},(_,i)=>({numero:i+8,estadoCalculado:'SUSTITUIDA',interes:35,saldoCuota:0,abonadoConfirmado:0}));
+ const liquidadas=sustituidas.map(c=>({...c,estadoCalculado:'LIQUIDADA',interes:0}));
+ const op={cuotas:[...pagadas,...sustituidas],financiamiento:{numeroCuotas:6,prepago:{cierreLiquidacion:{cuotas:[...pagadas,...liquidadas],aplicadoCuotas:14631.14,cuotasLiquidadas:5,liquidacionConfirmada:7041.71}}},movimientosConfirmados:[{tipo:'CUOTA',montoAplicado:13187.40},{tipo:'CUOTA',montoAplicado:1443.74},{tipo:'AMORTIZACION_CAPITAL',montoAplicado:7041.71}]};
+ const r=resumenCuotasConsolidado(op);
+ assert.equal(r.pagadas,7);assert.equal(r.cantidad,12);assert.equal(r.aplicado,14631.14);
+ assert.equal(r.cuotas.filter(c=>coincideCuota(c,'LIQUIDADA','')).length,5);
+ assert.ok(r.cuotas.slice(7).every(c=>c.interes===0&&c.abonadoConfirmado===0&&c.saldoCuota===0));
+ assert.equal(op.cuotas[7].estadoCalculado,'SUSTITUIDA');
+ const sinCierre=resumenCuotasConsolidado({...op,financiamiento:{numeroCuotas:6}});
+ assert.equal(sinCierre.pagadas,7);assert.equal(sinCierre.cantidad,12);assert.equal(sinCierre.aplicado,14631.14);
+ assert.equal(sinCierre.cuotas[7].estadoCalculado,'SUSTITUIDA');
+});

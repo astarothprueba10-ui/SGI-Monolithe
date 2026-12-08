@@ -35,7 +35,7 @@ function CronogramaDocumento({datos}:{datos:CrmCronogramaVenta}) {
     <PdfText style={p.subtitle}>Cronograma de financiamiento - {datos.codigoVenta}</PdfText>
     <PdfView style={p.band}>
       <PdfText>Plan: {datos.codigoPlan??'Sin código'}  |  Cuotas: {datos.numeroCuotas??datos.items.length}</PdfText>
-      <PdfText>Tipo: {datos.tipoCronograma==='PROYECTADO'?'Proyección no exigible':'Cronograma registrado'}</PdfText>
+      <PdfText>Tipo: {datos.prepago?.cierreLiquidacion?'Financiamiento liquidado':datos.tipoCronograma==='PROYECTADO'?'Proyección no exigible':'Cronograma registrado'}</PdfText>
       <PdfText>Primera fecha prevista: {fecha(datos.fechaPrimeraCuota)}</PdfText>
     </PdfView>
     <PdfView style={[p.row,p.head]} fixed>
@@ -65,9 +65,10 @@ function CronogramaDocumento({datos}:{datos:CrmCronogramaVenta}) {
       </PdfText>
     </PdfView>)}
     <PdfView style={p.band}>
-      <PdfText>Capital programado: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.capital*100),0)/100)}</PdfText>
-      <PdfText>Intereses programados: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.interes*100),0)/100)}</PdfText>
+      <PdfText>Capital de las cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.capital*100),0)/100)}</PdfText>
+      <PdfText>Intereses de las cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.interes*100),0)/100)}</PdfText>
       <PdfText>Total de cuotas: {formatoSoles(datos.items.reduce((s,x)=>s+Math.round(x.cuota*100),0)/100)}</PdfText>
+      {datos.prepago?.cierreLiquidacion&&<PdfText>Amortización previa: {formatoSoles(datos.prepago.cierreLiquidacion.amortizacionConfirmada)} · Liquidación: {formatoSoles(datos.prepago.cierreLiquidacion.liquidacionConfirmada)} · Total definitivo: {formatoSoles(datos.prepago.cierreLiquidacion.totalFinanciamiento)}. Las cuotas liquidadas no son pagos individuales.</PdfText>}
       {datos.tipoCronograma==='REGISTRADO'&&
         <PdfText>Saldo vencido: {formatoSoles(datos.montoVencido??0)} · Cuotas atrasadas: {datos.cuotasAtrasadas??0}</PdfText>}
     </PdfView>
@@ -101,7 +102,7 @@ export function CronogramaVentaPanel({idVenta}:{idVenta:number}) {
    interes:a.interes+Math.round(x.interes*100),
    cuota:a.cuota+Math.round(x.cuota*100)
  }),{capital:0,interes:0,cuota:0})??{capital:0,interes:0,cuota:0};
- const diferenciaCapital=datos?.tipoCronograma==='REGISTRADO'
+ const diferenciaCapital=!datos?.prepago?.cierreLiquidacion&&datos?.tipoCronograma==='REGISTRADO'
    &&datos.capitalFinanciado!=null
    ? Math.round(datos.capitalFinanciado*100)-totales.capital
    : 0;
@@ -164,6 +165,7 @@ export function CronogramaVentaPanel({idVenta}:{idVenta:number}) {
           <span className="block">Próximos 7 días</span><strong>{datos.cuotasProximas??0}</strong>
         </div>
       </div>}
+      {datos.prepago?.cierreLiquidacion&&<p className="mt-3 rounded-lg bg-green-50 p-3 text-xs text-green-800">Financiamiento liquidado · {datos.prepago.cierreLiquidacion.cuotasPagadas} de {datos.prepago.cierreLiquidacion.cantidadCuotas} cuotas pagadas · {datos.prepago.cierreLiquidacion.cuotasLiquidadas} liquidadas · Amortización previa: {formatoSoles(datos.prepago.cierreLiquidacion.amortizacionConfirmada)} · Liquidación: {formatoSoles(datos.prepago.cierreLiquidacion.liquidacionConfirmada)} · Total definitivo: {formatoSoles(datos.prepago.cierreLiquidacion.totalFinanciamiento)}. No se duplican abonos.</p>}
       {!!datos.estadosDiferentesRegistro&&<p role="alert"
         className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
         Hay {datos.estadosDiferentesRegistro} cuotas cuyo estado almacenado difiere del
@@ -194,6 +196,7 @@ export function CronogramaVentaPanel({idVenta}:{idVenta:number}) {
           <td className="whitespace-nowrap px-3 py-2.5">
             <span className={
               c.estado==='PAGADA'?'font-semibold text-green-700':
+              c.estado==='LIQUIDADA'?'font-semibold text-blue-700':
               c.estado==='VENCIDA'?'font-semibold text-rose-700':
               c.estado==='PARCIAL'?'font-semibold text-amber-800':'text-brand-600'
             }>{c.estado.replace(/_/g,' ')}</span>

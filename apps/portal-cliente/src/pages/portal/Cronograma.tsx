@@ -15,13 +15,14 @@ import type {
 } from '../../types/portal-cronograma';
 import { formatCurrency, formatDate } from '../../utils/format';
 
-import {coincideCuota, resumenPago, inicialConciliada} from '../../utils/cronogramaReal';
+import {coincideCuota, resumenPago, inicialConciliada, resumenCuotasConsolidado} from '../../utils/cronogramaReal';
 import type {FiltroCronograma as Filtro} from '../../utils/cronogramaReal';
 const filtros: { valor: Filtro; texto: string }[] = [
   { valor: 'TODAS', texto: 'Todas' },
   { valor: 'PENDIENTE', texto: 'Pendientes' },
   { valor: 'EN_REVISION', texto: 'En revisión' },
   { valor: 'PAGADA', texto: 'Pagadas' },
+  { valor: 'LIQUIDADA', texto: 'Liquidadas' },
   { valor: 'ATRASADAS', texto: 'Atrasadas' },
   { valor: 'VENCIDA', texto: 'Vencidas' },
   { valor: 'PROXIMAS', texto: 'Próximas a vencer' },
@@ -33,7 +34,8 @@ const tonos: Record<EstadoCuotaReal, string> = {
   VENCIDA: 'bg-danger-50 text-danger-700',
   PAGADA: 'bg-success-50 text-success-700',
   ANULADA: 'bg-slateux-100 text-slateux-500',
-  SUSTITUIDA: 'bg-slateux-100 text-slateux-600'
+  SUSTITUIDA: 'bg-slateux-100 text-slateux-600',
+  LIQUIDADA: 'bg-sky-50 text-sky-700'
 };
 
 function Indicador({ titulo, valor, detalle, tono='dorado', Icon=WalletIcon }: {
@@ -77,7 +79,7 @@ function Estado({ cuota }: { cuota: PortalCuotaReal }) {
   </div>;
 }
 
-function Movimientos({ items }: { items: PortalMovimientoConfirmado[] }) {
+function Movimientos({ items, codigoLiquidacion }: { items: PortalMovimientoConfirmado[]; codigoLiquidacion?:string }) {
   return <Card as="section">
     <CardHeader title="Aplicaciones de pagos confirmados"
       description="Solo los importes aplicados reducen saldos; no se muestran vouchers pendientes."
@@ -98,7 +100,7 @@ function Movimientos({ items }: { items: PortalMovimientoConfirmado[] }) {
             {items.map(m => <tr key={m.idAplicacion}>
               <td className="px-5 py-3 font-medium text-ink-800">{m.codigoPago ?? 'Pago registrado'}</td>
               <td className="px-5 py-3 text-slateux-600">
-                {m.tipo === 'INICIAL' ? 'Inicial adicional' : m.tipo==='AMORTIZACION_CAPITAL'?'Amortización de capital':m.tipo==='INTERES_DEVENGADO'?'Interés devengado':'Cuota ' + String(m.numeroCuota ?? '—')}
+                {m.tipo === 'INICIAL' ? 'Inicial adicional' : m.tipo==='AMORTIZACION_CAPITAL'?(m.codigoPago===codigoLiquidacion?'Liquidación anticipada':'Amortización de capital'):m.tipo==='INTERES_DEVENGADO'?'Interés devengado':'Cuota ' + String(m.numeroCuota ?? '—')}
               </td>
               <td className="px-5 py-3 text-slateux-600">
                 {m.fechaAplicacion ? formatDate(m.fechaAplicacion) : 'No registrada'}
@@ -150,7 +152,9 @@ export function Cronograma() {
 
   const operaciones = datos?.items ?? [];
   const actual = elegida===null?operaciones[0]??null:operaciones.find(o => String(o.idVenta)===elegida)??null;
-  const cuotas = actual?.cuotas ?? [];
+  const consolidado=actual?resumenCuotasConsolidado(actual):null;
+  const cierre=consolidado?.cierre;
+  const cuotas = consolidado?.cuotas ?? [];
   const visibles = useMemo(() => cuotas.filter(c => coincideCuota(c,filtro,busqueda)),[cuotas,filtro,busqueda]);
   const plan = actual?.financiamiento;
   const proxima=cuotas.filter(c=>c.saldoCuota>0&&!c.enRevision&&c.estadoCalculado!=='ANULADA'&&c.estadoCalculado!=='SUSTITUIDA'&&!c.cuotaAtrasada).sort((a,b)=>a.fechaVencimiento.localeCompare(b.fechaVencimiento)||a.numero-b.numero)[0];
@@ -209,22 +213,29 @@ export function Cronograma() {
         </p>
       </Card> : <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Indicador titulo={plan.prepago?'Total del plan vigente (histórico si liquidado)':'Total de cuotas pactado'} valor={formatCurrency(plan.totalCuotasPactado)} detalle={plan.numeroCuotas+' cuotas contractuales'} Icon={ReceiptTextIcon}/>
-          <Indicador titulo="Aplicado a cuotas" valor={formatCurrency(plan.totalAplicadoCuotas)} detalle="Solo pagos confirmados y aplicados" tono={plan.totalAplicadoCuotas>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
+          <Indicador titulo={cierre?'Total definitivo del financiamiento':plan.prepago?'Total del cronograma actual':'Total de cuotas pactado'} valor={formatCurrency(cierre?.totalFinanciamiento??plan.totalCuotasPactado)} detalle={cierre?'Sin incluir la inicial ni reserva':plan.numeroCuotas+' cuotas de este plan'} Icon={ReceiptTextIcon}/>
+          <Indicador titulo="Aplicado a cuotas" valor={formatCurrency(consolidado?.aplicado??0)} detalle="Pagos ordinarios confirmados de todo el financiamiento" tono={(consolidado?.aplicado??0)>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
           <Indicador titulo="Saldo de cuotas" valor={formatCurrency(plan.prepago?.saldoExigible??plan.saldoCuotas)} detalle="Importe pendiente del financiamiento" tono={plan.saldoCuotas===0?'verde':'dorado'}/>
           <Indicador titulo="Inicial Conciliada" valor={formatCurrency(inicial)} detalle="Importe inicial para financiamiento" tono={inicial>0?'verde':'dorado'} Icon={CoinsIcon}/>
-          <Indicador titulo="Cuotas pagadas" valor={actual.resumenEstados.pagadas+' de '+plan.numeroCuotas} tono={actual.resumenEstados.pagadas>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
+          <Indicador titulo="Cuotas pagadas" valor={(consolidado?.pagadas??0)+' de '+(consolidado?.cantidad??0)} detalle={cierre?cierre.cuotasLiquidadas+' cuotas liquidadas':undefined} tono={(consolidado?.pagadas??0)>0?'verde':'dorado'} Icon={CheckCircle2Icon}/>
           <Indicador titulo="Reserva acreditada" valor={actual.reservaConfirmada==null?'Por verificar':formatCurrency(actual.reservaConfirmada)} detalle="Reserva aplicada al precio de venta" tono={(actual.reservaConfirmada??0)>0?'verde':'dorado'} Icon={CoinsIcon}/>
+          {cierre?<>
+            <Indicador titulo="Amortización anticipada" valor={formatCurrency(cierre.amortizacionConfirmada)} detalle="Abonos extraordinarios anteriores" tono="verde" Icon={CoinsIcon}/>
+            <Indicador titulo="Liquidación anticipada" valor={formatCurrency(cierre.liquidacionConfirmada)} detalle="Capital extinguido en un único pago" tono="verde" Icon={CheckCircle2Icon}/>
+            <Indicador titulo="Ahorro total en intereses" valor={formatCurrency(cierre.ahorroIntereses)} detalle="Intereses que no se cobraron" tono="verde" Icon={CoinsIcon}/>
+          </>:<>
           <Indicador titulo="Cuotas en revisión" valor={String(cuotas.filter(c=>c.enRevision).length)} detalle="Comprobantes recibidos por Finanzas" Icon={ReceiptTextIcon}/>
           <Indicador titulo="Cuotas atrasadas" valor={String(actual.resumenEstados.atrasadas)} detalle={formatCurrency(actual.resumenEstados.montoAtrasado)+' con atraso'} tono={actual.resumenEstados.atrasadas>0?'alerta':'verde'} Icon={CircleAlertIcon}/>
           <Indicador titulo={proxima?.proxima7Dias?'Cuota a punto de vencer':'Próxima cuota'} valor={proxima?'Cuota '+proxima.numero:'Sin próximas cuotas'} detalle={proxima?'Vence el '+formatDate(proxima.fechaVencimiento)+' · '+formatCurrency(proxima.saldoCuota):undefined} Icon={CalendarClockIcon}/>
+          </>}
         </div>
         <Card as="section">
           <CardHeader title="Detalle del cronograma" icon={<CalendarClockIcon className="h-[18px] w-[18px]" />}
             description={filtro==='INICIAL'?'Inicial del financiamiento':String(visibles.length)+' de '+String(cuotas.length)+' cuotas'} />
+          {cierre&&<p className="px-5 py-3 text-xs text-slateux-600">Las cuotas liquidadas tienen interés y saldo cero. El capital se extinguió mediante la liquidación anticipada de {formatCurrency(cierre.liquidacionConfirmada)}, no mediante pagos individuales de cuotas. Los intereses originales se conservan en el historial.</p>}
           <div className="flex flex-wrap items-center gap-2 border-b border-slateux-200 px-5 py-4">
             <div role="group" aria-label="Filtrar cuotas por estado" className="flex flex-wrap gap-1.5">
-              {filtros.map(f => <button key={f.valor} type="button" aria-pressed={filtro === f.valor}
+              {filtros.filter(f=>f.valor!=='LIQUIDADA'||!!cierre).map(f => <button key={f.valor} type="button" aria-pressed={filtro === f.valor}
                 onClick={() => setFiltro(f.valor)}
                 className={'rounded-full border px-3 py-1.5 text-xs font-semibold ' +
                   (filtro === f.valor ? 'border-ink-800 bg-ink-800 text-white' : 'border-slateux-200 text-slateux-600')}>
@@ -279,8 +290,8 @@ export function Cronograma() {
               </table>
             </div>}
         </Card>
-        <Movimientos items={filtro==='INICIAL'?actual.movimientosConfirmados.filter(m=>m.tipo==='INICIAL'):actual.movimientosConfirmados} />
-        <Link to={'/portal/pagos?venta='+actual.idVenta} className="inline-flex rounded-field bg-ink-800 px-4 py-2 text-sm font-semibold text-white">Registrar un pago</Link>
+        <Movimientos codigoLiquidacion={cierre?.codigoPagoLiquidacion} items={filtro==='INICIAL'?actual.movimientosConfirmados.filter(m=>m.tipo==='INICIAL'):actual.movimientosConfirmados} />
+        {!liquidado&&!cierre&&<Link to={'/portal/pagos?venta='+actual.idVenta} className="inline-flex rounded-field bg-ink-800 px-4 py-2 text-sm font-semibold text-white">Registrar un pago</Link>}
       </>}
       </>}
     </>}

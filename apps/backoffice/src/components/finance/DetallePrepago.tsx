@@ -27,6 +27,9 @@ function Versiones({r}:{r:ResumenPrepago}) {
     </Table></Card>;
 }
 function Cuotas({r}:{r:ResumenPrepago}) {
+  const cierre=r.cierreLiquidacion;
+  if(cierre)return <Card><CardHeader title="Cronograma liquidado" description={`${cierre.cuotasPagadas} de ${cierre.cantidadCuotas} cuotas pagadas · ${cierre.cuotasLiquidadas} liquidadas. Liquidación única: S/ ${importePrepago(cierre.liquidacionConfirmada)}`}/><Table head={<><TH>Cuota</TH><TH>Vencimiento</TH><TH>Estado</TH><TH align="right">Capital</TH><TH align="right">Interés</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Exigible</TH></>}>
+    {cierre.cuotas.map(c=><TR key={c.idCuota}><TD>{c.numero}</TD><TD>{c.fechaVencimiento}</TD><TD>{c.estadoCalculado==='LIQUIDADA'?'Liquidada':'Pagada'}</TD><TD align="right">{importePrepago(c.capital)}</TD><TD align="right">{importePrepago(c.interes)}</TD><TD align="right">{importePrepago(c.montoCuota)}</TD><TD align="right">{importePrepago(c.abonadoConfirmado)}</TD><TD align="right">{importePrepago(c.saldoCuota)}</TD></TR>)}</Table></Card>;
   return <Card><CardHeader title="Cuotas del plan vigente" description="Saldo exigible separado del abono confirmado."/>
     <Table head={<><TH>Cuota</TH><TH>Vencimiento</TH><TH>Estado</TH><TH align="right">Importe</TH><TH align="right">Abonado</TH><TH align="right">Exigible</TH></>}>
       {r.cuotas.map(c=><TR key={c.idCuota}><TD>{c.numero}</TD><TD>{c.vencimiento}</TD><TD>{c.estadoRegistrado}</TD>
@@ -40,6 +43,6 @@ export function DetallePrepago({plan,onClose}:{plan:DiagnosticoPlan;onClose:()=>
     description="Importes expresados en la moneda del contrato. Lectura no vinculante." footer={<Button onClick={onClose}>Cerrar</Button>}>
     <div className="space-y-4">{cargando&&<p role="status" className="text-sm text-brand-500">Consultando financiamiento…</p>}
       {error&&<Alert tone="danger" title="No se pudo consultar">{error}</Alert>}
-      {datos&&<><SimuladorPrepago idVenta={plan.id_venta} resumen={datos} sinCondiciones={!plan.tiene_snapshot}/><Resumen r={datos}/><Versiones r={datos}/><Cuotas r={datos}/></>}
+      {datos&&<>{!datos.cierreLiquidacion&&<SimuladorPrepago idVenta={plan.id_venta} resumen={datos} sinCondiciones={!plan.tiene_snapshot}/>}<Resumen r={datos}/><Versiones r={datos}/><Cuotas r={datos}/></>}
     </div></Modal>;
 }
