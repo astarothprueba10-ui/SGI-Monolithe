@@ -83,7 +83,7 @@ export function abonoValido(modalidad:ModalidadPrepago,monto:string):boolean {
 
 export type EstadoOperacionPrepago='RECIBIDA'|'OBSERVADA'|'RECHAZADA'|'VERIFICADA'|'APLICADA'|'RECTIFICADA';
 export interface OperacionPrepago {
- idSolicitud:string; idCarga:string; codigoVenta:string; modalidad:ModalidadPrepago; estado:EstadoOperacionPrepago;
+ idSolicitud:string; idCarga:string; codigoVenta:string; codigoSolicitud?:string; codigoPago?:string|null; proyecto?:string; lote?:string; cliente?:string|null; metodo?:string; idCuentaDeclarada?:number|null; cuentaReceptora?:string|null; modalidad:ModalidadPrepago; estado:EstadoOperacionPrepago;
  fechaDeclarada:string; fechaVerificada:string|null; fechaRecepcion:string; montoDeclarado:number; montoVerificado:number|null;
  montoCotizado:number; capitalAntes:number; capitalExtraordinario:number; capitalDespues:number|null;
  interesDevengado:number; ahorroEstimado:number|null; versionEvidencia:number; versionPlan:number;
@@ -101,5 +101,5 @@ export const estadosOperacionPrepago:Record<EstadoOperacionPrepago,string>={
 export function filtrarOperacionesPrepago(items:OperacionPrepago[],texto:string,estado:string) {
  const q=texto.trim().toLocaleLowerCase('es-PE');
  return items.filter(a=>(estado==='TODOS'||a.estado===estado)&&
-  [a.codigoVenta,a.idSolicitud,modalidadesPrepago[a.modalidad]].some(v=>v.toLocaleLowerCase('es-PE').includes(q)));
+  [a.codigoVenta,a.codigoSolicitud,a.codigoPago,a.idSolicitud,a.proyecto,a.lote,a.cliente,a.metodo,a.cuentaReceptora,modalidadesPrepago[a.modalidad]].some(v=>v?.toLocaleLowerCase('es-PE').includes(q)));
 }
