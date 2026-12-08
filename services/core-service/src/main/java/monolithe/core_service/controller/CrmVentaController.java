@@ -903,10 +903,11 @@ public class CrmVentaController {
                 @RequestParam(required=false) String metodo,
                 @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
                 @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
-                        @RequestParam(required=false) Long idCuenta) {
+                        @RequestParam(required=false) Long idCuenta,
+                        @RequestParam(defaultValue="TODOS") String vista) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarCobrosVentaPendientes(
-                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta,idCuenta));
+                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta,idCuenta,vista));
         }
 
         @GetMapping("/finanzas/movimientos")
