@@ -24,10 +24,10 @@ function Indicadores({datos}:{datos:Bandeja|null}) {
 }
 function TablaOperaciones({items,onSelect}:{items:OperacionPrepago[];onSelect:(a:OperacionPrepago)=>void}) {
  if(!items.length)return <EmptyState title="Sin comprobantes de amortización en la vista" description="Los comprobantes recibidos de clientes aparecerán aquí; las consultas de orientación están separadas." />;
- return <Table head={<><TH>Venta</TH><TH>Modalidad</TH><TH align="right">Importe declarado</TH><TH>Estado</TH><TH>Fecha bancaria</TH><TH>Acción</TH></>}>
- {items.map(a=><TR key={a.idSolicitud}><TD className="font-semibold">{a.codigoVenta}</TD><TD>{modalidadesPrepago[a.modalidad]}</TD>
- <TD align="right">{importePrepago(a.montoDeclarado)}</TD><TD><StatusBadge status={estadosOperacionPrepago[a.estado]}/></TD>
- <TD>{a.fechaDeclarada}</TD><TD><Button size="sm" variant="secondary" icon={Eye} aria-label="Ver detalle de amortización" title="Ver detalle de amortización" onClick={()=>onSelect(a)}/></TD></TR>)}</Table>;
+ return <Table showOverflowHint={false} columnWidths={[100,200,180,200,135,155,115,170,75]} head={<><TH>Fecha</TH><TH>Operación / cliente</TH><TH>Concepto / venta</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta receptora</TH><TH align="right">Importe</TH><TH>Estado</TH><TH align="center">Acción</TH></>}>
+ {items.map(a=><TR key={a.idSolicitud}><TD>{a.fechaDeclarada}</TD><TD><p className="font-semibold">{a.codigoSolicitud??a.codigoPago??'—'}</p><p className="text-xs text-brand-500">{a.cliente??'—'}</p></TD><TD><p>{modalidadesPrepago[a.modalidad]}</p><p className="text-xs text-brand-500">{a.codigoVenta}</p></TD><TD><p>{a.proyecto??'—'}</p><p className="text-xs text-brand-500">{a.lote??'—'}</p></TD><TD>{a.metodo??a.codigoMetodo}</TD><TD>{a.cuentaReceptora??'Sin cuenta registrada'}</TD>
+ <TD align="right" className="whitespace-nowrap font-semibold">S/ {importePrepago(a.montoDeclarado)}</TD><TD><StatusBadge status={estadosOperacionPrepago[a.estado]}/></TD>
+ <TD align="center"><Button size="sm" variant="secondary" icon={Eye} aria-label="Ver detalle de amortización" title="Ver detalle de amortización" onClick={()=>onSelect(a)}/></TD></TR>)}</Table>;
 }
 function DetalleOperacion({a,onClose,habilitado,onCambio}:{a:OperacionPrepago;onClose:()=>void;habilitado:boolean;onCambio:()=>void}) {
  const [errorArchivo,setErrorArchivo]=useState<string|null>(null);
@@ -35,12 +35,12 @@ function DetalleOperacion({a,onClose,habilitado,onCambio}:{a:OperacionPrepago;on
  const importes=[['Capital anterior',a.capitalAntes],['Capital a amortizar',a.capitalExtraordinario],['Capital posterior propuesto',a.capitalDespues],
  ...(a.interesDevengado>0?[['Interés generado hasta la fecha',a.interesDevengado] as const]:[]),['Ahorro estimado',a.ahorroEstimado],['Importe cotizado',a.montoCotizado],['Importe declarado',a.montoDeclarado],
  ['Importe verificado',a.montoVerificado],['Ingreso registrado',a.ingresoAplicado]] as const;
- return <Modal open onClose={onClose} title={'Amortización · '+a.codigoVenta} description="Consulta de evidencia y propuesta persistida, sin modificar el cronograma."
+ return <Modal open onClose={onClose} title={'Amortización · '+(a.codigoSolicitud??a.codigoVenta)} description="Consulta de evidencia y propuesta persistida, sin modificar el cronograma."
  footer={<Button onClick={onClose}>Cerrar</Button>} width="max-w-3xl">
  <div className="space-y-4"><p className="font-semibold">{modalidadesPrepago[a.modalidad]} · {estadosOperacionPrepago[a.estado]}</p>
  <div className="grid gap-3 sm:grid-cols-3">{importes.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p><p className="font-bold">{importePrepago(n)}</p></Card>)}</div>
  <Card className="space-y-2 p-4"><h3 className="font-semibold">Comprobante registrado · intento {a.versionEvidencia}</h3><p className="break-words text-sm">{a.nombreArchivo}</p>
- <p className="text-sm">Fecha declarada: {a.fechaDeclarada} · Operación: {a.numeroOperacion}</p>
+ <p className="text-sm">{a.codigoVenta} · {a.proyecto??'—'} · {a.lote??'—'}</p><p className="text-sm">{a.metodo??a.codigoMetodo} · {a.cuentaReceptora??'Sin cuenta registrada'}</p><p className="text-sm">Fecha declarada: {a.fechaDeclarada} · Operación: {a.numeroOperacion}</p>
  {a.fechaVerificada&&<p className="text-sm">Fecha verificada: {a.fechaVerificada}</p>}{a.mensaje&&<p className="text-sm">{a.mensaje}</p>}<Button size="sm" onClick={()=>void verArchivo()}>Ver comprobante privado</Button>{errorArchivo&&<p role="alert" className="text-sm">{errorArchivo}</p>}</Card>
  {a.estado==='RECTIFICADA'&&<Alert tone="info" title="Rectificación">El ingreso bancario se conserva; la imputación fue rectificada.</Alert>}{habilitado&&a.estado==='RECIBIDA'?<RevisarOperacionPrepago a={a} onCambio={onCambio}/>:a.estado!=='APLICADA'&&a.estado!=='RECTIFICADA'&&<Alert tone="info" title="Consulta de operación">Una evidencia verificada no modifica por sí sola el saldo. La revisión está disponible únicamente con el flujo monetario habilitado y el permiso correspondiente.</Alert>}</div></Modal>;
 }
@@ -51,7 +51,7 @@ export function BandejaOperacionesPrepago({revision,onRefresh}:{revision:number;
  return <div className="space-y-4"><Indicadores datos={datos}/><Card><CardHeader title="Bandeja de amortizaciones"
  description="Comprobantes recibidos y su estado real. Una amortización solo es aplicada cuando existe una ejecución financiera."
  actions={<Button icon={RefreshCw} disabled={cargando} onClick={()=>{setSeleccion(null);onRefresh();}}>Actualizar</Button>}/>
- <div className="grid gap-3 p-4 sm:grid-cols-2"><SearchInput value={texto} onValueChange={setTexto} placeholder="Buscar venta o modalidad"/>
+ <div className="grid gap-3 p-4 sm:grid-cols-2"><SearchInput value={texto} onValueChange={setTexto} placeholder="Buscar código, venta, cliente, proyecto o lote"/>
  <Select aria-label="Estado de amortización" value={estado} onChange={e=>setEstado(e.target.value)}><option value="TODOS">Todos los estados</option>
  {Object.entries(estadosOperacionPrepago).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></div>
  {cargando&&<p role="status" className="p-4 text-sm">Consultando comprobantes…</p>}
