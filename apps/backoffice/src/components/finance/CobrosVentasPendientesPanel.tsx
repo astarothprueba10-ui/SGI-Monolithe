@@ -1,7 +1,7 @@
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useRef, useState } from 'react';
 import {useLocation} from 'react-router-dom';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon } from 'lucide-react';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon, ArrowLeftIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
@@ -629,7 +629,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       description={seleccion ? `${seleccion.codigoVenta} · ${currency(seleccion.montoPendiente)}` : undefined}
       footer={<>
         <Button variant="secondary" disabled={procesando}
-          onClick={()=>{setDetalleVenta(seleccion);setSeleccion(null);}}>Volver</Button>
+          onClick={()=>{setDetalleVenta(seleccion);setSeleccion(null);}}><ArrowLeftIcon className="mr-1.5 h-4 w-4"/>Volver</Button>
         <Button variant="primary" disabled={procesando||!confirmado||(accion==='OBSERVAR'&&motivo.trim().length<10)||(
           accion!=='OBSERVAR'&&(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
