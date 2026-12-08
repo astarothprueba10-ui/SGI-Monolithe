@@ -4,7 +4,7 @@ export type AlcanceFinanzas='movimientos'|'ingresos'|'egresos';
 const safe=(v:unknown)=>{const s=String(v??'');return /^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s;};
 const fmt='#,##0.00;[Red](#,##0.00)';
 const fecha=(v:string|null|undefined)=>v?new Date(v).toLocaleString('es-PE',{timeZone:'America/Lima'}):'';
-const conceptos:Record<string,string>={SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',CONTADO:'Contado',FINANCIAMIENTO:'Financiamiento',VENTA:'Venta',DEVOLUCION_ANULACION:'Devolución por anulación'};
+const conceptos:Record<string,string>={SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',CONTADO:'Contado',AMORTIZACION_CUOTA:'Amortización · Reducir cuota',AMORTIZACION_PLAZO:'Amortización · Reducir plazo',LIQUIDACION_ANTICIPADA:'Liquidación anticipada',FINANCIAMIENTO:'Financiamiento',VENTA:'Venta',DEVOLUCION_ANULACION:'Devolución por anulación'};
 const estados:Record<string,string>={CONFIRMADO:'Confirmado',REGISTRADO:'En revisión / pendiente',ANULADO:'Sin efecto',RECHAZADO:'Rechazado',SIN_EFECTO:'Sin efecto',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
 type Fila=(string|number)[];
 export async function exportarFinanzas(alcance:AlcanceFinanzas,desde:string,hasta:string,monedas:string[],progreso?:(s:string)=>void){
