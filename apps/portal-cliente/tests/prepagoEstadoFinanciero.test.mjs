@@ -79,3 +79,14 @@ test('comparación conserva cuotas 7 a 12 y no muestra numeración interna de pr
  assert.equal(compararPorVencimiento(original,nuevas.slice(0,4),'REDUCIR_CUOTA'),null);
  assert.equal(compararPorVencimiento(original,[nuevas[0],nuevas[0]],'REDUCIR_PLAZO'),null);
 });
+
+const prepagoJS=ts.transpileModule(readFileSync(new URL('../src/utils/prepago.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText.replace('./compararCronogramas','data:text/javascript;base64,'+Buffer.from(comparacionJs).toString('base64'));
+const {totalesLiquidacion,cuotasPendientesRevision,cuotasComparables}=await import('data:text/javascript;base64,'+Buffer.from(prepagoJS).toString('base64'));
+test('liquidación suma capital e interés en céntimos, incluido devengo condonado',()=>{
+ const cuotas=[{idCuota:7,numero:7,fechaVencimiento:'2027-06-14',capital:2091.14,interes:106.76,montoCuota:2197.90,saldoCuota:2197.90,estadoCalculado:'PENDIENTE'}];
+ const r={idVenta:1,idPlan:2,moneda:'PEN',vinculante:false,modalidad:'LIQUIDACION_TOTAL',politicaLiquidacion:'SOLO_CAPITAL_V1',capitalAntes:2091.14,fechaCorte:'2027-05-20',interesFuturoOriginal:86.76,interesDevengado:0,interesDevengadoCondonado:20,ahorroTotalIntereses:106.76,montoReferencialDeposito:2091.14,cantidadCuotas:0,cuotas:[]};
+ assert.deepEqual(totalesLiquidacion(cuotas,r),{actual:2197.9,capital:2091.14,interes:106.76});
+ assert.ok(cuotasComparables({idVenta:1,financiamiento:{idPlanPago:2},cuotas},r));
+ assert.equal(totalesLiquidacion(cuotas,{...r,montoReferencialDeposito:2111.14}),null);
+ assert.deepEqual(cuotasPendientesRevision({cuotas:[{numero:5,enRevision:true}]},[{numero:5,enRevision:true},{numero:6,enRevision:true}]),[5,6]);
+});

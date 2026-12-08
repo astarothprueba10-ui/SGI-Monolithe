@@ -10,7 +10,7 @@ export interface CotizacionPrepago {
  estado:'SIMULADA'|'CONFORME'|'EN_REVISION'|'OBSERVADA'|'RECHAZADA'|'APLICADA'|'REVERTIDA'|'EXPIRADA';
  vigenteHoy:boolean; simulacion:ProyeccionPrepago; evidencia:EvidenciaPrepago|null; aplicada:boolean; rectificada:boolean;
 }
-export interface EstadoFlujoPrepago {habilitado:boolean;items:CotizacionPrepago[];metodos:PortalMetodoPago[]}
+export interface EstadoFlujoPrepago {habilitado:boolean;motivoBloqueo?:string|null;items:CotizacionPrepago[];metodos:PortalMetodoPago[]}
 const base='/portal-cliente/prepagos/flujo';
 export const portalFlujoPrepago={
  estado:(idVenta:number,signal?:AbortSignal)=>portalCoreGet<EstadoFlujoPrepago>(base+'/'+idVenta,signal),
