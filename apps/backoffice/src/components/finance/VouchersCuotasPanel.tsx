@@ -32,7 +32,7 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
   const [nuevoAbierto,setNuevoAbierto]=useState(false);
   const [detalle,setDetalle]=useState<CrmVoucherCuotaItem|null>(null);
   const [revisando,setRevisando]=useState<CrmVoucherCuotaItem|null>(null);
-  const [decision,setDecision]=useState<'APROBAR'|'RECHAZAR'>('APROBAR');
+  const [decision,setDecision]=useState<'APROBAR'|'RECHAZAR'|'OBSERVAR'>('APROBAR');
   const [items,setItems]=useState<CrmVoucherCuotaItem[]>([]);
   const [estado,setEstado]=useState<Estado>('TODOS');
   const [busqueda,setBusqueda]=useState('');
@@ -123,7 +123,7 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
             <TD>{v.metodo_pago}</TD><TD>{v.cuenta_receptora??'Sin cuenta registrada'}</TD>
             <TD align="right" className="whitespace-nowrap font-semibold">{moneySeparacion(v.monto_pago,v.moneda)}</TD>
             <TD><span className={v.estado_voucher==='RECHAZADO'?'text-rose-700':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'text-emerald-700':'text-amber-800'}>
-              {v.estado_voucher==='RECHAZADO'?'Rechazado':v.estado_voucher==='PENDIENTE'?'Por revisar':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'Procesado':'Requiere revisión'}
+              {v.observacion_pendiente?'Observado':v.estado_voucher==='RECHAZADO'?'Rechazado':v.estado_voucher==='PENDIENTE'?'Por revisar':v.estado_pago==='CONFIRMADO'&&v.conciliado&&Number(v.monto_aplicado)>=v.monto_pago?'Procesado':'Requiere revisión'}
             </span>{v.cuota_previa_revision!=null&&<p className="mt-1 text-xs text-amber-800">Revisar primero cuota {v.cuota_previa_revision}</p>}{!v.archivo_disponible&&<p className="text-xs text-amber-800"><FileWarning className="inline h-3 w-3"/> Sin archivo verificable</p>}</TD>
             <TD align="center"><IconButton icon={Eye} label="Ver detalle del cobro" className="border-brand-200 bg-white text-brand-700" onClick={()=>setDetalle(v)}/></TD>
             </TR>)}
@@ -134,11 +134,13 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
       footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={()=>setDetalle(null)}>Cerrar</Button>
         {detalle&&can('finance.edit')&&detalle.estado_voucher==='PENDIENTE'&&detalle.estado_pago==='REGISTRADO'&&detalle.tipo_destino!=='HISTORICO'&&<>
           <Button variant="danger" icon={XCircle} onClick={()=>{setDecision('RECHAZAR');setRevisando(detalle);setDetalle(null);}}>Rechazar</Button>
-          <Button variant="primary" icon={CheckCircle2} disabled={!detalle.archivo_disponible||detalle.cuota_previa_revision!=null} onClick={()=>{setDecision('APROBAR');setRevisando(detalle);setDetalle(null);}}>Confirmar cobro</Button>
+          {detalle.subsanable_portal&&!detalle.observacion_pendiente&&<Button variant="secondary" onClick={()=>{setDecision('OBSERVAR');setRevisando(detalle);setDetalle(null);}}>Solicitar subsanación</Button>}
+          <Button variant="primary" icon={CheckCircle2} disabled={detalle.observacion_pendiente||!detalle.archivo_disponible||detalle.cuota_previa_revision!=null} onClick={()=>{setDecision('APROBAR');setRevisando(detalle);setDetalle(null);}}>Confirmar cobro</Button>
         </>}
       </div>}>
       {detalle&&<div className="space-y-4">{detalle.cuota_previa_revision!=null&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Antes de confirmar este cobro, resuelve la cuota {detalle.cuota_previa_revision} que está pendiente de revisión. Puedes rechazar un comprobante inválido sin esperar.</p>}
-        <div className="flex items-center justify-between gap-2"><p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto_pago,detalle.moneda)}</p><StatusBadge status={detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='RECHAZADO'?'Rechazado':'Aprobado'}/></div>
+        {detalle.observacion_pendiente&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{detalle.motivo_observacion}</p>}
+        <div className="flex items-center justify-between gap-2"><p className="text-lg font-semibold text-brand-900">{moneySeparacion(detalle.monto_pago,detalle.moneda)}</p><StatusBadge status={detalle.observacion_pendiente?'Observado':detalle.estado_voucher==='PENDIENTE'?'Por revisar':detalle.estado_voucher==='RECHAZADO'?'Rechazado':'Aprobado'}/></div>
         <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-brand-500">Cliente</dt><dd>{detalle.nombre_cliente||'—'}</dd></div><div><dt className="text-xs text-brand-500">Venta</dt><dd>{detalle.codigo_venta}</dd></div><div><dt className="text-xs text-brand-500">Proyecto / lote</dt><dd>{detalle.proyecto||'—'} · {detalle.lote||'—'}</dd></div><div><dt className="text-xs text-brand-500">Método / operación</dt><dd>{detalle.metodo_pago} · {detalle.codigo_metodo==='EFECTIVO'?'No aplica':detalle.numero_operacion||'—'}</dd></div><div><dt className="text-xs text-brand-500">Cuenta receptora</dt><dd>{detalle.cuenta_receptora??'Sin cuenta registrada'}</dd></div></dl>
         {detalle.cuotas?.length?<div className="rounded-lg border border-brand-100">{detalle.cuotas.map(c=><div key={c.idCuota} className="flex justify-between border-b border-brand-100 px-3 py-2 text-xs last:border-b-0"><span>Cuota {c.numero}</span><strong>{moneySeparacion(c.monto,detalle.moneda)}</strong></div>)}</div>:detalle.numero_cuota&&<p className="text-xs">Cuota {detalle.numero_cuota}</p>}
         <div className="space-y-2"><p className="text-sm font-semibold">{detalle.codigo_metodo==='EFECTIVO'?'Declaración interna de efectivo':'Comprobantes privados'}</p>
@@ -149,6 +151,8 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
     </Modal>
     {can('finance.edit')&&<RevisarVoucherCuotaModal
       item={revisando} decision={decision}
+      onVolver={()=>{setDetalle(revisando);setRevisando(null);}}
+      onObservar={()=>setDecision('OBSERVAR')}
       onClose={()=>setRevisando(null)}
       onRevisado={()=>{setRevision(n=>n+1);onCambio?.();}}
     />}
