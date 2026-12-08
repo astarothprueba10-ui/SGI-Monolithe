@@ -19,7 +19,7 @@ export function ComprobanteAmortizacion({q,metodos,onCambio,onBloqueoCambio}:{q:
  const [metodo,setMetodo]=useState(q.evidencia?.idMetodoPago?String(q.evidencia.idMetodoPago):'');
  const [fecha,setFecha]=useState(q.evidencia?.fechaDeclarada??fechaLima());
  const [numero,setNumero]=useState(q.evidencia?.numeroOperacion??'');
- const [monto,setMonto]=useState(String(q.evidencia?.montoDeclarado??q.montoCotizado));
+ const monto=q.montoCotizado.toFixed(2);
  const [archivo,setArchivo]=useState<File|null>(null);
  const [error,setError]=useState<string|null>(null);const [ocupado,setOcupado]=useState(false);
  const id=useRef(q.evidencia?.estado==='PREPARADA'&&Date.parse(q.evidencia.expiraEn)>Date.now()?q.evidencia.idCarga:crypto.randomUUID());
@@ -42,13 +42,13 @@ export function ComprobanteAmortizacion({q,metodos,onCambio,onBloqueoCambio}:{q:
  const campo='mt-1 block w-full rounded-field border border-slateux-300 p-2.5 text-sm';
  return <form className="space-y-3 rounded-xl border border-slateux-200 p-4" onSubmit={(e:FormEvent)=>{e.preventDefault();void registrar();}}>
  <h3 className="font-semibold">Comprobante de amortización</h3>
- <p className="text-sm">Importe a pagar: <strong>{formatCurrency(q.montoCotizado)}</strong>. Registra los datos bancarios reales; no realices otra transferencia para subsanar un comprobante.</p>
+ <p className="text-sm">Importe exacto a pagar: <strong>{formatCurrency(q.montoCotizado)}</strong>. Transfiere únicamente este importe: ni más ni menos. Registra los datos bancarios reales; no realices otra transferencia para subsanar un comprobante.</p>
  {!q.vigenteHoy&&<p className="text-sm text-warn-700">La fecha de la propuesta cambió. Finanzas deberá resolver la conciliación antes de aplicar.</p>}
  <fieldset disabled={ocupado||subido.current} className="grid gap-3 sm:grid-cols-2">
  <label className="text-sm">Medio de pago<select className={campo} value={metodo} disabled={preparado.current} onChange={e=>setMetodo(e.target.value)} required><option value="">Seleccionar</option>{metodos.map(m=><option key={m.idMetodoPago} value={m.idMetodoPago}>{m.nombre}</option>)}</select></label>
  <label className="text-sm">Fecha bancaria<input className={campo} type="date" value={fecha} max={fechaLima()} disabled={preparado.current} onChange={e=>setFecha(e.target.value)} required/></label>
  <label className="text-sm">Número de operación<input className={campo} value={numero} maxLength={100} disabled={preparado.current} onChange={e=>setNumero(e.target.value)} required/></label>
- <label className="text-sm">Importe transferido<input className={campo} value={monto} inputMode="decimal" disabled={preparado.current} onChange={e=>setMonto(e.target.value)} required/></label>
+ <label className="text-sm">Importe transferido<input className={campo+' bg-slateux-50'} value={monto} inputMode="decimal" readOnly aria-readonly="true" required/></label>
  <label className="text-sm sm:col-span-2">Archivo privado<input className={campo} type="file" accept={mimes.join(',')} onChange={e=>setArchivo(e.target.files?.[0]??null)} /></label>
  </fieldset>
  {error&&<p role="alert" className="text-sm text-danger-700">{error}</p>}
