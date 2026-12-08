@@ -201,6 +201,9 @@ public class CrmSeparacionStorageService {
 
     public void verificarSubsanacionSeparacion(Long actor,Long reserva,Long voucher,monolithe.core_service.dto.SubsanarAbonoSeparacionRequest req) {
         JsonNode ctx=ventaService.contextoSubsanacionSeparacion(actor,reserva,voucher);
+        if(Boolean.TRUE.equals(req.conservarComprobante()))return; // SQL coteja el objeto original del mismo pago.
+        if(req.claveArchivo()==null||req.nombreArchivo()==null||req.tipoMime()==null||req.tamanioBytes()==null||req.hashSha256()==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Adjunte el comprobante corregido o conserve el original.");
         String prefijo="separaciones/p-"+ctx.path("idProspecto").asLong()+"/l-"+ctx.path("idLote").asLong()+"/";
         String ext=resolverExtension(req.tipoMime());
         if(!req.claveArchivo().startsWith(prefijo)||!req.claveArchivo().substring(prefijo.length()).matches("[0-9a-fA-F-]{36}\\."+ext))
