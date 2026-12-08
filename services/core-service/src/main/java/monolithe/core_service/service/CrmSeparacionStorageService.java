@@ -98,9 +98,9 @@ public class CrmSeparacionStorageService {
             ventaService.prepararCargaVoucherInicial(actor,req),req.tipoMime());
     }
 
-    public EnlaceCargaVoucherCuotaResponse prepararCargaSubsanacionComercial(Long actor,Long venta,UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+    public EnlaceCargaVoucherCuotaResponse prepararCargaSubsanacionComercial(Long actor,Long venta,UUID observacion,String nombre,String mime,Long tamano,String referencia,Long cuenta,java.time.LocalDate fecha) {
         if(mime==null||!MIMES_PERMITIDOS.contains(mime))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Formato no permitido.");
-        var firma=firmarCargaFinanciada(ventaService.prepararSubsanacionComercial(actor,venta,observacion,nombre,mime,tamano,referencia),mime);
+        var firma=firmarCargaFinanciada(ventaService.prepararSubsanacionComercial(actor,venta,observacion,nombre,mime,tamano,referencia,cuenta,fecha),mime);
         return new EnlaceCargaVoucherCuotaResponse(firma.idCarga(),firma.bucket(),firma.claveArchivo(),firma.urlCarga(),firma.tipoMime(),firma.maxBytes(),900);
     }
 
