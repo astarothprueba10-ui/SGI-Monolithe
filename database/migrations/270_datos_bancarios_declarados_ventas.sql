@@ -405,24 +405,8 @@ BEGIN
      (v_archivo->>'tamanioBytes')::bigint);
  END LOOP;
  IF v_monto_objetivo>0 THEN
- IF coalesce(p_pago->>'fechaOperacion','') !~ '^\d{4}-\d{2}-\d{2}
- INSERT INTO public.crm_ventas_datos_comprador(
-   id_venta,id_prospecto,id_persona,id_usuario_revision,datos_revisados
- ) VALUES(
-   (v_resultado->>'idVenta')::bigint,p_prospecto,v_persona,p_actor,
-   p_datos||jsonb_build_object('revisadoEn',now(),'modalidad',p_modalidad,
-     'idLote',p_lote,'precioVenta',p_monto_total)
- );
- PERFORM public.sp_registrar_auditoria(
-  p_actor,'CRM','VERIFICAR_IDENTIDAD_COMPRADOR','core_personas_documentos',
-  v_persona::varchar,'EXITOSO',
-  'Cotejo de identidad efectuado al registrar la venta pendiente.',
-  jsonb_build_object('idPersona',v_persona,'idProspecto',p_prospecto,
-   'idVenta',v_id_venta,'tipoDocumento',v_tipo)
- );
- RETURN v_resultado||jsonb_build_object('datosCompradorRevisados',true,'identidadVerificada',true,'habilitadoFinanzas',sgi_finanzas_privado.fn_fin_venta_lista_contrato_v1(v_id_venta),'mensaje','Solicitud registrada. El contrato requiere validación financiera previa.');
-END $function$ THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Declare la fecha real del comprobante.'; END IF;
- IF (p_pago->>'fechaOperacion')::date NOT BETWEEN DATE '2000-01-01' AND (now() AT TIME ZONE 'America/Lima')::date THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Fecha bancaria inválida.'; END IF;
+ IF coalesce(p_pago->>'fechaOperacion','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Declare la fecha real del comprobante.'; END IF;
+  IF (p_pago->>'fechaOperacion')::date NOT BETWEEN DATE '2000-01-01' AND (now() AT TIME ZONE 'America/Lima')::date THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Fecha bancaria inválida.'; END IF;
  UPDATE public.ven_ventas_medios_pago SET id_cuenta_declarada=(p_pago->>'idCuentaFinanciera')::bigint,fecha_operacion_declarada=(p_pago->>'fechaOperacion')::date WHERE id_venta=v_id_venta;
  END IF;
  INSERT INTO public.crm_ventas_datos_comprador(
