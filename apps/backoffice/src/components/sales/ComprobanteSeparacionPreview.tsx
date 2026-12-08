@@ -3,6 +3,8 @@ import { useEffect,useState } from 'react';
 import { ExternalLinkIcon,FileTextIcon,LoaderCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { crmBackend,type CrmAbonosSeparacion } from '../../services/crmBackend';
+import {CuentaReceptoraSelect,useCuentasComerciales,cuentasCompatibles} from './CuentaReceptoraSelect';
+import {Input} from '../ui/Field';
 import { formatSoles } from '../../utils/financeMoney';
 
 export function ComprobanteSeparacionPreview({idReserva,puedeSubsanar=false,vistaGrupo=false}:{idReserva:number;puedeSubsanar?:boolean;vistaGrupo?:boolean}){
@@ -14,13 +16,20 @@ export function ComprobanteSeparacionPreview({idReserva,puedeSubsanar=false,vist
   const [subsanando,setSubsanando]=useState<number|null>(null);
   const [archivo,setArchivo]=useState<File|null>(null);
   const [guardando,setGuardando]=useState(false);
+  const [cuenta,setCuenta]=useState<number|null>(null),[fecha,setFecha]=useState(''),[referencia,setReferencia]=useState('');
+  const [conservar,setConservar]=useState(false);
+  const catalogo=useCuentasComerciales(puedeSubsanar&&subsanando!==null);
+  const elegido=datos?.items.find(v=>v.idVoucher===subsanando);
+  const metodo=elegido?.codigoMetodo??'';
+  const hoy=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima'}).format(new Date());
+  const valido=!!cuenta&&cuentasCompatibles(catalogo.cuentas,metodo).some(c=>c.idCuenta===cuenta)&&fecha>='2000-01-01'&&fecha<=hoy&&(metodo==='EFECTIVO'||referencia.trim().length>=4)&& (conservar||!!archivo);
   const subsanar=async()=>{
-    if(subsanando===null||!archivo||guardando)return;
+    if(subsanando===null||!valido||!cuenta||guardando)return;
     setGuardando(true);
     try{
-      await crmBackend.subsanarComprobanteSeparacion(idReserva,subsanando,archivo);
-      toast.success('Comprobante reemplazado; pendiente de nueva revisión.');
-      setSubsanando(null);setArchivo(null);setIntento(i=>i+1);
+      await crmBackend.subsanarComprobanteSeparacion(idReserva,subsanando,conservar?null:archivo,{idCuentaFinanciera:cuenta,fechaOperacion:fecha,numeroOperacion:metodo==='EFECTIVO'?null:referencia.trim()});
+      toast.success('Datos corregidos; el mismo abono vuelve a Finanzas.');
+      setSubsanando(null);setArchivo(null);setIntento(i=>i+1);window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));
     }catch(e:unknown){toast.error('No se pudo subsanar',{description:e instanceof Error?e.message:'Intenta nuevamente.'});}
     finally{setGuardando(false);}
   };
@@ -59,13 +68,17 @@ export function ComprobanteSeparacionPreview({idReserva,puedeSubsanar=false,vist
         {v.motivo&&<p className="rounded bg-amber-50 p-2 text-xs text-amber-900">Motivo: {v.motivo}</p>}
          {puedeSubsanar&&((datos.agrupada&&v.estado==='RECHAZADO')||v.estado==='OBSERVADO')&&<div className="border-t border-brand-100 pt-2">
           {subsanando===v.idVoucher?<div className="space-y-2">
-            <p className="text-xs text-brand-600">Reemplaza únicamente el comprobante de este abono. Se conserva su importe y referencia, y Finanzas debe aprobarlo nuevamente.</p>
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={guardando} onChange={e=>setArchivo(e.target.files?.[0]??null)} className="block w-full text-xs"/>
+            <p className="text-xs text-brand-600">Corrige los datos observados del mismo abono. El importe, la reserva y el plazo original se conservan.</p>
+            <CuentaReceptoraSelect cuentas={catalogo.cuentas} metodo={metodo} valor={cuenta} onChange={setCuenta} disabled={guardando} cargando={catalogo.cargando} error={catalogo.error}/>
+            <label className="block text-xs">Fecha real de operación *<Input type="date" min="2000-01-01" max={hoy} value={fecha} onChange={e=>setFecha(e.target.value)} disabled={guardando}/></label>
+            {metodo!=='EFECTIVO'&&<label className="block text-xs">Número de operación *<Input maxLength={80} value={referencia} onChange={e=>setReferencia(e.target.value)} disabled={guardando}/></label>}
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={conservar} disabled={guardando} onChange={e=>{setConservar(e.target.checked);setArchivo(null)}}/> El comprobante original es correcto; conservarlo</label>
+            {!conservar&&<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={guardando} onChange={e=>setArchivo(e.target.files?.[0]??null)} className="block w-full text-xs"/>}
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" disabled={guardando} onClick={()=>{setSubsanando(null);setArchivo(null)}} className="rounded border px-3 py-2 text-xs">Cancelar</button>
-              <button type="button" disabled={guardando||!archivo} onClick={()=>void subsanar()} className="rounded bg-brand-800 px-3 py-2 text-xs text-white disabled:opacity-50">{guardando?'Enviando…':'Enviar a revisión'}</button>
+              <button type="button" disabled={guardando||!valido} onClick={()=>void subsanar()} className="rounded bg-brand-800 px-3 py-2 text-xs text-white disabled:opacity-50">{guardando?'Enviando…':'Enviar a revisión'}</button>
             </div>
-          </div>:<button type="button" disabled={guardando} onClick={()=>{setSubsanando(v.idVoucher);setArchivo(null)}} className="text-xs font-semibold text-brand-800 underline">Subsanar comprobante rechazado</button>}
+          </div>:<button type="button" disabled={guardando} onClick={()=>{setSubsanando(v.idVoucher);setArchivo(null);setConservar(false);setCuenta(v.idCuentaDeclarada??null);setFecha(v.fechaOperacion??'');setReferencia(v.numeroOperacion??'')}} className="text-xs font-semibold text-brand-800 underline">Subsanar datos y comprobante</button>}
         </div>}
       </div>)}
   </section>;
