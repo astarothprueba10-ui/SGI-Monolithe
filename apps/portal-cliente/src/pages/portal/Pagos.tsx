@@ -7,10 +7,12 @@ import {SelectorNuevoPago} from '../../components/portal/SelectorNuevoPago';
 import {Button} from '../../components/ui/Button';
 import {Card,CardHeader} from '../../components/ui/Card';
 import {portalCoreGet,portalCorePost} from '../../lib/portalCoreApi';
+import {supabase} from '../../lib/supabase';
+import {crearDeclaracionEfectivo} from '../../utils/declaracionEfectivo';
 import {ApiError} from '../../lib/apiClient';
 import {getPortalSessionUser} from '../../lib/portalSession';
 import {leerAlertas,marcarAlertas,claveRechazo,eventoLecturas} from '../../lib/alertasLeidas';
-import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido,PortalAmortizacionHistorial,PortalCuentaReceptora} from '../../types/portal-vouchers';
+import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido,PortalAmortizacionHistorial,PortalCuentaReceptora,PortalCargaVoucher} from '../../types/portal-vouchers';
 import {ModalPagoRecibido} from '../../components/portal/ModalPagoRecibido';
 import {formatCurrency,formatDate} from '../../utils/format';
 
@@ -48,7 +50,7 @@ export function Pagos(){
  const historialUnificado=[...comprobantes.filter(v=>!idsAplicados.has(v.idVoucher)).map(v=>({tipo:'voucher' as const,v,fecha:v.fechaRegistro,idVenta:v.idVenta,estado:v.observacionPendiente?'OBSERVADA' as const:v.estadoVoucher==='PENDIENTE'&&v.subsanado?'SUBSANADA' as const:v.estadoVoucher})),
  ...amortizaciones.map(a=>({tipo:'amortizacion' as const,a,fecha:a.fechaRegistro,idVenta:a.idVenta,estado:estadoAmortizacion(a)}))].sort((a,b)=>b.fecha.localeCompare(a.fecha));
  const porCompra=historialUnificado.filter(v=>venta==='TODAS'||String(v.idVenta)===venta);
- const visibles=porCompra.filter(v=>filtro==='TODOS'||v.estado===filtro);
+ const visibles=porCompra.filter(v=>filtro==='TODOS'||v.estado===filtro||(filtro==='PENDIENTE'&&v.estado==='SUBSANADA'));
  const accionables=rechazosAccionables(comprobantes,datos?.operaciones??[]);
  const alertas=accionables.filter(v=>!leidas.includes(claveRechazo(v.idVoucher)));
  const marcar=(vs:PortalVoucher[])=>{if(usuario)setLeidas(marcarAlertas(usuario,vs.map(v=>claveRechazo(v.idVoucher))))};
@@ -58,7 +60,7 @@ export function Pagos(){
  useEffect(()=>{const id=new URLSearchParams(location.search).get('reintento');if(!id||!datos||bloqueado||enlaceProcesado.current===location.search)return;
  const v=datos.comprobantes.find(c=>String(c.idVoucher)===id);if(v){enlaceProcesado.current=location.search;setFiltro(v.observacionPendiente?'OBSERVADA':v.estadoVoucher==='PENDIENTE'&&v.subsanado?'SUBSANADA':v.estadoVoucher);setDetalle(v.idVoucher);marcar([v]);historial.current?.scrollIntoView({behavior:'smooth'});}
  },[location.search,datos,bloqueado]);
- const enRevision=historialUnificado.filter(c=>c.estado==='PENDIENTE').length,aprobados=historialUnificado.filter(c=>c.estado==='APROBADO').length,rechazados=historialUnificado.filter(c=>c.estado==='RECHAZADO').length;
+ const enRevision=historialUnificado.filter(c=>c.estado==='PENDIENTE'||c.estado==='SUBSANADA').length,aprobados=historialUnificado.filter(c=>c.estado==='APROBADO').length,rechazados=historialUnificado.filter(c=>c.estado==='RECHAZADO').length;
  const tarjetas=[{t:'En revisión',n:enRevision,d:'Comprobantes en análisis',Icon:Hourglass,cl:'bg-warn-50 text-warn-700',f:'PENDIENTE'},{t:'Aprobados',n:aprobados,d:'Comprobantes aprobados',Icon:CheckCircle2,cl:'bg-success-50 text-success-700',f:'APROBADO'},{t:'Rechazados',n:rechazados,d:accionables.length+' requieren atención',Icon:XCircle,cl:'bg-danger-50 text-danger-700',f:'RECHAZADO'}] as const;
  const irHistorial=(f:Filtro)=>{setFiltro(f);historial.current?.scrollIntoView({behavior:'smooth',block:'start'});};
  return <div className="space-y-5">
@@ -73,7 +75,7 @@ export function Pagos(){
  <SelectorNuevoPago inicioCuota={inicioCuota} onPagoRecibido={setRecibido} cuentas={datos.cuentas??[]} onPasoCambio={setRegistrando} key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando||!!error} onRegistrado={()=>setVersion(v=>v+1)}/></div>
  {!registrando&&<section ref={historial} aria-label="Historial de pagos" className="scroll-mt-4"><Card as="section"><CardHeader title="Historial de pagos" description="Consulta todos tus pagos y el estado de tus comprobantes." icon={<ReceiptTextIcon className="h-5 w-5 text-brass-600"/>}
  action={datos.operaciones.length>1?<select aria-label="Filtrar por compra" value={venta} onChange={e=>setVenta(e.target.value)} className="rounded-field border border-slateux-300 bg-white p-2 text-xs"><option value="TODAS">Todas mis compras</option>{datos.operaciones.map(o=><option key={o.idVenta} value={o.idVenta}>{o.codigoVenta}</option>)}</select>:undefined}/>
- <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'},{id:'OBSERVADA',t:'Observados'},{id:'SUBSANADA',t:'Subsanados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estado===t.id).length})</button>)}</div>
+ <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'},{id:'OBSERVADA',t:'Observados'},{id:'SUBSANADA',t:'Subsanados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estado===t.id||(t.id==='PENDIENTE'&&v.estado==='SUBSANADA')).length})</button>)}</div>
  {!visibles.length?<p className="py-8 text-center text-sm text-slateux-600">No hay comprobantes en esta selección.</p>:<div className="overflow-x-auto rounded-lg border border-slateux-200"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-slateux-50 text-xs text-slateux-600"><tr>{['Fecha de registro','Tipo de pago','Comprobante','Importe','Estado','Acciones'].map(t=><th key={t} scope="col" className="px-3 py-3">{t}</th>)}</tr></thead><tbody className="divide-y divide-slateux-100">
  {visibles.map(item=>item.tipo==='voucher'?<Fila key={'voucher-'+item.v.idVoucher} v={item.v} cuentas={datos?.cuentas??[]} onSubsanado={()=>{setFiltro('TODOS');setVersion(n=>n+1)}} abierto={detalle===item.v.idVoucher} onDetalle={()=>verDetalle(item.v)} reintentar={!!destinoReintento(item.v)} bloqueado={bloqueado} onReintento={()=>abrirReintento(item.v)}/>:<FilaAmortizacion key={item.a.idCarga} a={item.a} abierto={detalleAmortizacion===item.a.idCarga||(item.a.idVoucher!=null&&detalle===item.a.idVoucher)} onDetalle={()=>{setDetalle(null);setDetalleAmortizacion(d=>d===item.a.idCarga?null:item.a.idCarga);}}/>)}</tbody></table></div>}
  </div></Card></section>}</>}
@@ -90,14 +92,29 @@ function SubsanarDatosVoucher({v,cuentas,onSubsanado}:{v:PortalVoucher;cuentas:P
  const [cuenta,setCuenta]=useState(String(v.idCuentaDeclarada??'')),[fecha,setFecha]=useState(v.fechaOperacion?.slice(0,10)??''),[referencia,setReferencia]=useState(v.numeroOperacion??''),[confirmo,setConfirmo]=useState(false),[guardando,setGuardando]=useState(false),[error,setError]=useState(''),[enviado,setEnviado]=useState(false);
  const compatibles=cuentas.filter(c=>c.metodos.includes(v.idMetodoPago??-1));
  const efectivo=v.codigoMetodo==='EFECTIVO';
+ const [archivo,setArchivo]=useState<File|null>(null),[reemplazar,setReemplazar]=useState(false);
+ const archivoValido=archivo!=null&&archivo.size>0&&archivo.size<=5242880&&archivo.name.length<=255&&['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type);
  const hoy=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const valido=compatibles.some(c=>c.idCuenta===Number(cuenta))&&fecha&&(!efectivo?!!referencia.trim():true)&&confirmo;
- const enviar=async()=>{if(!valido||guardando||enviado)return;setGuardando(true);setError('');try{await portalCorePost('/portal-cliente/vouchers/'+v.idVoucher+'/subsanar-datos',{idCuenta:Number(cuenta),fechaOperacion:fecha,numeroOperacion:efectivo?null:referencia.trim()});setEnviado(true);onSubsanado();}catch(e){setError(e instanceof Error?e.message:'No se pudo subsanar.');}finally{setGuardando(false);}};
- return <section className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"><h3 className="font-semibold">Subsanar datos del mismo pago</h3><p>Motivo: {v.motivoObservacion}</p><p className="text-xs">Corrige la cuenta, fecha y referencia. Se conserva el comprobante y el importe original; no realices otro pago.</p>
+ const valido=compatibles.some(c=>c.idCuenta===Number(cuenta))&&fecha>= '2000-01-01'&&fecha<=hoy&&(!efectivo?!!referencia.trim():true)&&confirmo&&(!reemplazar||efectivo||archivoValido);
+ const enviar=async()=>{if(!valido||guardando||enviado)return;setGuardando(true);setError('');try{
+ const ruta='/portal-cliente/vouchers/'+v.idVoucher;
+ const evidencia=efectivo?crearDeclaracionEfectivo({venta:v.codigoVenta,concepto:concepto(v),monto:v.monto,cuenta:compatibles.find(c=>c.idCuenta===Number(cuenta))?.nombre??'',fecha}):reemplazar?archivo:null;
+ let idCarga:string|null=null;
+ if(evidencia){
+ const carga=await portalCorePost<PortalCargaVoucher>(ruta+'/preparar-subsanacion',{nombreArchivo:evidencia.name,tipoMime:evidencia.type,tamanioBytes:evidencia.size});
+ const token=new URL(carga.urlCarga).searchParams.get('token');
+ if(!token||carga.bucket!=='vouchers-ventas-private'||carga.tipoMime!==evidencia.type)throw new Error('Carga privada no autorizada.');
+ const {error:fallo}=await supabase.storage.from(carga.bucket).uploadToSignedUrl(carga.claveArchivo,token,evidencia,{contentType:evidencia.type,upsert:false});
+ if(fallo)throw new Error('No se pudo cargar el comprobante corregido.');
+ idCarga=carga.idCarga;
+ }
+ await portalCorePost(ruta+'/subsanar-datos',{idCuenta:Number(cuenta),fechaOperacion:fecha,numeroOperacion:efectivo?null:referencia.trim(),idCarga});setEnviado(true);onSubsanado();}catch(e){setError(e instanceof Error?e.message:'No se pudo subsanar.');}finally{setGuardando(false);}};
+ return <section className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"><h3 className="font-semibold">Subsanar datos del mismo pago</h3><p>Motivo: {v.motivoObservacion}</p><p className="text-xs">{efectivo?'Corrige la caja y fecha. Se generará una nueva declaración de efectivo sin modificar el importe ni registrar otro pago.':'Corrige los datos o reemplaza el voucher. No realices otra transferencia; se conserva el importe original.'}</p>
  <label className="block text-xs font-semibold">Cuenta receptora<select className="mt-1 w-full rounded-lg border bg-white p-2" value={cuenta} onChange={e=>setCuenta(e.target.value)} disabled={guardando||enviado}><option value="">Seleccionar cuenta</option>{compatibles.map(c=><option value={c.idCuenta} key={c.idCuenta}>{c.nombre}</option>)}</select></label>
  <label className="block text-xs font-semibold">Fecha de operación<input type="date" min="2000-01-01" max={hoy} className="mt-1 w-full rounded-lg border bg-white p-2" value={fecha} onChange={e=>setFecha(e.target.value)} disabled={guardando||enviado}/></label>
  {!efectivo&&<label className="block text-xs font-semibold">Número de operación<input maxLength={100} className="mt-1 w-full rounded-lg border bg-white p-2" value={referencia} onChange={e=>setReferencia(e.target.value)} disabled={guardando||enviado}/></label>}
- <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmo} onChange={e=>setConfirmo(e.target.checked)} disabled={guardando||enviado}/> Confirmo que el comprobante original es válido y que los datos corregidos corresponden a ese mismo pago.</label>
+ {!efectivo&&<div className="space-y-2 rounded-lg border border-amber-200 bg-white p-3"><label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={reemplazar} onChange={e=>{setReemplazar(e.target.checked);setArchivo(null);setConfirmo(false);}} disabled={guardando||enviado}/> Reemplazar comprobante por uno corregido</label>{reemplazar&&<><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={e=>{setArchivo(e.target.files?.[0]??null);setConfirmo(false);}} disabled={guardando||enviado} className="block w-full text-xs"/><p className="text-xs">PDF, JPG, PNG o WEBP hasta 5 MB.</p>{archivo&&!archivoValido&&<p role="alert" className="text-xs text-danger-700">Formato o tamaño no permitido.</p>}</>}</div>}
+ <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmo} onChange={e=>setConfirmo(e.target.checked)} disabled={guardando||enviado}/> {efectivo?'Confirmo que la caja y la fecha corregidas corresponden al pago en efectivo original.':reemplazar?'Confirmo que el nuevo comprobante corresponde al mismo pago.':'Confirmo que el comprobante original es válido y que los datos corregidos corresponden al mismo pago.'}</label>
  {error&&<p role="alert" className="text-red-700 text-xs">{error}</p>}{enviado?<p className="text-green-700">Corrección enviada a Finanzas.</p>:<button type="button" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={!valido||guardando} onClick={()=>void enviar()}>{guardando?'Enviando…':'Enviar corrección'}</button>}</section>;
 }
 function FilaAmortizacion({a,abierto,onDetalle}:{a:PortalAmortizacionHistorial;abierto:boolean;onDetalle:()=>void}){
