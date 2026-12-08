@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {useLocation} from 'react-router-dom';
 import { RefreshCwIcon, EyeIcon, FileTextIcon, ArrowDownLeft, ArrowUpRight, Wallet, Clock, XCircle, Receipt, House, CalendarDays, CheckCircle, ChevronRight, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -49,6 +50,8 @@ export function Finance() {
   const {can}=useAuth();
   const [tab,setTab]=useState('movimientos');
   const [subtab,setSubtab]=useState('separaciones');
+  const location=useLocation();
+  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
   const [direccion,setDireccion]=useState('TODOS');
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
