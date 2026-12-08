@@ -716,7 +716,7 @@ export interface CrmSubsanacionVentaPendiente {
   nombreArchivo:string|null;
   referencia:string|null;
 }
-export interface CrmSubsanacionesVenta { metodo:string|null;items:CrmSubsanacionVentaPendiente[]; }
+export interface CrmSubsanacionesVenta { metodo:string|null;idCuentaDeclarada?:number|null;fechaOperacionDeclarada?:string|null;items:CrmSubsanacionVentaPendiente[]; }
 
 export interface CrmComprobanteSubsanado {
   idVenta:number;idComprobante:number;
@@ -1260,6 +1260,7 @@ export interface CrmVoucherVenta {
   tamanioBytes: number;
 }
 export interface CrmDatosPagoVenta {
+  fechaOperacion?:string|null;
   idCuentaFinanciera?:number|null;
   /** Versión aceptada, revalidada atómicamente en PostgreSQL antes de registrar. */
   idPoliticaEsperada?: number;
@@ -2124,10 +2125,10 @@ export const crmBackend = {
     authSecuredApi.post<{idCuenta:number;nombre:string;activa:boolean;auditoriaRegistrada:true}>('/financing-mfa/cuentas-receptoras',{accion:'REACTIVAR',idCuenta,codigo,revision}),
 
   subsanacionesVenta:(idVenta:number)=>coreApi.get<CrmSubsanacionesVenta>(`/crm/ventas/${idVenta}/subsanaciones`),
-  subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null)=>{
+  subsanarComprobanteVenta:async(idVenta:number,idObservacion:string,archivo:File,referencia:string|null,idCuentaFinanciera?:number,fechaOperacion?:string)=>{
     if(!Number.isSafeInteger(idVenta)||idVenta<=0||!idObservacion||!archivo||archivo.size<1||archivo.size>5242880||!archivo.name.trim()||archivo.name.length>255||!['application/pdf','image/jpeg','image/png','image/webp'].includes(archivo.type))
       throw new Error('Selecciona un PDF o imagen de hasta 5 MB.');
-    const firma=await coreApi.post<CrmCargaVoucherCuota>(`/crm/ventas/${idVenta}/subsanaciones/preparar-carga`,{idObservacion,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size,numeroOperacion:referencia});
+    const firma=await coreApi.post<CrmCargaVoucherCuota>(`/crm/ventas/${idVenta}/subsanaciones/preparar-carga`,{idObservacion,nombreArchivo:archivo.name,tipoMime:archivo.type,tamanioBytes:archivo.size,numeroOperacion:referencia,idCuentaFinanciera,fechaOperacion});
     const token=new URL(firma.urlCarga).searchParams.get('token');
     if(!token||firma.bucket!=='vouchers-ventas-private'||firma.tipoMime!==archivo.type||!firma.idCarga||!/^ventas\/p-[0-9]+\/l-[0-9]+\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/.test(firma.claveArchivo))
       throw new Error('Autorización de carga no válida.');
