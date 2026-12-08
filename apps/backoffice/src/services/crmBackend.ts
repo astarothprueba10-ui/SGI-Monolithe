@@ -597,6 +597,7 @@ export interface CrmOperacionAgrupadaVinculada {
   reutilizado:boolean;
 }
 export interface CrmCobroVentaPendiente {
+  estadoFinanciero?:'PENDIENTE'|'CONCILIADA'|'RECHAZADA'; subsanado?:boolean; motivoRechazo?:string|null; fechaRechazo?:string|null;
   idCuentaDeclarada?:number|null; cuentaReceptora?:string|null;
   fechaOperacionDeclarada?:string|null;
   subsanacionPendiente?:boolean;
@@ -2036,7 +2037,7 @@ export const crmBackend = {
       {}
     ),
 
-  listarCobrosVentasPendientes: (f: {busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string} = {}) =>
+  listarCobrosVentasPendientes: (f: {vista?:'TODOS'|'PENDIENTES'|'CONCILIADAS'|'RECHAZADAS';busqueda?:string; pagina?:number; tamano?:number;idProyecto?:string;tipoAbono?:string;metodo?:string;desde?:string;hasta?:string;idCuenta?:string} = {}) =>
     coreApi.get<CrmCobrosVentasPendientesPage>(
       `/crm/finanzas/ventas/cobros-pendientes${qs(f)}`
     ),
