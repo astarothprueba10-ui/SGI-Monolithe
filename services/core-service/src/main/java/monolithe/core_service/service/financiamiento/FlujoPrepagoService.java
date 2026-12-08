@@ -44,8 +44,8 @@ public class FlujoPrepagoService {
  }
  @Transactional
  public EnlaceCargaVoucherCuotaResponse preparar(long actor,Preparar r) {
-  JsonNode autorizacion=ejecutar("sp_portal_prepago_flujo_preparar_v1(?::bigint,?::uuid,?::uuid,?::integer,?::date,?::text,?::numeric,?::text,?::text,?::bigint)",
-   actor,r.idSolicitud(),r.idCarga(),r.idMetodoPago(),r.fechaOperacion(),r.numeroOperacion(),r.monto(),r.nombreArchivo(),r.tipoMime(),r.tamanioBytes());
+  JsonNode autorizacion=ejecutar("sp_portal_prepago_flujo_preparar_cuenta_v1(?::bigint,?::uuid,?::uuid,?::integer,?::date,?::text,?::numeric,?::text,?::text,?::bigint,?::bigint)",
+   actor,r.idSolicitud(),r.idCarga(),r.idMetodoPago(),r.fechaOperacion(),r.numeroOperacion(),r.monto(),r.nombreArchivo(),r.tipoMime(),r.tamanioBytes(),r.idCuenta());
   return carga.firmarCargaPortal(autorizacion,r.tipoMime());
  }
  @Transactional
