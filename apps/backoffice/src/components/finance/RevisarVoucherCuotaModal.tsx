@@ -37,7 +37,7 @@ export function RevisarVoucherCuotaModal({
   const aprobar=decision==='APROBAR';
   const tipoCuenta=item?.codigo_metodo==='EFECTIVO'?'CAJA':item?.codigo_metodo==='YAPE_PLIN'?'BILLETERA_DIGITAL': ['TRANSFERENCIA','DEPOSITO'].includes(item?.codigo_metodo??'')?'BANCO':null;
   const compatibles=(cuentas?.cuentas??[]).filter(c=>tipoCuenta!==null&&c.tipo===tipoCuenta&&c.moneda===item?.moneda);
-  const cuentaValida=Boolean(item.id_cuenta_declarada)&&compatibles.some(c=>c.idCuenta===Number(cuenta));
+  const cuentaValida=Boolean(item?.id_cuenta_declarada)&&compatibles.some(c=>c.idCuenta===Number(cuenta));
   const elegible=Boolean(item&&item.estado_voucher==='PENDIENTE'
     &&item.estado_pago==='REGISTRADO');
   const puedeGuardar=Boolean(elegible&&(!aprobar||item?.archivo_disponible)
