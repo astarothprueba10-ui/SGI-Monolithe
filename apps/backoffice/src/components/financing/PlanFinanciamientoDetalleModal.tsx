@@ -241,7 +241,7 @@ export function PlanFinanciamientoDetalleModal({ plan, onClose }: {
           </div>
         </>}
       </section>
-      {exigible&&<SimuladorPrepago idVenta={plan.idVenta}/>}
+      {exigible&&!cierre&&<SimuladorPrepago idVenta={plan.idVenta}/>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Cerrar expediente</Button>
       </div>

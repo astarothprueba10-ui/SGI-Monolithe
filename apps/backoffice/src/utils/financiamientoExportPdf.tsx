@@ -42,6 +42,8 @@ const fecha=(v?:string|null)=>{
 function etiquetaEstado(c:CrmCuotaCronograma):string{
   const e=c.estadoCalculado??c.estado;
   if(e==='ANULADA')return 'Anulada';
+  if(e==='LIQUIDADA')return 'Liquidada';
+  if(e==='SUSTITUIDA')return 'Sustituida';
   if(e==='PAGADA')return 'Pagada';
   if(c.cuotaAtrasada||e==='VENCIDA')return e==='PARCIAL'?'Parcial atrasada':'Vencida';
   if(e==='PARCIAL')return 'Parcial';
