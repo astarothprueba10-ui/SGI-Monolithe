@@ -73,6 +73,19 @@ public class PortalClienteController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanarDatosVoucherPrivado(obtenerActor(jwt),idVoucher,request.idCuenta(),request.fechaOperacion(),request.numeroOperacion()));
     }
 
+    public record EnlaceVoucherPortal(String urlLectura,String nombreArchivo,String tipoMime,int expiresInSeconds) {}
+    @GetMapping("/vouchers/{idVoucher}/url-firmada")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceVoucherPortal> enlaceVoucher(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher) {
+        var enlace=storageService.firmarLecturaPortal(service.autorizarVoucherPrivado(obtenerActor(jwt),idVoucher,null));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new EnlaceVoucherPortal(enlace.urlDescarga(),enlace.nombreArchivo(),enlace.tipoMime(),enlace.expiresInSeconds()));
+    }
+    @GetMapping("/amortizaciones/evidencias/{idCarga}/url-firmada")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceVoucherPortal> enlacePrepago(@AuthenticationPrincipal Jwt jwt,@PathVariable java.util.UUID idCarga) {
+        var enlace=storageService.firmarLecturaPortal(service.autorizarVoucherPrivado(obtenerActor(jwt),null,idCarga));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new EnlaceVoucherPortal(enlace.urlDescarga(),enlace.nombreArchivo(),enlace.tipoMime(),enlace.expiresInSeconds()));
+    }
     @GetMapping("/vouchers")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> vouchers(@AuthenticationPrincipal Jwt jwt) {
