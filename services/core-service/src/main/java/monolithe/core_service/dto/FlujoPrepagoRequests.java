@@ -14,7 +14,7 @@ public final class FlujoPrepagoRequests {
      @NotNull LocalDate fechaCorte) { }
  public record Conformar(@NotNull UUID idSolicitud,@NotNull @Positive @Digits(integer=12,fraction=2) BigDecimal monto) { }
  public record Cancelar(@NotNull UUID idSolicitud) { }
- public record Preparar(@NotNull UUID idSolicitud,@NotNull UUID idCarga,@NotNull @Positive Integer idMetodoPago,
+ public record Preparar(@NotNull UUID idSolicitud,@NotNull UUID idCarga,@NotNull @Positive Integer idMetodoPago,@NotNull @Positive Long idCuenta,
      @NotNull LocalDate fechaOperacion,@NotBlank @Size(max=100) String numeroOperacion,
      @NotNull @Positive @Digits(integer=12,fraction=2) BigDecimal monto,@NotBlank @Size(max=180) String nombreArchivo,
      @NotBlank @Size(max=80) String tipoMime,@NotNull @Min(1) @Max(5242880) Long tamanioBytes) { }
