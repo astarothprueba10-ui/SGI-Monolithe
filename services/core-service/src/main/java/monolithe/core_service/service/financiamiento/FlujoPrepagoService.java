@@ -22,6 +22,9 @@ public class FlujoPrepagoService {
  private final JsonMapper mapper;
  private final CrmSeparacionStorageService carga;
  private final SupabaseStorageClient storage;
+ @org.springframework.beans.factory.annotation.Value("${portal.cuentas.ensayo:false}")
+ private boolean cuentasEnsayo;
+ private void configurarEnsayo(){if(cuentasEnsayo)jdbc.queryForObject("SELECT set_config('sgi.portal_cuentas_ensayo','on',true)",String.class);}
  public FlujoPrepagoService(JdbcTemplate jdbc,JsonMapper mapper,CrmSeparacionStorageService carga,SupabaseStorageClient storage) {
   this.jdbc=jdbc;this.mapper=mapper;this.carga=carga;this.storage=storage;
  }
@@ -44,12 +47,14 @@ public class FlujoPrepagoService {
  }
  @Transactional
  public EnlaceCargaVoucherCuotaResponse preparar(long actor,Preparar r) {
+  configurarEnsayo();
   JsonNode autorizacion=ejecutar("sp_portal_prepago_flujo_preparar_cuenta_v1(?::bigint,?::uuid,?::uuid,?::integer,?::date,?::text,?::numeric,?::text,?::text,?::bigint,?::bigint)",
    actor,r.idSolicitud(),r.idCarga(),r.idMetodoPago(),r.fechaOperacion(),r.numeroOperacion(),r.monto(),r.nombreArchivo(),r.tipoMime(),r.tamanioBytes(),r.idCuenta());
   return carga.firmarCargaPortal(autorizacion,r.tipoMime());
  }
  @Transactional
  public JsonNode registrar(long actor,Registrar r) {
+  configurarEnsayo();
   return ejecutar("sp_portal_prepago_flujo_registrar_v1(?::bigint,?::uuid)",actor,r.idCarga());
  }
  @Transactional
@@ -83,6 +88,7 @@ public class FlujoPrepagoService {
   if(m.contains("PREPAGO_DENEGADO|")||m.contains("PORTAL_ACCESO_DENEGADO|")||m.contains("PORTAL_VENTA_NO_AUTORIZADA|"))return new ResponseStatusException(HttpStatus.FORBIDDEN,"Operación no autorizada.",e);
   if(m.contains("PREPAGO_EJECUCION_BLOQUEADA|")||m.contains("PREPAGO_POLITICA_NO_APROBADA|"))return new ResponseStatusException(HttpStatus.CONFLICT,"La operación monetaria aún no está habilitada.",e);
   if(m.contains("PREPAGO_NO_ENCONTRADO|"))return new ResponseStatusException(HttpStatus.NOT_FOUND,"Operación o archivo no disponible.",e);
+  if(m.contains("CUENTA_NO_APTA|"))return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora seleccionada no está disponible para este medio de pago. Actualice las cuentas y vuelva a intentarlo.",e);
   if(m.contains("PREPAGO_DATOS_INVALIDOS|"))return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los datos de la operación.",e);
   if(m.contains("PREPAGO_CONCILIACION|")||m.contains("PREPAGO_NO_ELEGIBLE|"))return new ResponseStatusException(HttpStatus.CONFLICT,"La conciliación o el recálculo no superaron los controles; no se aplicó dinero.",e);
   if(m.contains("PREPAGO_CONFLICTO|")||m.contains("PREPAGO_ARCHIVO_NO_EXISTE|"))return new ResponseStatusException(HttpStatus.CONFLICT,"La propuesta o el comprobante cambió, está duplicado o requiere revisión.",e);
