@@ -57,3 +57,16 @@ test('bandeja monetaria separa comprobante verificado y ejecución aplicada',()=
 });
 
 test('finanzas no muestra consultas informativas',()=>{const fs=require('node:fs'),path=require('node:path');const panel=fs.readFileSync(path.join(__dirname,'../src/components/finance/AmortizacionesFinanzasPanel.tsx'),'utf8');assert.doesNotMatch(panel,/HistorialAtencionesPrepago|RevisarAtencionPrepago|Consultas de orientación/);});
+
+const {conciliarCierre}=require('../src/utils/cierreFinanciamiento.ts');
+test('cierre reconcilia cuotas, amortizacion y liquidacion una sola vez en centimos',()=>{
+ const capital=[1989.57,2006.15,2022.86,2039.72,2056.72,2073.86,1373.61,1385.06,1396.60,1408.24,1419.97,1431.84];
+ const intereses=[208.33,191.75,175.04,158.18,141.18,124.04,70.13,0,0,0,0,0];
+ const cuotas=capital.map((n,i)=>({numero:i+1,capital:n,interes:intereses[i],montoCuota:Math.round((n+intereses[i])*100)/100,abonadoConfirmado:i<7?Math.round((n+intereses[i])*100)/100:0,saldoCuota:0,estadoCalculado:i<7?'PAGADA':'LIQUIDADA'}));
+ const operacionesExtraordinarias=[{codigoPago:'PRE-42',modalidad:'REDUCIR_CUOTA',capital:4395.80,interes:0,importe:4395.80},{codigoPago:'PRE-47',modalidad:'LIQUIDACION_TOTAL',capital:7041.71,interes:0,importe:7041.71}];
+ const c={cuotas,operacionesExtraordinarias,trazabilidadCompleta:true,capitalOriginal:25000,cantidadCuotas:12,cuotasPagadas:7,cuotasLiquidadas:5,aplicadoCuotas:14631.14,amortizacionConfirmada:4395.80,liquidacionConfirmada:7041.71,codigoPagoLiquidacion:'PRE-47',interesesPagados:1068.65,totalFinanciamiento:26068.65};
+ const r=conciliarCierre(c);assert.equal(r.valida,true);assert.equal(r.total,26068.65);assert.equal(r.capital,25000);assert.equal(r.intereses,1068.65);assert.equal(r.amortizaciones.length,1);
+ assert.equal(conciliarCierre({...c,operacionesExtraordinarias:[...operacionesExtraordinarias,operacionesExtraordinarias[1]]}).valida,false);
+ assert.equal(conciliarCierre({...c,operacionesExtraordinarias:[]}).valida,false);
+ assert.equal(conciliarCierre({...c,cuotas:cuotas.map((q,i)=>i===7?{...q,abonadoConfirmado:q.capital}:q)}).valida,false);
+});

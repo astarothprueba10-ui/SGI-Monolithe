@@ -24,7 +24,12 @@ export interface VersionPrepago {
  capitalApertura:number;interesPlan:number;totalPlan:number;fechaCierre:string|null;motivoCierre:string|null;
  fechaAplicacion?:string|null; cuotas?:Array<{numero:number;vencimiento:string;capital:number;interes:number;importe:number;estadoRegistrado:string;abonadoConfirmado:number}>;
 }
+export interface OperacionExtraordinaria {
+ codigoPago:string; modalidad:ModalidadPrepago; fecha:string; capital:number; interes:number; importe:number;
+}
 export interface CierreLiquidacion {
+ plazoOriginal?:number|null; capitalOriginal?:number; inicialConfirmada?:number; reservaConfirmada?:number;
+ totalPropiedad?:number; operacionesExtraordinarias?:OperacionExtraordinaria[]; trazabilidadCompleta?:boolean;
  cantidadCuotas:number; cuotasPagadas:number; cuotasLiquidadas:number;
  aplicadoCuotas:number; amortizacionConfirmada:number; liquidacionConfirmada:number;
  codigoPagoLiquidacion:string; interesesPagados:number; totalFinanciamiento:number; ahorroIntereses:number;
@@ -32,6 +37,7 @@ export interface CierreLiquidacion {
 }
 export interface ResumenPrepago {
  cierreLiquidacion?:CierreLiquidacion|null;
+ plazoOriginal?:number|null; operacionesExtraordinarias?:OperacionExtraordinaria[]; reservaConfirmada?:number;
  idVenta:number;idPlan:number;version:number;estadoPlan:string;capitalContractual:number;capitalApertura:number;
  capitalPendiente:number|null;interesesPendientes:number|null;saldoExigible:number;saldoVencido:number;
  inicialPorConciliar:number;pagosConfirmadosSinAplicar:number;capitalExtraordinarioConfirmado:number;

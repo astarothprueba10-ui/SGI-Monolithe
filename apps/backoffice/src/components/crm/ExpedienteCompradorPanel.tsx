@@ -2,7 +2,6 @@ import {useEffect,useState} from 'react';
 import {Building2,FileSignature,Home,UserCheck,RefreshCw,AlertCircle} from 'lucide-react';
 import {crmBackend,type CrmBuyer,type CrmDetalleVenta,type CrmOperacionItem} from '../../services/crmBackend';
 import {DetalleVentaAmpliadoPanel} from '../sales/DetalleVentaAmpliadoPanel';
-import {CronogramaVentaPanel} from '../sales/CronogramaVentaPanel';
 import {AnexosContratoPanel} from '../sales/AnexosContratoPanel';
 import {currency} from '../../utils/format';
 
@@ -74,7 +73,6 @@ export function ExpedienteCompradorPanel({buyer}:{buyer:CrmBuyer}) {
      </p>
    </section>
    <DetalleVentaAmpliadoPanel idVenta={idVenta}/>
-   {detalle?.modalidad==='FINANCIADA'&&<CronogramaVentaPanel idVenta={idVenta}/>}
    <section className="rounded-xl border border-brand-100 bg-white p-3 sm:p-5">
      <div className="mb-4 flex items-center gap-2 text-sm font-bold text-brand-900">
        <FileSignature className="h-4 w-4 text-brand-700"/>Documentación asociada

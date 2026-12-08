@@ -1,4 +1,4 @@
-import type {CierreLiquidacion} from '../types/prepago';
+import type {CierreLiquidacion,OperacionExtraordinaria} from '../types/prepago';
 import { coreApi, authSecuredApi } from '../lib/apiClient';
 import type { CondicionesFrancesas } from '../utils/financiamientoFrances';
 import { supabase } from '../lib/supabase';
@@ -985,7 +985,7 @@ export interface CrmCuotaCronograma {
   fechaPagoCompleto?:string|null;
 }
 export interface CrmCronogramaVenta {
-  prepago?:{cierreLiquidacion?:CierreLiquidacion|null};
+  prepago?:{cierreLiquidacion?:CierreLiquidacion|null; plazoOriginal?:number|null; operacionesExtraordinarias?:OperacionExtraordinaria[]; reservaConfirmada?:number};
   idVenta:number;
   codigoVenta:string;
   codigoPlan?:string|null;
@@ -1116,7 +1116,7 @@ export interface CrmSaldoCuota {
 
 /** Cifras contables de venta, construidas solo desde aplicaciones confirmadas. */
 export interface CrmSaldoVenta {
-  prepago?:{cierreLiquidacion?:CierreLiquidacion|null};
+  prepago?:{cierreLiquidacion?:CierreLiquidacion|null; plazoOriginal?:number|null; operacionesExtraordinarias?:OperacionExtraordinaria[]; reservaConfirmada?:number};
   idVenta: number;
   codigoVenta: string;
   idCliente: number | null;

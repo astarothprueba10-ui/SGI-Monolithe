@@ -290,6 +290,16 @@ export function Cronograma() {
               </table>
             </div>}
         </Card>
+        {cierre?.trazabilidadCompleta&&<Card as="section" className="p-5">
+          <h3 className="text-sm font-semibold text-ink-800">Conciliación del financiamiento</h3>
+          <p className="mt-1 text-xs text-slateux-600">Las cuotas liquidadas están cubiertas por un único pago. Este desglose suma ingresos reales, no vuelve a sumar las cuotas liquidadas.</p>
+          <div className="mt-3 space-y-2 text-sm">
+            <div className="flex justify-between gap-2"><span>Pagos ordinarios a cuotas ({cierre.cuotasPagadas})</span><strong>{formatCurrency(cierre.aplicadoCuotas)}</strong></div>
+            {cierre.operacionesExtraordinarias?.map(op=><div key={op.codigoPago} className="flex justify-between gap-2 border-t border-slateux-100 pt-2"><span>{op.modalidad==='REDUCIR_CUOTA'?'Amortización · reducir cuota':op.modalidad==='REDUCIR_PLAZO'?'Amortización · reducir plazo':'Liquidación anticipada'}<span className="block text-xs text-slateux-500">{op.codigoPago} · {formatDate(op.fecha)}</span></span><strong>{formatCurrency(op.importe)}</strong></div>)}
+            <div className="flex justify-between gap-2 border-t border-slateux-200 pt-2 font-semibold"><span>Total definitivo del financiamiento</span><span>{formatCurrency(cierre.totalFinanciamiento)}</span></div>
+            {cierre.totalPropiedad!=null&&<div className="flex justify-between gap-2 text-success-700 font-semibold"><span>Total pagado por la propiedad (incluye inicial y reserva)</span><span>{formatCurrency(cierre.totalPropiedad)}</span></div>}
+          </div>
+        </Card>}
         <Movimientos codigoLiquidacion={cierre?.codigoPagoLiquidacion} items={filtro==='INICIAL'?actual.movimientosConfirmados.filter(m=>m.tipo==='INICIAL'):actual.movimientosConfirmados} />
         {!liquidado&&!cierre&&<Link to={'/portal/pagos?venta='+actual.idVenta} className="inline-flex rounded-field bg-ink-800 px-4 py-2 text-sm font-semibold text-white">Registrar un pago</Link>}
       </>}

@@ -1,8 +1,7 @@
-import {SimuladorPrepago} from '../financing/SimuladorPrepago';
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  CreditCardIcon, FileImageIcon, FileTextIcon, ExternalLinkIcon,
+  FileImageIcon, FileTextIcon, ExternalLinkIcon,
   LoaderCircleIcon, MapPinIcon, UsersIcon, WalletIcon,
   BadgeCheckIcon, RefreshCwIcon
 } from 'lucide-react';
@@ -14,7 +13,7 @@ import {
 } from '../../services/crmBackend';
 import { currency } from '../../utils/format';
 import { SubsanacionesVentaPanel } from './SubsanacionesVentaPanel';
-import { SaldoFinancieroVentaPanel } from './SaldoFinancieroVentaPanel';
+import { CronogramaVentaPanel } from './CronogramaVentaPanel';
 
 const presente = (valor: string | number | null | undefined): string =>
   valor == null || String(valor).trim() === '' ? 'No registrado' : String(valor);
@@ -166,7 +165,6 @@ export function DetalleVentaAmpliadoPanel({ idVenta }: { idVenta: number }) {
   const conyuge = detalle.conyuge;
   const dom = detalle.domicilio;
   const pago = detalle.pago;
-  const plan = detalle.financiamiento;
   const localidad = [dom.distrito, dom.provincia, dom.departamento, dom.pais]
     .filter((x): x is string => Boolean(x?.trim())).join(' · ');
 
@@ -247,55 +245,7 @@ export function DetalleVentaAmpliadoPanel({ idVenta }: { idVenta: number }) {
         </p>
       </Seccion>
 
-      {detalle.modalidad === 'FINANCIADA' && (
-        <Seccion titulo="Plan de financiamiento" icono={<CreditCardIcon className="h-4 w-4" />}>
-          {plan ? (
-            <>
-              <dl className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
-                <Campo etiqueta="Inicial adicional">{currency(plan.montoInicial)}</Campo>
-                <Campo etiqueta="Reserva acreditada">{currency(plan.abonoReserva ?? 0)}</Campo>
-                <Campo etiqueta="Plazo de financiamiento">
-                  {plan.numeroCuotas} {plan.numeroCuotas === 1 ? 'mes' : 'meses'}
-                </Campo>
-                <Campo etiqueta="Capital originalmente financiado">
-                  {currency(plan.capitalFinanciado)}
-                </Campo>
-                <Campo etiqueta="Intereses totales">{currency(plan.interesesTotales)}</Campo>
-                <Campo etiqueta="Total del plan en cuotas">{currency(plan.totalPendienteEnCuotas)}</Campo>
-
-                <Campo etiqueta="Sistema de amortización">
-                  {plan.sistema === 'FRANCES' ? 'Francés'
-                    : plan.sistema === 'ALEMAN' ? 'Alemán' : 'No especificado'}
-                  {plan.tasaAnualNominal != null && (
-                    <span className="ml-1 text-xs font-normal text-brand-600">
-                      · {plan.tasaAnualNominal}% nominal anual
-                    </span>
-                  )}
-                </Campo>
-              </dl>
-              <SaldoFinancieroVentaPanel idVenta={idVenta} />
-              <SimuladorPrepago idVenta={idVenta}/>
-              <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/60 p-3 sm:p-4">
-                <p className="text-xs font-semibold text-sky-900">
-                  {plan.cuotaFija ? 'Cuota mensual fija' : 'Primera cuota mensual registrada'}
-                </p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-brand-900">
-                  {plan.cuotaMensual == null ? 'No registrada' : currency(plan.cuotaMensual)}
-                </p>
-                <p className="mt-2 text-[11px] text-brand-600">
-                  {plan.cuotaFija
-                    ? 'En el sistema francés las cuotas son constantes, salvo ajustes finales de redondeo.'
-                    : 'El importe corresponde al cronograma histórico; no se presupone una cuota fija.'}
-                </p>
-              </div>
-            </>
-          ) : (
-            <p className="text-xs text-brand-500">
-              No existe un plan financiero detallado asociado a esta venta.
-            </p>
-          )}
-        </Seccion>
-      )}
+      {detalle.modalidad === 'FINANCIADA' && <CronogramaVentaPanel idVenta={idVenta}/>}
 
       <Seccion titulo="Comprobantes de pago" icono={<FileTextIcon className="h-4 w-4" />}>
         {pago.comprobantes.length > 0 ? (
