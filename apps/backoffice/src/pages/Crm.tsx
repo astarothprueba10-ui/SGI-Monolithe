@@ -69,6 +69,7 @@ import {
 import { CrmEvolucionChart } from '../components/crm/CrmEvolucionChart';
 import { EditarDatosPersonalesModal } from '../components/crm/EditarDatosPersonalesModal';
 import { CrmHistorialDatosPersonalesPanel } from '../components/crm/CrmHistorialDatosPersonalesPanel';
+import {useLocation} from 'react-router-dom';
 import { ExpedienteCompradorMaestroPanel } from '../components/crm/ExpedienteCompradorMaestroPanel';
 import type { CrmEvolucionMes } from '../services/crmBackend';
 import {
@@ -241,6 +242,8 @@ const KPI_CRM = [
 ] as const;
 
 export function Crm() {
+  const location=useLocation();
+  const avisoAbierto=useRef('');
   const { can } = useAuth();
 
   const puedeVerGestionGlobal = can('crm.view') && can('crm.scope_all');
@@ -406,6 +409,8 @@ export function Crm() {
   const [personalLead, setPersonalLead] = useState<CrmProspect | null>(null);
   const [revisionHistorialPersonal, setRevisionHistorialPersonal] = useState(0);
   const [compradorExpediente, setCompradorExpediente] = useState<CrmBuyerPortfolio | null>(null);
+  useEffect(()=>{const codigo=new URLSearchParams(location.search).get('comprador');if(!codigo||!/^CLI-[0-9]+$/.test(codigo))return;setTab('compradores');setBuyersQuery(codigo);setBuyersPage(1);setProjectFilter('');setBuyersModalidad('');setBuyersFechaDesde('');setBuyersFechaHasta('');setCompradorExpediente(null);},[location.key,location.search]);
+  useEffect(()=>{const codigo=new URLSearchParams(location.search).get('comprador');if(!codigo||avisoAbierto.current===location.key||buyersLoading)return;const buyer=buyersList.find(x=>x.codigo_cliente===codigo);if(buyer){avisoAbierto.current=location.key;setCompradorExpediente(buyer);}},[location.key,location.search,buyersList,buyersLoading]);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [followUpsList, setFollowUpsList] = useState<CrmFollowUpItem[]>([]);
   const [isLoadingFollowUps, setIsLoadingFollowUps] = useState(false);

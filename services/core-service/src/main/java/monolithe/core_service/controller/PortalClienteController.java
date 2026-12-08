@@ -62,6 +62,41 @@ public class PortalClienteController {
     }
 
     /** 5.4.4: comprobantes y cuotas propias, sin nombres ni rutas de Storage. */
+    public record SubsanacionDatosVoucherRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idCuenta,
+            @jakarta.validation.constraints.NotNull java.time.LocalDate fechaOperacion,
+            @jakarta.validation.constraints.Size(max=100) String numeroOperacion,java.util.UUID idCarga) {}
+
+    public record PrepararEvidenciaSubsanacionRequest(
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=255) String nombreArchivo,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="application/pdf|image/jpeg|image/png|image/webp") String tipoMime,
+        @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes) {}
+    @PostMapping("/vouchers/{idVoucher}/preparar-subsanacion")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+            @Valid @RequestBody PrepararEvidenciaSubsanacionRequest request) {
+        var info=service.prepararEvidenciaSubsanacion(obtenerActor(jwt),idVoucher,request.nombreArchivo(),request.tipoMime(),request.tamanioBytes());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(storageService.firmarCargaPortal(info,request.tipoMime()));
+    }
+    @PostMapping("/vouchers/{idVoucher}/subsanar-datos")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> subsanarDatosVoucher(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+            @Valid @RequestBody SubsanacionDatosVoucherRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanarVoucherPrivado(obtenerActor(jwt),idVoucher,request.idCuenta(),request.fechaOperacion(),request.numeroOperacion(),request.idCarga()));
+    }
+
+    public record EnlaceVoucherPortal(String urlLectura,String nombreArchivo,String tipoMime,int expiresInSeconds) {}
+    @GetMapping("/vouchers/{idVoucher}/url-firmada")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceVoucherPortal> enlaceVoucher(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher) {
+        var enlace=storageService.firmarLecturaPortal(service.autorizarVoucherPrivado(obtenerActor(jwt),idVoucher,null));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new EnlaceVoucherPortal(enlace.urlDescarga(),enlace.nombreArchivo(),enlace.tipoMime(),enlace.expiresInSeconds()));
+    }
+    @GetMapping("/amortizaciones/evidencias/{idCarga}/url-firmada")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceVoucherPortal> enlacePrepago(@AuthenticationPrincipal Jwt jwt,@PathVariable java.util.UUID idCarga) {
+        var enlace=storageService.firmarLecturaPortal(service.autorizarVoucherPrivado(obtenerActor(jwt),null,idCarga));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new EnlaceVoucherPortal(enlace.urlDescarga(),enlace.nombreArchivo(),enlace.tipoMime(),enlace.expiresInSeconds()));
+    }
     @GetMapping("/vouchers")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> vouchers(@AuthenticationPrincipal Jwt jwt) {
@@ -109,6 +144,13 @@ public class PortalClienteController {
                 .body(service.lotesContratosPrivados(obtenerActor(jwt)));
     }
 
+    @GetMapping("/proyectos/{idProyecto}/plano")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> plano(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idProyecto) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(service.planoPrivado(obtenerActor(jwt),idProyecto));
+    }
+
     @GetMapping("/resumen")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> resumen(@AuthenticationPrincipal Jwt jwt) {
@@ -116,7 +158,35 @@ public class PortalClienteController {
                 .body(service.resumenPrivado(obtenerActor(jwt)));
     }
 
-    private static long obtenerActor(Jwt jwt) {
+    public record TicketRequest(@jakarta.validation.constraints.Positive Long idVenta,
+        @jakarta.validation.constraints.NotNull java.util.UUID idPeticion,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="PAGOS|CRONOGRAMA|DOCUMENTOS|LOTE|ACCESO|ERROR|OTRO") String categoria,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=120) String asunto,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=20,max=2000) String descripcion,
+        @jakarta.validation.constraints.Size(max=1398130) String evidencia) {}
+    @GetMapping("/asesores")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> asesores(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.asesoresPrivados(obtenerActor(jwt)));
+    }
+    @GetMapping("/soporte")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> soporte(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.soportePrivado(obtenerActor(jwt)));
+    }
+    @PostMapping("/soporte")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> crearTicket(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TicketRequest r) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.crearTicket(obtenerActor(jwt),r.idVenta(),r.idPeticion(),r.categoria(),r.asunto(),r.descripcion(),r.evidencia()));
+    }
+
+    @GetMapping("/soporte/{id}/evidencia")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> evidenciaSoporte(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.evidenciaCliente(obtenerActor(jwt),id));
+    }
+
+    static long obtenerActor(Jwt jwt) {
         if (jwt == null || jwt.getSubject() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "La sesión del cliente no está disponible.");

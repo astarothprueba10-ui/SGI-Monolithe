@@ -540,6 +540,13 @@ public class CrmVentaController {
                                 .body(enlace);
         }
 
+        @PostMapping("/finanzas/vouchers/cuotas/{idVoucher}/observar")
+        @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
+        public JsonNode observarVoucherPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+                @Valid @RequestBody CancelarVentaPendienteRequest request) {
+            return service.observarVoucherPortal(obtenerActor(jwt),idVoucher,request);
+        }
+
         @PostMapping("/separaciones/vouchers/{idVoucher}/observar")
         @PreAuthorize("hasAuthority('finance.view') and hasAuthority('finance.edit')")
         public JsonNode observarSeparacionIndividual(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
@@ -775,7 +782,9 @@ public class CrmVentaController {
                 @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=255) String nombreArchivo,
                 @jakarta.validation.constraints.NotBlank String tipoMime,
                 @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes,
-                @jakarta.validation.constraints.Size(max=80) String numeroOperacion) {}
+                @jakarta.validation.constraints.Size(max=80) String numeroOperacion,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idCuentaFinanciera,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.PastOrPresent java.time.LocalDate fechaOperacion) {}
 
         @GetMapping("/situaciones-comerciales")
         @PreAuthorize("hasAuthority('crm.view')")
@@ -793,7 +802,7 @@ public class CrmVentaController {
         public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacionComercial(@AuthenticationPrincipal Jwt jwt,
                 @PathVariable Long idVenta,@Valid @RequestBody PrepararSubsanacionComercialRequest req) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-                separacionStorageService.prepararCargaSubsanacionComercial(obtenerActor(jwt),idVenta,req.idObservacion(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.numeroOperacion()));
+                separacionStorageService.prepararCargaSubsanacionComercial(obtenerActor(jwt),idVenta,req.idObservacion(),req.nombreArchivo(),req.tipoMime(),req.tamanioBytes(),req.numeroOperacion(),req.idCuentaFinanciera(),req.fechaOperacion()));
         }
         @PostMapping("/ventas/subsanaciones/confirmar")
         @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.create')")
@@ -903,10 +912,11 @@ public class CrmVentaController {
                 @RequestParam(required=false) String metodo,
                 @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate desde,
                 @RequestParam(required=false) @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate hasta,
-                        @RequestParam(required=false) Long idCuenta) {
+                        @RequestParam(required=false) Long idCuenta,
+                        @RequestParam(defaultValue="TODOS") String vista) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.listarCobrosVentaPendientes(
-                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta,idCuenta));
+                            obtenerActor(jwt),busqueda,pagina,tamano,idProyecto,tipoAbono,metodo,desde,hasta,idCuenta,vista));
         }
 
         @GetMapping("/finanzas/movimientos")
@@ -1275,6 +1285,26 @@ public class CrmVentaController {
                                 obtenerActor(jwt),
                                 idContrato);
         }
+
+        @GetMapping("/contratos/{idContrato}/publicacion-portal")
+        @PreAuthorize("hasAuthority('sales.view')")
+        public JsonNode documentosPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idContrato) {
+                return service.documentosPortal(obtenerActor(jwt),idContrato);
+        }
+
+        @PostMapping("/contratos/{idContrato}/publicacion-portal")
+        @PreAuthorize("hasAuthority('sales.view') and hasAuthority('sales.edit') and hasAuthority('sales.contract_scope_all')")
+        public JsonNode publicarDocumentoPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idContrato,
+                @Valid @RequestBody PublicacionPortalRequest request) {
+                return service.publicarDocumentoPortal(obtenerActor(jwt),idContrato,request.tipo(),
+                        request.idDocumento(),request.publicar(),request.motivo());
+        }
+
+        public record PublicacionPortalRequest(
+                @jakarta.validation.constraints.NotBlank String tipo,
+                @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idDocumento,
+                @jakarta.validation.constraints.NotNull Boolean publicar,
+                @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=500) String motivo) {}
 
         @GetMapping("/contratos/documentacion")
         @PreAuthorize("hasAuthority('sales.view')")

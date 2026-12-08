@@ -79,7 +79,14 @@ test('las tablas y los KPI se adaptan y representan importes sin redondeo',()=>{
 
 test('el expediente no repite cabecera y conserva exactamente los 11 datos solicitados',()=>{
   const modal=read('../src/components/financing/PlanFinanciamientoDetalleModal.tsx');
-  const labels=[...modal.matchAll(/<Dato etiqueta="([^"]+)"/g)].map(x=>x[1]);
+  const etiquetas=[...modal.matchAll(/<Dato etiqueta=(?:"([^"]+)"|\{(cierre\?'[^']+':'[^']+')\})/g)];
+  const labels=etiquetas.map(x=>x[1]??new Function('cierre','return '+x[2])(null));
+  const labelsCierre=etiquetas.map(x=>x[1]??new Function('cierre','return '+x[2])({}));
+  assert.equal((modal.match(/<Dato etiqueta=/g)??[]).length,11);
+  assert.deepEqual(labelsCierre,labels.map(x=>x==='Total contractual en cuotas'?'Total definitivo del financiamiento':x));
+  assert.match(modal,/cierre\?\.totalFinanciamiento\?\?saldo\?\.totalPlanCuotas\?\?plan\.totalCuotas/);
+  assert.match(modal,/cierre\?\.interesesPagados\?\?plan\.interesTotal/);
+  assert.match(modal,/cierre\?cierre\.cuotasPagadas\+' de '\+cierre\.cantidadCuotas/);
   assert.deepEqual(labels,[
     'Código de lote','Precio base de venta','Inicial pactada','Capital financiado',
     'Número de cuotas','Interés total','Total contractual en cuotas','Saldo actual',
@@ -171,7 +178,7 @@ test('Excel incluye KPI, todas las páginas, cartera y alertas de ventas en per�
   assert.match(excel,/próximas|PRÓXIMA/i);
 });
 
-test('PDF por venta solo incluye cronograma exigible y datos reales del expediente',()=>{
+test('PDF por venta incluye cuotas registradas exigibles o cierre liquidado, nunca deuda proyectada',()=>{
   const modal=read('../src/components/financing/PlanFinanciamientoDetalleModal.tsx');
   const pdf=read('../src/utils/financiamientoExportPdf.tsx');
   assert.match(modal,/Exportar expediente PDF/);
@@ -179,7 +186,26 @@ test('PDF por venta solo incluye cronograma exigible y datos reales del expedien
   assert.match(modal,/disabled=\{cargando\|\|Boolean\(error\)\|\|!cronograma\|\|!saldo\|\|exportandoPdf\}/);
   assert.match(pdf,/@react-pdf\/renderer/);
   assert.match(pdf,/cronograma\.fuenteEstados==='APLICACIONES_CONFIRMADAS'/);
-  assert.match(pdf,/const cuotas=exigible\?cronograma\.items:\[\]/);
+  const seleccion=pdf.match(/const cuotas=(exigible\|\|cierre\?cronograma\.items:\[\]);/);
+  assert.ok(seleccion);
+  const seleccionar=new Function('exigible','cierre','cronograma','return '+seleccion[1]);
+  const items=[{numero:1,estadoCalculado:'PAGADA'},{numero:2,estadoCalculado:'LIQUIDADA'}];
+  assert.deepEqual(seleccionar(false,null,{items}),[]);
+  assert.deepEqual(seleccionar(true,null,{items}),items);
+  assert.deepEqual(seleccionar(false,{}, {items}),items);
+  assert.match(pdf,/\{!exigible&&!cierre&&<Page/);
+  assert.match(pdf,/cierre\?'Financiamiento liquidado'/);
+  assert.match(pdf,/cierre\?soles\(0\):exigible\?soles\(saldo\.saldoFinanciamiento\)/);
+  assert.match(pdf,/cierre\.operacionesExtraordinarias\?\.map/);
+  assert.match(pdf,/cierre\.liquidacionConfirmada/);
+  assert.match(pdf,/cierre\.amortizacionConfirmada/);
+  const estado=pdf.match(/function etiquetaEstado\(c:CrmCuotaCronograma\):string\{([\s\S]*?)\n\}/);
+  assert.ok(estado);
+  const etiqueta=new Function('c',estado[1]);
+  assert.equal(etiqueta({estadoCalculado:'LIQUIDADA'}),'Liquidada');
+  assert.equal(etiqueta({estadoCalculado:'SUSTITUIDA'}),'Sustituida');
+  assert.equal(etiqueta({estadoCalculado:'PAGADA'}),'Pagada');
+  assert.match(modal,/\{exigible&&!cierre&&<SimuladorPrepago/);
   assert.match(pdf,/monto de cuota mensual/i);
   assert.match(pdf,/Saldo actual/);
   assert.match(pdf,/FilaCuota/);

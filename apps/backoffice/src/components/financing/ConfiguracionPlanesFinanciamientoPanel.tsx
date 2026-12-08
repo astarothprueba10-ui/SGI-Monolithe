@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import {useAuth} from '../../contexts/AuthContext';
+import {VerificacionHistoricaPanel} from './VerificacionHistoricaPanel';
 import { coreService } from '../../services/coreService';
 import type { ProyectoResponse } from '../../types/core';
 import {
@@ -7,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Alert } from '../ui/Feedback';
+import { formatTea, tasaEfectivaAnual } from '../../utils/financiamientoFrances';
 import { formatSoles } from '../../utils/financeMoney';
 import { SeguridadFinancieraTotpPanel } from './SeguridadFinancieraTotpPanel';
 import { PublicarPoliticaFinancieraPanel } from './PublicarPoliticaFinancieraPanel';
@@ -59,6 +62,7 @@ function valorInicial(p: PoliticaFinanciamientoActual): string {
 }
 
 export function ConfiguracionPlanesFinanciamientoPanel() {
+  const {can}=useAuth();
   const [datos, setDatos] = useState<PoliticaFinanciamientoActual | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -127,8 +131,8 @@ export function ConfiguracionPlanesFinanciamientoPanel() {
       detalle: datos.modoInicial === 'MINIMA' ? 'Inicial mínima, sin máximo general'
         : datos.modoInicial === 'RANGO' ? 'Rango permitido de inicial' : 'Monto fijo obligatorio',
       icono: WalletIcon },
-    { etiqueta: 'Tasa de interés', valor: `${datos.tasaNominalAnualPct}%`,
-      detalle: 'Tasa nominal anual · no es tasa efectiva anual', icono: PercentIcon },
+    { etiqueta: 'Tasa efectiva anual (TEA)', valor: `${formatTea(tasaEfectivaAnual(datos))}%`,
+      detalle: datos.tasaEfectivaAnualPct==null?`Equivalente de la TNA contractual ${datos.tasaNominalAnualPct}% · sin cambiar condiciones`:`TEA contractual · TEM ${formatTea(datos.tasaNominalAnualPct/12)}%`, icono: PercentIcon },
     { etiqueta: 'Número de cuotas', valor: `${datos.cuotasMin} – ${datos.cuotasMax}`,
       detalle: 'Cantidad mínima y máxima de cuotas', icono: ListOrderedIcon },
     { etiqueta: 'Vencimiento de separación',
@@ -206,5 +210,6 @@ export function ConfiguracionPlanesFinanciamientoPanel() {
 
     <SeguridadFinancieraTotpPanel />
     <HistorialPoliticasFinancierasPanel politica={datos} />
+    {can('finance.view')&&can('finance.edit')&&can('financing.configure')&&<VerificacionHistoricaPanel/>}
   </div>;
 }

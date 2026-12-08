@@ -9,17 +9,18 @@ import { EditarDatosCompradorModal } from './EditarDatosCompradorModal';
 import { crmBackend, type CrmReservaVigenteVenta, type CrmSaleValidationInput, type CrmDatosCompradorVenta, type CrmPreferenciaVentaLote } from '../../services/crmBackend';
 import type { LoteResponse } from '../../types/core';
 import { coreService } from '../../services/coreService';
-import { calcularVenta, validarInicialTotal, type CondicionesFrancesas } from '../../utils/financiamientoFrances';
+import { calcularVenta, validarInicialTotal, tasaEfectivaAnual, formatTea, type CondicionesFrancesas } from '../../utils/financiamientoFrances';
 import { formatSoles } from '../../utils/financeMoney';
 import { validarPagoVenta, type MetodoPagoVenta } from '../../utils/crmPagoVenta';
 
 type LoteVenta = {idLote:number;codigoLote:string;idProyecto:number;reserva:CrmReservaVigenteVenta|null};
+const hoyOperacion=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima'}).format(new Date());
 const creditoLote=(l:LoteVenta)=>Number(l.reserva?.montoReservaAplicable??0);
 const habilitado=(l:LoteVenta)=>!l.reserva||l.reserva.estado==='VIGENTE';
 type Draft = {
  lote:LoteVenta; precio:number; politica:CondicionesFrancesas;
  incluir:boolean; modalidad:'CONTADO'|'FINANCIADA'; inicial:string; cuotas:string;
- metodo:MetodoPagoVenta; referencia:string; archivo:File|null; idCuentaFinanciera:number|null;
+ metodo:MetodoPagoVenta; fechaOperacion:string; referencia:string; archivo:File|null; idCuentaFinanciera:number|null;
 };
 type Props = {
  idProspecto:number; reservas:CrmReservaVigenteVenta[]; directos:readonly LoteResponse[];
@@ -30,9 +31,11 @@ type Props = {
  observaciones:string; onBusy:(busy:boolean)=>void; onCompleted:()=>void;
 };
 const credito=(d:Draft)=>creditoLote(d.lote);
+const errorInicial=(d:Draft)=>!d.inicial.trim()?'Ingrese la inicial total.':validarInicialTotal(d.inicial,d.precio,credito(d),d.politica);
+const errorCuotas=(d:Draft)=>!d.cuotas.trim()||!Number.isInteger(Number(d.cuotas))||Number(d.cuotas)<d.politica.cuotasMin||Number(d.cuotas)>d.politica.cuotasMax?`La cantidad de cuotas debe ser de ${d.politica.cuotasMin} a ${d.politica.cuotasMax} meses.`:null;
 const resumen=(d:Draft)=>{
  try {
-  if(d.modalidad==='FINANCIADA'&&(!d.inicial.trim()||!d.cuotas.trim()||validarInicialTotal(d.inicial,d.precio,credito(d),d.politica)))return null;
+  if(d.modalidad==='FINANCIADA'&&(errorInicial(d)||errorCuotas(d)))return null;
   return calcularVenta(d.precio,credito(d),d.modalidad==='FINANCIADA'?Number(d.inicial):0,d.modalidad==='FINANCIADA'?Number(d.cuotas):0,d.politica);
  }catch{return null;}
 };
@@ -66,7 +69,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
    return {lote,precio,politica,incluir:guardada?.incluir??true,modalidad:guardada?.modalidad??(lote.reserva?'FINANCIADA':'CONTADO'),
     inicial:politica.modoInicial==='FIJA'?String(inicial):guardada?.inicial??String(inicial),
     cuotas:guardada?.cuotas??String(Math.max(politica.cuotasMin,Math.min(12,politica.cuotasMax))),
-    metodo:guardada?.metodo??'TRANSFERENCIA',referencia:'',archivo:null,idCuentaFinanciera:null} as Draft;
+    metodo:guardada?.metodo??'TRANSFERENCIA',fechaOperacion:'',referencia:'',archivo:null,idCuentaFinanciera:null} as Draft;
    })).then(d=>{if(activo)setDrafts(prev=>d.map(n=>{
     const anterior=prev.find(a=>a.lote.idLote===n.lote.idLote);
     if(!anterior||anterior.precio!==n.precio||anterior.politica.idPolitica!==n.politica.idPolitica||credito(anterior)!==credito(n)||anterior.lote.reserva?.estado!==n.lote.reserva?.estado)return n;
@@ -97,6 +100,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     if(!habilitado(d.lote))throw new Error(d.lote.codigoLote+': Finanzas debe aprobar la separación.');
     if(debe===null)throw new Error(d.lote.codigoLote+': revise la inicial y número de cuotas.');
     if(debe>0){
+     if(!d.fechaOperacion||d.fechaOperacion>hoyOperacion()||d.fechaOperacion<'2000-01-01')throw new Error(d.lote.codigoLote+': Declare la fecha real del comprobante.');
      if(!cuentasCompatibles(cuentasComerciales.cuentas,d.metodo).some(c=>c.idCuenta===d.idCuentaFinanciera))throw new Error(d.lote.codigoLote+': Seleccione una cuenta receptora compatible.');
      const e=validarPagoVenta(d.metodo,d.referencia,d.archivo?[d.archivo]:[]);if(e)throw new Error(d.lote.codigoLote+': '+e);
      const ref=d.referencia.trim().toUpperCase();if(ref&&refs.has(ref))throw new Error('No se puede reutilizar el número de operación de otro lote.');
@@ -139,7 +143,7 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
     return {...datos(d),creditoEsperado:credito(d),pagoEsperado:importe,
      datosComprador:{...confirmar.comprador,idProyectoInteres:d.lote.idProyecto},
      datosPago:{idPoliticaEsperada:d.politica.idPolitica,metodoPago:importe>0?d.metodo:'EFECTIVO' as const,
-      idCuentaFinanciera:importe>0?d.idCuentaFinanciera:null,numeroOperacion:importe>0?d.referencia.trim()||null:null,comprobantes}};
+      idCuentaFinanciera:importe>0?d.idCuentaFinanciera:null,fechaOperacion:importe>0?d.fechaOperacion:null,numeroOperacion:importe>0?d.referencia.trim()||null:null,comprobantes}};
    }));
    enviado=true;
    const r=await crmBackend.registrarVentasMultiples(ventas);
@@ -171,14 +175,21 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
    {d.incluir&&<>
     <label className="block text-xs font-medium">Modalidad<Select value={d.modalidad} onChange={e=>actualizar(id,{modalidad:e.target.value as Draft['modalidad'],archivo:null,referencia:''})}><option value="FINANCIADA">Financiada</option><option value="CONTADO">Al contado</option></Select></label>
     {d.modalidad==='FINANCIADA'&&<div className="grid grid-cols-2 gap-3">
-     <label className="text-xs font-medium">Inicial total (S/)<Input type="number" step="0.01" value={d.inicial} disabled={d.politica.modoInicial==='FIJA'} onChange={e=>actualizar(id,{inicial:e.target.value,archivo:null,referencia:''})}/></label>
-     <label className="text-xs font-medium">Cuotas ({d.politica.cuotasMin}–{d.politica.cuotasMax})<Input type="number" min={d.politica.cuotasMin} max={d.politica.cuotasMax} value={d.cuotas} onChange={e=>actualizar(id,{cuotas:e.target.value})}/></label>
-     <p className="col-span-2 text-xs text-brand-500">Tasa nominal anual: {d.politica.tasaNominalAnualPct}% · Política v{d.politica.version}</p>
+     <label className="min-w-0 text-xs font-medium">Inicial total (S/)
+       <Input type="number" step="0.01" min={Math.max(credito(d),Number(d.politica.modoInicial==='FIJA'?d.politica.inicialFija:d.politica.inicialMinima))} max={Math.min(d.precio-0.01,d.politica.modoInicial==='RANGO'&&d.politica.inicialMaxima!=null?d.politica.inicialMaxima:d.precio-0.01)} value={d.inicial} disabled={busy||d.politica.modoInicial==='FIJA'} aria-invalid={!!errorInicial(d)} className={errorInicial(d)?'border-red-500 bg-red-50 focus:border-red-600':''} onChange={e=>actualizar(id,{inicial:e.target.value,archivo:null,referencia:''})}/>
+       {errorInicial(d)?<span role="alert" className="mt-1 block text-xs font-semibold text-red-600">{errorInicial(d)}</span>:<span className="mt-1 block text-brand-500">Mínimo: {formatSoles(Math.max(credito(d),Number(d.politica.modoInicial==='FIJA'?d.politica.inicialFija:d.politica.inicialMinima)))}</span>}
+     </label>
+     <label className="min-w-0 text-xs font-medium">Cuotas ({d.politica.cuotasMin}–{d.politica.cuotasMax})
+       <Input type="number" step="1" min={d.politica.cuotasMin} max={d.politica.cuotasMax} value={d.cuotas} disabled={busy} aria-invalid={!!errorCuotas(d)} className={errorCuotas(d)?'border-red-500 bg-red-50 focus:border-red-600':''} onChange={e=>actualizar(id,{cuotas:e.target.value})}/>
+       {errorCuotas(d)&&<span role="alert" className="mt-1 block text-xs font-semibold text-red-600">{errorCuotas(d)}</span>}
+     </label>
+     <p className="col-span-2 text-xs text-brand-500">TEA: {formatTea(tasaEfectivaAnual(d.politica))}% · Política v{d.politica.version}</p>
      {r&&<div className="col-span-2 flex flex-wrap justify-between gap-2 rounded-lg bg-brand-50 p-3 text-xs"><span>Capital: <strong>{formatSoles(r.capitalFinanciado)}</strong></span><span>Cuota mensual: <strong>{formatSoles(r.cuotaMensual)}</strong></span><span>Intereses: <strong>{formatSoles(r.interesTotal)}</strong></span></div>}
     </div>}
     <div className="flex justify-between border-t border-brand-100 pt-2 text-sm"><strong>{d.modalidad==='FINANCIADA'?'Inicial adicional a pagar':'Saldo al contado'}</strong><strong>{debe===null?'—':formatSoles(debe)}</strong></div>
     {debe!==null&&debe>0&&<div className="space-y-2 rounded-lg border border-brand-100 p-3">
      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Método de pago<Select value={d.metodo} onChange={e=>actualizar(id,{metodo:e.target.value as MetodoPagoVenta,referencia:'',archivo:null,idCuentaFinanciera:null})}><option value="TRANSFERENCIA">Transferencia</option><option value="DEPOSITO">Depósito</option><option value="YAPE_PLIN">Yape / Plin</option><option value="EFECTIVO">Efectivo</option><option value="OTRO">Otro</option></Select></label><label className="text-xs font-medium">N.º de operación<Input maxLength={80} disabled={d.metodo==='EFECTIVO'} value={d.referencia} onChange={e=>actualizar(id,{referencia:e.target.value})}/></label></div>
+     <label className="block text-xs font-medium">Fecha bancaria del comprobante *<Input type="date" min="2000-01-01" max={hoyOperacion()} value={d.fechaOperacion} onChange={e=>actualizar(id,{fechaOperacion:e.target.value})} required disabled={busy}/></label>
      <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={d.metodo} valor={d.idCuentaFinanciera} onChange={v=>actualizar(id,{idCuentaFinanciera:v})} disabled={busy} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
       <label className="block text-xs font-semibold">Comprobante exclusivo de {d.lote.codigoLote} {d.metodo==='EFECTIVO'?'(opcional)':'*'}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" className="mt-2 block w-full text-xs" onChange={e=>{actualizar(id,{archivo:e.target.files?.[0]??null});e.target.value='';}}/></label>
      {d.archivo&&<div className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{d.archivo.name}</span><Button size="sm" variant="secondary" onClick={()=>actualizar(id,{archivo:null})}>Quitar</Button></div>}

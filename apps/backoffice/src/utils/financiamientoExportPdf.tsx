@@ -42,6 +42,8 @@ const fecha=(v?:string|null)=>{
 function etiquetaEstado(c:CrmCuotaCronograma):string{
   const e=c.estadoCalculado??c.estado;
   if(e==='ANULADA')return 'Anulada';
+  if(e==='LIQUIDADA')return 'Liquidada';
+  if(e==='SUSTITUIDA')return 'Sustituida';
   if(e==='PAGADA')return 'Pagada';
   if(c.cuotaAtrasada||e==='VENCIDA')return e==='PARCIAL'?'Parcial atrasada':'Vencida';
   if(e==='PARCIAL')return 'Parcial';
@@ -84,17 +86,18 @@ export function DocumentoFinanciamiento({plan,cronograma,saldo}:ExpedientePdf){
   const exigible=Boolean(plan.cuotasExigibles&&saldo.cuotasExigibles
     &&cronograma.tipoCronograma==='REGISTRADO'
     &&cronograma.fuenteEstados==='APLICACIONES_CONFIRMADAS');
-  const cuotas=exigible?cronograma.items:[];
-  const cuotaMensual=cuotas.find(c=>c.estadoCalculado!=='ANULADA')?.cuota;
+  const cierre=cronograma.prepago?.cierreLiquidacion;
+  const cuotas=exigible||cierre?cronograma.items:[];
+  const cuotaMensual=(!cierre?cuotas:[]).find(c=>c.estadoCalculado!=='ANULADA')?.cuota;
   const campos=[
     ['Código de lote',plan.lote],
     ['Precio base de venta',soles(plan.precioVenta)],
     ['Inicial pactada',soles(plan.inicialAdicional+plan.reservaAplicada)],
     ['Capital financiado',soles(plan.capitalFinanciado)],
-    ['Número de cuotas',plan.numeroCuotas],
-    ['Interés total',soles(plan.interesTotal)],
-    ['Total contractual en cuotas',soles(saldo.totalPlanCuotas??plan.totalCuotas)],
-    ['Saldo actual',exigible?soles(saldo.saldoFinanciamiento):'No exigible'],
+    ['Número de cuotas',cierre?cierre.cuotasPagadas+' de '+cierre.cantidadCuotas+' pagadas':plan.numeroCuotas],
+    ['Interés total',soles(cierre?.interesesPagados??plan.interesTotal)],
+    [cierre?'Total definitivo del financiamiento':'Total contractual en cuotas',soles(cierre?.totalFinanciamiento??saldo.totalPlanCuotas??plan.totalCuotas)],
+    ['Saldo actual',cierre?soles(0):exigible?soles(saldo.saldoFinanciamiento):'No exigible'],
     ['Separación acreditada',plan.reservaAplicada>0?'Sí':'No'],
     ['Monto de cuota mensual',cuotaMensual!==undefined?soles(cuotaMensual):'—'],
     ['Fecha de primera cuota',fecha(cronograma.fechaPrimeraCuota??plan.fechaPrimeraCuota)],
@@ -121,7 +124,7 @@ export function DocumentoFinanciamiento({plan,cronograma,saldo}:ExpedientePdf){
         </View>
         <View style={[styles.chip,{width:'32%'}]}>
           <Text style={styles.etiqueta}>Estado · Fecha de venta</Text>
-          <Text style={styles.valor}>{exigible?'Contrato vigente · cuotas exigibles':'Pendiente de formalización'} · {fecha(plan.fechaVenta)}</Text>
+          <Text style={styles.valor}>{cierre?'Financiamiento liquidado':exigible?'Contrato vigente · cuotas exigibles':'Pendiente de formalización'} · {fecha(plan.fechaVenta)}</Text>
         </View>
       </View>
       <Text style={styles.seccion}>Resumen de la financiación</Text>
@@ -132,11 +135,18 @@ export function DocumentoFinanciamiento({plan,cronograma,saldo}:ExpedientePdf){
         <Text style={styles.texto}>
           {exigible
             ?`Total abonado a cuotas confirmado: ${soles(saldo.abonadoCuotasConfirmado)}. Saldo de cuotas pendiente: ${soles(saldo.saldoFinanciamiento)}. El saldo puede variar al confirmarse nuevos pagos.`
-            :'Este plan aún no tiene cuotas exigibles. No se presenta un cronograma proyectado como deuda vencida o exigible.'}
+            :cierre?`Financiamiento liquidado: ${cierre.cuotasLiquidadas} cuotas extinguidas. Cuotas pagadas: ${soles(cierre.aplicadoCuotas)}. Amortización: ${soles(cierre.amortizacionConfirmada)}. Liquidación: ${soles(cierre.liquidacionConfirmada)}. Saldo: ${soles(0)}.`:'Este plan aún no tiene cuotas exigibles. No se presenta un cronograma proyectado como deuda vencida o exigible.'}
         </Text>
       </View>
       <Pie venta={plan.codigoVenta}/>
     </Page>
+    {cierre?.trazabilidadCompleta&&<Page size="A4" orientation="landscape" style={styles.pagina}>
+      <Text style={styles.seccion}>Conciliación del financiamiento · {plan.codigoVenta}</Text>
+      <Text style={styles.texto}>Pagos ordinarios a cuotas: {soles(cierre.aplicadoCuotas)}</Text>
+      {cierre.operacionesExtraordinarias?.map(op=><Text key={op.codigoPago} style={styles.texto}>{op.codigoPago} · {fecha(op.fecha)} · {op.modalidad==='REDUCIR_CUOTA'?'Amortización / reducir cuota':op.modalidad==='REDUCIR_PLAZO'?'Amortización / reducir plazo':'Liquidación anticipada'} · {soles(op.importe)}</Text>)}
+      <Text style={styles.valor}>Total definitivo: {soles(cierre.totalFinanciamiento)}</Text>
+      <Text style={styles.texto}>Las cuotas liquidadas no constituyen nuevos pagos individuales. Se cubren con la operación única de liquidación.</Text>
+    </Page>}
     {lotes.map((pagina,i)=><Page key={i} size="A4" orientation="landscape" style={styles.pagina}>
       <Text style={styles.marca}>MONOLITHE  /  CRONOGRAMA DE CUOTAS</Text>
       <Text style={[styles.seccion,{fontSize:16,marginTop:8,marginBottom:6}]}>Cuotas registradas · {plan.codigoVenta}</Text>
@@ -147,7 +157,7 @@ export function DocumentoFinanciamiento({plan,cronograma,saldo}:ExpedientePdf){
       {pagina.map(c=><FilaCuota key={c.numero} c={c}/>)}
       <Pie venta={plan.codigoVenta}/>
     </Page>)}
-    {!exigible&&<Page size="A4" orientation="landscape" style={styles.pagina}>
+    {!exigible&&!cierre&&<Page size="A4" orientation="landscape" style={styles.pagina}>
       <Text style={styles.seccion}>Cronograma de cuotas</Text>
       <View style={styles.nota}><Text style={styles.texto}>No hay cuotas exigibles registradas para esta operación. El cronograma se habilita tras la formalización contractual.</Text></View>
       <Pie venta={plan.codigoVenta}/>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {useLocation} from 'react-router-dom';
 import { RefreshCwIcon, EyeIcon, FileTextIcon, ArrowDownLeft, ArrowUpRight, Wallet, Clock, XCircle, Receipt, House, CalendarDays, CheckCircle, ChevronRight, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -23,10 +24,11 @@ import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from 
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
+import { AmortizacionesFinanzasPanel } from '../components/finance/AmortizacionesFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado'};
-const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar'};
+const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado',PREPAGOS:'Amortizaciones y liquidaciones'};
+const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar',AMORTIZACION_CUOTA:'Amortización · Reducir cuota',AMORTIZACION_PLAZO:'Amortización · Reducir plazo',LIQUIDACION_ANTICIPADA:'Liquidación anticipada'};
 const TAMANO_PAGINA=15;
 const hoyLima=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type==='year'||p.type==='month'||p.type==='day').reduce((a,p)=>({...a,[p.type]:p.value}),{} as Record<string,string>);
 const fechaHoy=()=>{const f=hoyLima();return f.year+'-'+f.month+'-'+f.day;};
@@ -35,7 +37,8 @@ const hora=(v:string|null|undefined)=>v?new Date(v).toLocaleTimeString('es-PE',{
 const opcionesIngresos=[
  {id:'separaciones',label:'Separaciones',description:'Comprobantes y conciliación',icon:House},
  {id:'ventas',label:'Ventas',description:'Iniciales y pagos al contado',icon:Receipt},
- {id:'cuotas',label:'Cuotas',description:'Cobros y vencimientos',icon:CalendarDays}
+ {id:'cuotas',label:'Cuotas',description:'Cobros y vencimientos',icon:CalendarDays},
+ {id:'amortizaciones',label:'Amortizaciones',description:'Atención y diagnóstico',icon:Wallet}
 ] as const;
 const esEfectivo=(metodo:string|null)=>metodo?.trim().toLocaleLowerCase('es-PE')==='efectivo';
 const estados:Record<string,string>={TODOS:'Todos los estados',CONFIRMADO:'Confirmado',REGISTRADO:'En revisión',RECHAZADO:'Rechazado',SIN_EFECTO:'Sin efecto',DEVUELTO:'Devuelto',DEVUELTO_PARCIAL:'Devuelto parcialmente',RETENIDO:'Retenido',LIQUIDACION_ASOCIADA:'Liquidación asociada'};
@@ -47,6 +50,8 @@ export function Finance() {
   const {can}=useAuth();
   const [tab,setTab]=useState('movimientos');
   const [subtab,setSubtab]=useState('separaciones');
+  const location=useLocation();
+  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
   const [direccion,setDireccion]=useState('TODOS');
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
@@ -199,10 +204,10 @@ export function Finance() {
         {!invalido&&cargando&&<p className="p-5 text-sm text-brand-500">Consultando movimientos…</p>}
         {!invalido&&!cargando&&!error&&datos?.total===0&&<EmptyState title="Sin movimientos" description="No hay movimientos registrados para los filtros seleccionados."/>}
         {!invalido&&!cargando&&!error&&Boolean(datos?.total)&&
-          <Table showOverflowHint={false} columnWidths={[145,215,165,230,135,155,115,125,80]}
+          <Table showOverflowHint={false} columnWidths={[165,215,190,230,135,155,115,125,80]}
             head={<><TH>Fecha</TH><TH>Movimiento / persona</TH><TH>Concepto</TH><TH>Proyecto / lote</TH><TH>Método</TH><TH>Cuenta financiera</TH><TH align="right">Importe</TH><TH>Estado</TH><TH>Detalle</TH></>}>
             {datos?.items.map(item=><TR key={item.claveFila??item.idPago}>
-              <TD className="whitespace-nowrap">{fecha(item.estadoPresentacion==='RECHAZADO'?item.fechaOrdenHora??item.fechaOperacion:item.fechaOperacion)}<span className="block text-xs text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):item.estadoPresentacion==='RECHAZADO'?'Rechazo '+hora(item.fechaOrdenHora??item.fechaOperacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
+              <TD className="whitespace-normal align-top leading-tight">{fecha(item.estadoPresentacion==='RECHAZADO'?item.fechaOrdenHora??item.fechaOperacion:item.fechaOperacion)}<span className="mt-1 block whitespace-normal break-words text-xs leading-relaxed text-brand-500">{item.fechaConfirmacion?'Confirm. '+(fecha(item.fechaConfirmacion)!==fecha(item.fechaOperacion)?fecha(item.fechaConfirmacion)+' ':'')+hora(item.fechaConfirmacion):item.estadoPresentacion==='RECHAZADO'?'Rechazo '+hora(item.fechaOrdenHora??item.fechaOperacion):'Registro '+hora(item.fechaOperacion)}</span></TD>
               <TD><span className="block break-all font-semibold text-brand-900">{item.origen==='DECLARADO_VENTA'?'Pendiente de conciliación':item.codigoVisible??item.codigo}</span><span className="block text-xs text-brand-500">{item.cliente??(item.direccion==='EGRESO'?'Beneficiario no vinculado':'Cliente no vinculado')}</span></TD>
               <TD><span className="block">{nombresConcepto[item.concepto]??catalogo.egresos.find(c=>c.codigo===item.concepto)?.nombre??item.concepto}</span>{(item.venta??item.reserva)&&<span className="block text-xs text-brand-500">{item.venta??item.reserva}</span>}</TD>
               <TD><span className="block font-medium text-brand-900">{item.proyecto??'—'}</span><span className="block text-xs text-brand-500">{item.lote??'—'}</span></TD>
@@ -230,9 +235,7 @@ export function Finance() {
             ['Método de pago',detalle.metodoPago],[detalle.direccion==='EGRESO'?'Cuenta de origen':'Cuenta receptora',detalle.cuentaReceptora],
             ['N.º operación',esEfectivo(detalle.metodoPago)?'No aplica':detalle.referencia],
             [detalle.estadoPresentacion==='RECHAZADO'?'Fecha de rechazo':detalle.origen==='DECLARADO_VENTA'?'Fecha de registro':'Fecha de operación',fecha(detalle.estadoPresentacion==='RECHAZADO'?detalle.fechaOrdenHora??detalle.fechaOperacion:detalle.fechaOperacion)],['Fecha de confirmación',detalle.fechaConfirmacion?fecha(detalle.fechaConfirmacion)+' '+hora(detalle.fechaConfirmacion):'—'],
-            ...(detalle.direccion==='EGRESO'?[]:[[detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante]]),
-            ...(detalle.codigoVisible&&detalle.codigoVisible!==detalle.codigo?[['Código original del pago',detalle.codigo]]:[]),
-            ...(detalle.comprobanteVisible&&detalle.comprobanteVisible!==detalle.comprobante?[['Código original del voucher',detalle.comprobante]]:[])
+            ...(detalle.direccion==='EGRESO'?[]:[[detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante]])
           ].map(([label,value])=><div key={label} className="min-w-0 border-b border-brand-100 pb-2"><dt className="text-xs text-brand-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-brand-900">{value??'—'}</dd></div>)}
         </dl>
         {((detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo))||(detalle.idSolicitud&&detalle.idEvidencia&&can('annulments.view')))?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible para consulta con los permisos actuales.</p>}
@@ -240,7 +243,7 @@ export function Finance() {
     </Modal>
     {tab==='ingresos'&&<Gate permission="finance.view">
       <div className="mb-4"><h2 className="mb-3 text-sm font-semibold text-brand-900">Gestión de ingresos</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Gestión de ingresos">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Gestión de ingresos">
           {opcionesIngresos.map(o=>{const Icon=o.icon;const activa=subtab===o.id;return <button key={o.id} type="button" aria-pressed={activa} onClick={()=>setSubtab(o.id)} className={'flex items-center gap-3 rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 '+(activa?'border-brand-900 bg-brand-900 text-white':'border-brand-100 bg-white text-brand-900 hover:border-brand-300')}>
             <span className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg '+(activa?'bg-white/10 text-white':'bg-blue-50 text-blue-700')}><Icon className="h-5 w-5" aria-hidden="true"/></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{o.label}</span><span className={'mt-1 block text-xs '+(activa?'text-brand-200':'text-brand-400')}>{o.description}</span></span>
@@ -249,6 +252,7 @@ export function Finance() {
         </div>
       </div>
       {subtab==='separaciones'&&<SeparacionesFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='ventas'&&<VentasFinanzasPanel onCambio={actualizarResumen}/>}{subtab==='cuotas'&&<CuotasFinanzasPanel onCambio={actualizarResumen}/>}
+      {subtab==='amortizaciones'&&<AmortizacionesFinanzasPanel/>}
     </Gate>}
 
   </div>;

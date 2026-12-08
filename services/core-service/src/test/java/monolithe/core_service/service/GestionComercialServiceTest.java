@@ -101,7 +101,7 @@ class GestionComercialServiceTest {
         when(lotes.findAllById(List.of(1L,2L))).thenReturn(List.of(lote,protegido));
         BigDecimal valor=BigDecimal.valueOf(28000);
         when(simulacion.evaluar(any(),eq(lote),eq("PEN"),any(),any())).thenReturn(
-            new SimulacionComercialResponse(1,1L,"L1","DISPONIBLE","Z-A","E1","REGULAR","PEN",LocalDate.now(),
+            new SimulacionComercialResponse(1,1L,"L1","DISPONIBLE","Z-A","E1","REGULAR","PEN",LocalDate.now(java.time.ZoneId.of("America/Lima")),
                 "SIMULADO","",valor,BigDecimal.ZERO,BigDecimal.ZERO,valor));
         when(repo.registrarPrecio(any(),eq(1))).thenReturn(21L);
         var nueva=new Tarifa("Z-A","E1","PEN",TipoTarifa.MONTO_FIJO,valor,LocalDate.of(2020,1,1),null);
@@ -137,7 +137,7 @@ class GestionComercialServiceTest {
         var lote=mock(Lote.class);
         when(lotes.findById(1L)).thenReturn(Optional.of(lote));
         when(simulacion.evaluar(any(),eq(lote),eq("PEN"),any(),any())).thenReturn(
-            new SimulacionComercialResponse(1,1L,"L1","DISPONIBLE","Z-A","E2","REGULAR","PEN",LocalDate.now(),
+            new SimulacionComercialResponse(1,1L,"L1","DISPONIBLE","Z-A","E2","REGULAR","PEN",LocalDate.now(java.time.ZoneId.of("America/Lima")),
                 "SIMULADO","",BigDecimal.valueOf(27000),BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.valueOf(27000)));
         when(repo.registrarPrecio(any(),eq(1))).thenReturn(21L);
         var r=service.guardarAsignacion(proyecto,actor,new GestionComercialDto.CambioAsignacion(10L,"lotes",1L,"E2"));
@@ -159,13 +159,13 @@ class GestionComercialServiceTest {
             List.of("D","A","B","C","E","AB","ABC","AE"),List.of("PEN"));
         var req=new GestionComercialDto.CambioMatriz(10L,BigDecimal.valueOf(26000),
             Map.of("A",BigDecimal.valueOf(3000),"B",BigDecimal.valueOf(2000),"C",BigDecimal.valueOf(1000),"E",BigDecimal.valueOf(4000)),
-            LocalDate.now(),null);
+            LocalDate.now(java.time.ZoneId.of("America/Lima")),null);
         var tarifas=MatrizRecargosComercial.generar(catalogo,req);
         assertEquals(16,tarifas.size());
         assertEquals(BigDecimal.valueOf(33000),tarifas.stream().filter(t->t.codigoZona().equals("AE")).findFirst().orElseThrow().valor());
         assertEquals(BigDecimal.valueOf(32000),tarifas.stream().filter(t->t.codigoZona().equals("ABC")).findFirst().orElseThrow().valor());
         assertThrows(ReglaNegocioException.class,()->MatrizRecargosComercial.generar(catalogo,
-            new GestionComercialDto.CambioMatriz(10L,BigDecimal.valueOf(26000),Map.of("A",BigDecimal.ZERO),LocalDate.now(),null)));
+            new GestionComercialDto.CambioMatriz(10L,BigDecimal.valueOf(26000),Map.of("A",BigDecimal.ZERO),LocalDate.now(java.time.ZoneId.of("America/Lima")),null)));
     }
 
     @Test void sincronizaEtapaYaSeleccionadaConLotePendienteDeLiberar() {
@@ -185,7 +185,7 @@ class GestionComercialServiceTest {
         return new ConfiguracionProyectoResponse(1,datos,List.of(),List.of(),List.of("D","A","B","AB"),List.of("PEN"));
     }
     private GestionComercialDto.CambioMatriz matriz(long revision,long base,String alcance,String etapa){
-        return new GestionComercialDto.CambioMatriz(revision,BigDecimal.valueOf(base),Map.of("A",BigDecimal.valueOf(2000),"B",BigDecimal.valueOf(1500)),LocalDate.now(),null,alcance,etapa);
+        return new GestionComercialDto.CambioMatriz(revision,BigDecimal.valueOf(base),Map.of("A",BigDecimal.valueOf(2000),"B",BigDecimal.valueOf(1500)),LocalDate.now(java.time.ZoneId.of("America/Lima")),null,alcance,etapa);
     }
     private void iniciarMatrizComun(){
         var c=catalogoSinLotes();

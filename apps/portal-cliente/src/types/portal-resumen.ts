@@ -1,3 +1,4 @@
+import type {ResumenPrepago} from './portal-prepago';
 /** Respuesta segura de /api/core/portal-cliente/resumen (5.4.1). */
 export interface PortalProximaCuota {
   idCuota: number;
@@ -18,12 +19,17 @@ export interface PortalFinanciamientoReal {
   capitalFinanciado: number;
   interesTotalPactado: number;
   tasaInteresMensualPct: number;
+  tceaReferencialPct?: number | null;
+  tceaIncluyeOtrosCargos?: boolean;
+  tasaEfectivaAnualPct?: number | null;
+  tipoTasaContractual?: 'TEA' | 'TNA' | 'NO_VERIFICADA';
   totalCuotasPactado: number;
   saldoInicial: number;
   saldoCuotas: number;
   totalAplicadoCuotas: number;
   saldoTotal: number;
   proximaCuota: PortalProximaCuota | null;
+  prepago?: ResumenPrepago;
 }
 export interface PortalOperacionReal {
   id_venta: number;
@@ -39,7 +45,11 @@ export interface PortalOperacionReal {
   etapa: string | null;
   area_m2: number;
   precio_venta: number;
+  modalidad?: string;
+  pago_contado_completo?: boolean;
+  monto_contado_acreditado?: number | null;
   financiamiento: PortalFinanciamientoReal | null;
+  prepago?: ResumenPrepago;
 }
 export interface PortalResumenReal {
   cliente: {nombreMostrar: string};

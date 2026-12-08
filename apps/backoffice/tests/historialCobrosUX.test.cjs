@@ -52,8 +52,8 @@ test('códigos visibles conservan referencias históricas y no simulan pagos',()
   assert.match(ui,/Pendiente de conciliación/);
   assert.doesNotMatch(ui,/>Declarado<\/span>/);
   assert.match(ui,/item.codigoVisible\?\?item.codigo/);
-  assert.match(ui,/Código original del pago/);
-  assert.match(ui,/Código original del voucher/);
+  assert.doesNotMatch(ui,/Código original del pago/);
+  assert.doesNotMatch(ui,/Código original del voucher/);
   const root=path.resolve(__dirname,'../../..');
   const sql=fs.readFileSync(path.join(root,'database/migrations/179_fin_historial_nomenclatura_visible_v1.sql'),'utf8');
   assert.match(sql,/CASE WHEN c\."idPago" IS NOT NULL THEN 'PAG-'/);

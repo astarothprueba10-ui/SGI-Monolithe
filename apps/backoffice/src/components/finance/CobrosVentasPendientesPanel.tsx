@@ -1,7 +1,7 @@
-import { HistorialVentasRechazadas } from './HistorialVentasRechazadas';
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
-import { useEffect, useState } from 'react';
-import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {useLocation} from 'react-router-dom';
+import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon, ArrowLeftIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
@@ -18,6 +18,13 @@ import { moneySeparacion as currency } from './separacionesFinanceFormat';
 import { Pagination } from '../ui/Pagination';
 import { FiltrosSeparacion,useFiltrosSeparacion } from './FiltrosSeparacion';
 const PAGE_SIZE=15;
+const vistas=[{id:'TODOS',label:'Todas las ventas'},{id:'PENDIENTES',label:'Por verificar y conciliar'},{id:'CONCILIADAS',label:'Ventas conciliadas'},{id:'RECHAZADAS',label:'Ventas rechazadas'}] as const;
+type Vista=typeof vistas[number]['id'];
+const cerrado=(v:CrmCobroVentaPendiente)=>v.estadoFinanciero==='CONCILIADA'||v.estadoFinanciero==='RECHAZADA';
+const estadoVenta=(v:CrmCobroVentaPendiente)=>v.estadoFinanciero==='CONCILIADA'?'Conciliada':v.estadoFinanciero==='RECHAZADA'?'Rechazada':v.subsanacionPendiente?'Observada':v.estadoRevision==='APROBADO'?'Por conciliar':v.subsanado?'Subsanada':'Por verificar';
+const estiloVenta=(v:CrmCobroVentaPendiente)=>v.estadoFinanciero==='CONCILIADA'?'bg-emerald-50 text-emerald-700':v.estadoFinanciero==='RECHAZADA'||v.subsanacionPendiente?'bg-rose-50 text-rose-700':v.subsanado?'bg-violet-50 text-violet-700':v.estadoRevision==='APROBADO'?'bg-sky-50 text-sky-800':'bg-amber-50 text-amber-800';
+const tipoCuentaVenta=(m:string)=>{const x=m.toLocaleLowerCase('es-PE');return x==='efectivo'?'CAJA':x.includes('yape')||x.includes('plin')?'BILLETERA_DIGITAL':x.includes('depósito')||x.includes('deposito')||x.includes('transferencia')?'BANCO':null;};
+
 
 type Accion = 'APROBAR' | 'OBSERVAR' | 'CONCILIAR';
 const fecha = (value: string) =>
@@ -28,6 +35,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   const { can } = useAuth();
   const filtros=useFiltrosSeparacion();
   const [tipoAbono,setTipoAbono]=useState('TODOS');
+  const [vista,setVista]=useState<Vista>('TODOS');
   const [busqueda,setBusqueda] = useState('');
   const [consulta,setConsulta] = useState('');
   const [pagina,setPagina] = useState(1);
@@ -50,6 +58,9 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   const [abriendo,setAbriendo] = useState<number|null>(null);
   const [evidenciaObservacion,setEvidenciaObservacion]=useState<File|null>(null);
   const [detalleVenta,setDetalleVenta]=useState<CrmCobroVentaPendiente|null>(null);
+  const location=useLocation(),avisoAbierto=useRef('');
+  useEffect(()=>{const p=new URLSearchParams(location.search),codigo=p.get('codigo');if(p.get('subtab')==='ventas'&&codigo&&/^VTA-[A-Z0-9-]+$/.test(codigo)){setBusqueda(codigo);setConsulta(codigo);setPagina(1);setVista('TODOS');setTipoAbono('TODOS');setDetalleVenta(null);}},[location.key,location.search]);
+  useEffect(()=>{const id=Number(new URLSearchParams(location.search).get('venta'));if(!id||avisoAbierto.current===location.key||cargando||!datos)return;const venta=datos.items.find(x=>x.idVenta===id);if(venta){avisoAbierto.current=location.key;setDetalleVenta(venta);}},[location.key,location.search,datos,cargando]);
   const [historialObservaciones,setHistorialObservaciones]=useState<CrmObservacionCobroVenta[]>([]);
   const [errorObservaciones,setErrorObservaciones]=useState('');
   const [cargandoObservaciones,setCargandoObservaciones]=useState(false);
@@ -107,14 +118,14 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
     setRevisados([]);setRevisadosDocumentos([]);
     setCargando(true);
     setError(null);
-    void crmBackend.listarCobrosVentasPendientes({busqueda:consulta,pagina,tamano:PAGE_SIZE,idProyecto:filtros.proyecto||undefined,idCuenta:filtros.cuenta||undefined,tipoAbono,metodo:filtros.metodo,desde:filtros.desde||undefined,hasta:filtros.hasta||undefined})
+    void crmBackend.listarCobrosVentasPendientes({vista,busqueda:consulta,pagina,tamano:PAGE_SIZE,idProyecto:filtros.proyecto||undefined,idCuenta:filtros.cuenta||undefined,tipoAbono,metodo:filtros.metodo,desde:filtros.desde||undefined,hasta:filtros.hasta||undefined})
       .then(res=>{if(vigente){filtros.setProyectos(res.proyectos??[]);filtros.setCuentas(res.cuentasFiltro??[]);setDatos(res);if(pagina>res.paginas)setPagina(Math.max(1,res.paginas));}})
       .catch(err=>{
         if(vigente){setDatos(null);setError(mensajeError(err));}
       })
       .finally(()=>{if(vigente)setCargando(false);});
     return ()=>{vigente=false;};
-  },[consulta,pagina,revision,filtros.proyecto,tipoAbono,filtros.metodo,filtros.desde,filtros.hasta,filtros.cuenta,filtros.invalido]);
+  },[vista,consulta,pagina,revision,filtros.proyecto,tipoAbono,filtros.metodo,filtros.desde,filtros.hasta,filtros.cuenta,filtros.invalido]);
   useEffect(()=>{
     let vigente=true;
     void crmBackend.cuentasReceptorasVenta()
@@ -198,7 +209,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   )=>{
     setDetalleDocumento({venta,desglose,accion});setArchivosAbiertos(null);
     setMotivo('');setEvidenciaObservacion(null);setConfirmado(false);setIdCuenta(venta.idCuentaDeclarada?String(venta.idCuentaDeclarada):'');
-    setFechaOperacion('');setObservaciones('');setReferencia(desglose.numeroOperacion??'');
+    setFechaOperacion(venta.fechaOperacionDeclarada??'');setObservaciones('');setReferencia(desglose.numeroOperacion??'');
   };
   const enviarDetalle=async()=>{
     if(!detalleDocumento||procesando||!confirmado||!can('finance.edit'))return;
@@ -210,7 +221,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('La observación requiere un motivo de al menos 10 caracteres.');return;
     }
-    if(accion!=='OBSERVAR'&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(
+    if(accion!=='OBSERVAR'&&(!venta.idCuentaDeclarada||!venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(
       venta.metodoPago!=='Efectivo'&&!desglose.numeroOperacion
     ))){
       toast.error('Se requiere cuenta, fecha y referencia bancaria configurada.');return;
@@ -258,6 +269,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   const enviar=async()=>{
     if(!seleccion||procesando||!can('finance.edit'))return;
     const esConciliar=accion!=='OBSERVAR';
+    if(esConciliar&&(!seleccion.idCuentaDeclarada||!seleccion.fechaOperacionDeclarada)){toast.error('Faltan datos originales. Solicita subsanación a Comercial.');return;}
     if(esConciliar&&seleccion.subsanacionPendiente){toast.error('Comercial debe subsanar el comprobante antes de aprobar.');return;}
     if(!confirmado){toast.error('Confirma que revisaste los datos de esta decisión.');return;}
     if(accion==='APROBAR'&&!revisados.includes(seleccion.idVenta)){
@@ -266,7 +278,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('Registra un motivo de observación de al menos 10 caracteres.');return;
     }
-    if(esConciliar&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(seleccion.metodoPago!=='Efectivo'&&!referencia.trim()))){
+    if(esConciliar&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion.metodoPago!=='Efectivo'&&!referencia.trim()))){
       toast.error('Selecciona una cuenta real, fecha y referencia bancaria.');return;
     }
     setProcesando(true);
@@ -283,15 +295,16 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
         toast.success('Observación registrada: el cobro continúa pendiente');
       }
       setSeleccion(null);
-      setRevision(n=>n+1);onCambio?.();
+      setRevision(n=>n+1);onCambio?.();window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));
     }catch(e){toast.error('No se pudo completar la operación',{description:mensajeError(e)});}
     finally{setProcesando(false);}
   };
 
   return <div className="space-y-4">
+    <Card><CardHeader title="Control financiero de ventas" description="Consulta el historial de iniciales y contado, y revisa los comprobantes sin perder las operaciones conciliadas o rechazadas."/><div className="space-y-3 px-5 py-4"><div className="flex flex-wrap gap-2" role="group" aria-label="Estados de ventas">{vistas.map(v=><button type="button" key={v.id} aria-pressed={vista===v.id} onClick={()=>{setVista(v.id);setPagina(1);}} className={'rounded-md border px-3 py-2 text-xs font-medium '+(vista===v.id?'border-brand-900 bg-brand-900 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{v.label}</button>)}</div><p className="text-xs text-brand-500">Las ventas conciliadas y rechazadas se conservan para consulta y auditoría.</p></div></Card>
     <Card>
-      <CardHeader title="Cobros de ventas pendientes"
-        description="Aprueba y concilia iniciales y contado tras verificar el ingreso."
+      <CardHeader title={vistas.find(v=>v.id===vista)?.label??'Ventas'}
+        description="Consulta el estado de cada cobro y su expediente."
 
       />
       <div className="p-4">
@@ -318,7 +331,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       {error && <div className="p-4"><Alert tone="danger" title="No se pudo consultar la bandeja">{error}</Alert></div>}
       {cargando && <p className="p-5 text-sm text-brand-500">Consultando pagos de ventas…</p>}
       {!cargando && !error && datos?.total===0 &&
-        <EmptyState title="Sin cobros pendientes" description="No existen operaciones por revisar o conciliar para esta búsqueda."/>}
+        <EmptyState title="Sin ventas en esta sección" description="No existen operaciones para los filtros seleccionados."/>}
       {!cargando && !error && Boolean(datos?.total) &&
         <Table showOverflowHint={false} columnWidths={[90,180,170,210,110,130,150,110,115,88]} head={<>
           <TH>Fecha</TH><TH>Venta / contrato</TH><TH>Comprador</TH><TH>Proyecto / lote</TH>
@@ -331,32 +344,32 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
             <TD><p>{item.proyecto}</p><p className="text-xs text-brand-500">{item.codigoLote}</p></TD>
             <TD>{item.tipoAbono==='INICIAL'?'Inicial financiada':'Contado'}</TD>
             <TD>{item.metodoPago}</TD><TD>{item.cuentaReceptora??'Sin cuenta registrada'}</TD>
-            <TD align="right" className="whitespace-nowrap font-semibold tabular-nums">{currency(item.montoPendiente)}</TD>
-            <TD><span className={'inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium '+(item.estadoRevision==='APROBADO'?'bg-sky-50 text-sky-800':item.subsanacionPendiente===true?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{item.estadoRevision==='APROBADO'?'Por conciliar':item.subsanacionPendiente===true?'Observado':'Por verificar'}</span></TD>
+            <TD align="right" className="whitespace-nowrap font-semibold tabular-nums">{currency(cerrado(item)?item.montoOriginal:item.montoPendiente)}</TD>
+            <TD><span className={'inline-flex rounded-full px-2 py-1 text-xs font-medium '+estiloVenta(item)}>{estadoVenta(item)}</span></TD>
             <TD align="center"><IconButton icon={EyeIcon} label="Ver detalle del cobro" className="border-brand-200 bg-white text-brand-700" onClick={()=>setDetalleVenta(item)}/></TD>
           </TR>)}
         </Table>}
       {datos&&!cargando&&!error&&<Pagination page={pagina} pageSize={PAGE_SIZE} total={datos.total} onPageChange={setPagina}/>}
 
     </Card>
-    <HistorialVentasRechazadas revision={revision}/>
 
-    <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-xl"
+    <Modal open={detalleVenta!==null} onClose={()=>setDetalleVenta(null)} width="max-w-3xl"
       title="Detalle del cobro" description={detalleVenta?.codigoVenta}
-      footer={<div className="flex flex-wrap items-center justify-end gap-2">
-        <Button variant="secondary" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>
-        {detalleVenta&&can('finance.edit')&&detalleVenta.estadoRevision==='PENDIENTE'&&detalleVenta.comprobantes<=1&&<>
+      footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">
+        {detalleVenta&&!cerrado(detalleVenta)&&can('finance.edit')&&detalleVenta.estadoRevision==='PENDIENTE'&&detalleVenta.comprobantes<=1&&<>
           <Button variant="secondary" icon={AlertTriangleIcon} onClick={()=>empezar(detalleVenta,'OBSERVAR')}>Observar</Button>
           {detalleVenta.comprobantes===1&&!detalleVenta.subsanacionPendiente&&<Button variant="primary" icon={CheckCircle2Icon} onClick={()=>empezar(detalleVenta,'APROBAR')}>Aprobar y conciliar</Button>}
         </>}
-        {detalleVenta&&can('finance.edit')&&can('sales.scope_all')&&detalleVenta.estadoVenta==='PENDIENTE'&&detalleVenta.estadoContrato==='PENDIENTE_FIRMA'&&!detalleVenta.comprobantesConciliados&&!detalleVenta.comprobantesAprobados&&<Button variant="danger" icon={XCircleIcon} onClick={()=>{setRechazo(detalleVenta);setMotivoRechazo('');setConfirmarRechazo(false);setDetalleVenta(null);}}>Rechazar venta</Button>}
-        {detalleVenta&&can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
+        {detalleVenta&&!cerrado(detalleVenta)&&can('finance.edit')&&can('sales.scope_all')&&detalleVenta.estadoVenta==='PENDIENTE'&&detalleVenta.estadoContrato==='PENDIENTE_FIRMA'&&!detalleVenta.comprobantesConciliados&&!detalleVenta.comprobantesAprobados&&<Button variant="danger" icon={XCircleIcon} onClick={()=>{setRechazo(detalleVenta);setMotivoRechazo('');setConfirmarRechazo(false);setDetalleVenta(null);}}>Rechazar venta</Button>}
+        {detalleVenta&&!cerrado(detalleVenta)&&can('finance.edit')&&detalleVenta.estadoRevision==='APROBADO'&&detalleVenta.comprobantes===1&&
           <Button variant="primary" icon={CheckCircle2Icon} disabled={!cuentas?.cuentas.length} onClick={()=>empezar(detalleVenta,'CONCILIAR')}>Conciliar cobro</Button>}
+        <Button variant="secondary" className="sm:ml-3" onClick={()=>setDetalleVenta(null)}>Cerrar</Button>
       </div>}>
       {detalleVenta&&<div className="space-y-4">
-        <p className="text-sm font-semibold text-brand-900">{currency(detalleVenta.montoPendiente)} · {detalleVenta.metodoPago}</p>
+        <p className="text-sm font-semibold text-brand-900">{currency(cerrado(detalleVenta)?detalleVenta.montoOriginal:detalleVenta.montoPendiente)} · {detalleVenta.metodoPago}</p>
         <p className="text-xs text-brand-600">Cuenta receptora: {detalleVenta.cuentaReceptora??'Sin cuenta registrada'}</p>
-        <p className="text-xs text-brand-600">Revisión: {detalleVenta.estadoRevision==='APROBADO'?'Aprobación histórica · pendiente de conciliación':detalleVenta.subsanacionPendiente===true?'Observado':'Por verificar'}</p>
+        <p className="text-xs text-brand-600">Revisión: {estadoVenta(detalleVenta)}</p>
+        {detalleVenta.motivoRechazo&&<Alert tone="danger" title="Motivo de rechazo">{detalleVenta.motivoRechazo}</Alert>}
         {detalleVenta.subsanacionPendiente===true&&detalleVenta.observacion&&<p className="text-xs text-amber-800 break-words">{detalleVenta.observacion}</p>}
         {detalleVenta.subsanacionPendiente&&<Alert tone="warning" title="Pendiente de subsanación">Comercial debe corregir el comprobante observado desde el expediente de venta antes de aprobarlo.</Alert>}
         {detalleVenta.comprobantes===0?<p className="text-sm text-amber-800">Venta sin comprobante original. No se puede aprobar el cobro.</p>:
@@ -546,7 +559,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       footer={<>
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setDetalleDocumento(null)}>Cancelar</Button>
-        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion!=='OBSERVAR'&&!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)))}
+        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion==='OBSERVAR'?motivo.trim().length<10:!detalleDocumento?.venta.idCuentaDeclarada||!detalleDocumento?.venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta(detalleDocumento?.venta.metodoPago??'')&&c.idCuenta===detalleDocumento?.venta.idCuentaDeclarada))}
           onClick={()=>void enviarDetalle()}>
           {procesando?'Procesando…':'Confirmar decisión'}
         </Button>
@@ -563,17 +576,17 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
           </p>
           <label className="block text-xs font-semibold text-brand-700">
             Cuenta receptora real
-            <Select className="mt-1" value={idCuenta} disabled={Boolean(detalleDocumento.venta.idCuentaDeclarada)}
+            <Select className="mt-1" value={idCuenta} disabled
               onChange={e=>setIdCuenta(e.target.value)}>
               <option value="">Seleccionar cuenta…</option>
-              {cuentas?.cuentas.map(c=><option key={c.idCuenta} value={c.idCuenta}>
+              {cuentas?.cuentas.filter(c=>c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)).map(c=><option key={c.idCuenta} value={c.idCuenta}>
                 {c.nombre} · {c.codigo} ({c.tipo})
               </option>)}
             </Select>
           </label>
           <label className="block text-xs font-semibold text-brand-700">
             Fecha efectiva de operación
-            <Input className="mt-1" type="date" value={fechaOperacion}
+            <Input className="mt-1" type="date" value={fechaOperacion} readOnly
               max={new Date().toISOString().slice(0,10)}
               onChange={e=>setFechaOperacion(e.target.value)}/>
           </label>
@@ -616,9 +629,9 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       description={seleccion ? `${seleccion.codigoVenta} · ${currency(seleccion.montoPendiente)}` : undefined}
       footer={<>
         <Button variant="secondary" disabled={procesando}
-          onClick={()=>setSeleccion(null)}>Cancelar</Button>
-        <Button variant="primary" disabled={procesando||!confirmado||(
-          accion!=='OBSERVAR'&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
+          onClick={()=>{setDetalleVenta(seleccion);setSeleccion(null);}} icon={ArrowLeftIcon}>Volver</Button>
+        <Button variant="primary" disabled={procesando||!confirmado||(accion==='OBSERVAR'&&motivo.trim().length<10)||(
+          accion!=='OBSERVAR'&&(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
           {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar y conciliar':'Guardar observación'}
         </Button>
@@ -626,24 +639,26 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       <div className="space-y-4">
         {accion!=='OBSERVAR'?<>
           {seleccion?.idComprobante&&<Button variant="secondary" icon={EyeIcon} disabled={abriendo===seleccion.idVenta} onClick={()=>void abrirArchivo(seleccion)}>Ver comprobante original</Button>}
+          {seleccion?.estadoRevision==='PENDIENTE'&&<Button variant="secondary" icon={AlertTriangleIcon} disabled={procesando} onClick={()=>empezar(seleccion,'OBSERVAR')}>Solicitar subsanación</Button>}
           <Alert tone="warning" title="Confirmación financiera">
-            Solo continúa después de cotejar el abono en la cuenta receptora.
+            Solo continúa después de cotejar el abono en la cuenta receptora. Los datos originales no se editan. Si difieren, solicita subsanación.
             La operación registrará el movimiento y, para financiación, imputará la inicial.
           </Alert>
-          <label className="block text-xs font-semibold text-brand-700">Cuenta receptora real *
-            <Select className="mt-1" value={idCuenta} disabled={Boolean(seleccion?.idCuentaDeclarada)} onChange={e=>setIdCuenta(e.target.value)}>
+          {(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada)&&<Alert tone="warning" title="Datos históricos incompletos">Esta venta no tiene todos los datos originales. No se puede aprobar hasta que Comercial los regularice.</Alert>}
+          <label className="block text-xs font-semibold text-brand-700">Cuenta receptora declarada *
+            <Select className="mt-1" value={idCuenta} disabled onChange={e=>setIdCuenta(e.target.value)}>
               <option value="">Seleccionar cuenta…</option>
-              {cuentas?.cuentas.map(c=><option value={c.idCuenta} key={c.idCuenta}>
+              {cuentas?.cuentas.filter(c=>c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)).map(c=><option value={c.idCuenta} key={c.idCuenta}>
                 {c.nombre} · {c.codigo} ({c.tipo})
               </option>)}
             </Select>
           </label>
           <label className="block text-xs font-semibold text-brand-700">Fecha real de operación *
             <Input className="mt-1" type="date" max={new Date().toISOString().slice(0,10)}
-              value={fechaOperacion} onChange={e=>setFechaOperacion(e.target.value)}/>
+              value={fechaOperacion} readOnly onChange={e=>setFechaOperacion(e.target.value)}/>
           </label>
           {seleccion?.metodoPago!=='Efectivo'&&<label className="block text-xs font-semibold text-brand-700">Referencia bancaria verificada *
-            <Input className="mt-1" value={referencia} maxLength={100}
+            <Input className="mt-1" value={referencia} maxLength={100} readOnly
               onChange={e=>setReferencia(e.target.value)}/>
           </label>}
           <label className="block text-xs font-semibold text-brand-700">Observaciones

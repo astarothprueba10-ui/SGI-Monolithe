@@ -1,0 +1,86 @@
+name: Prepago - validacion sin despliegue
+on:
+  push:
+    branches: [Portal-Cliente]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prepago-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [apps/portal-cliente, apps/backoffice]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: ${{ matrix.app }}
+      - run: npx --no-install tsc --noEmit -p tsconfig.json
+        working-directory: ${{ matrix.app }}
+      - run: npm run build
+        working-directory: ${{ matrix.app }}
+        env:
+          VITE_SUPABASE_URL: https://example.invalid
+          VITE_SUPABASE_ANON_KEY: test-only
+      - if: matrix.app == 'apps/portal-cliente'
+        working-directory: apps/portal-cliente
+        run: node --test tests/portalIntegrationWiring.test.mjs tests/prepagoPortalWiring.test.mjs tests/prepagoEstadoFinanciero.test.mjs
+      - if: matrix.app == 'apps/backoffice'
+        working-directory: apps/backoffice
+        run: npm run test:prepago
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -ntp -f services/core-service/pom.xml test
+  auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -ntp -f services/auth-service/pom.xml test
+  sql-motor:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: monolithe_motor_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d monolithe_motor_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      PGDATABASE: monolithe_motor_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 database/tests/prepago_motor_ci.py
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/prepago_continuidad_239_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/prepago_tea_tcea_260_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/prepago_liquidacion_263_pg_test.sql

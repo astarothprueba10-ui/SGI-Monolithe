@@ -208,7 +208,15 @@ test('CRM: expediente conserva cronograma y no solicita central de riesgos', () 
   const panel = readFileSync(
     new URL('../src/components/crm/ExpedienteCompradorPanel.tsx', import.meta.url), 'utf8'
   );
-  assert.match(panel, /<CronogramaVentaPanel/);
+  const detalle = readFileSync(
+    new URL('../src/components/sales/DetalleVentaAmpliadoPanel.tsx', import.meta.url), 'utf8'
+  );
+  // El expediente delega la lectura financiera al detalle compartido: un solo cronograma por venta.
+  assert.match(panel, /<DetalleVentaAmpliadoPanel idVenta=\{idVenta\}/);
+  assert.doesNotMatch(panel, /<CronogramaVentaPanel/);
+  assert.match(detalle, /detalle\.modalidad === 'FINANCIADA' && <CronogramaVentaPanel idVenta=\{idVenta\}/);
+  assert.equal((detalle.match(/<CronogramaVentaPanel\b/g) ?? []).length, 1);
+  assert.doesNotMatch(detalle, /Evaluación y riesgo crediticio|proveedor_evaluacion/);
   assert.doesNotMatch(panel, /Evaluación y riesgo crediticio/);
   assert.doesNotMatch(panel, /proveedor_evaluacion/);
 });

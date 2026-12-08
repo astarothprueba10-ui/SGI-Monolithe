@@ -1,0 +1,10 @@
+# Fase 4A — simulacion privada de amortizacion
+
+Rama Portal-Cliente. Migracion 227 y endpoint POST /api/core/portal-cliente/prepagos/simular.
+Entrada: idVenta, abonoCapital (neto a principal, no importe bruto del voucher), modalidad REDUCIR_PLAZO, REDUCIR_CUOTA o LIQUIDACION_TOTAL. Actor exclusivamente del JWT y ROLE_CLIENTE. El servicio toma capital, tasa nominal anual exacta, vencimientos e intereses originales de Supabase; el navegador no puede proporcionar esos valores. El calculo usa MotorAmortizacionAnticipada. No-store y transaccion de lectura.
+
+La RPC privada reutiliza el control de titularidad y cuenta activa existente, solo concede ejecucion a los roles de conexion del backend (no a usuarios Data API). Solo admite primera version de plan activo firmado, inicial y reserva conciliadas, politica contractual FRANCES congelada en PEN, cuotas pagadas completas en orden y futuras sin abonos, ningun pago registrado o confirmado sin aplicar, cronograma consistente con tasa exacta. No deduce tasas historicas sin snapshot. Rechaza mora, parcialidades, adelantos, cuotas anuladas y planes recalculados hasta desarrollar reglas de conciliacion. Es una limitacion del simulador, no una restriccion al derecho de prepago.
+
+La proyeccion compara intereses futuros desde la ultima fecha de vencimiento pagada (o inicio del plan). Es hipotetica, NO es una liquidacion a fecha de consulta y no aplica el devengo entre fechas. La respuesta incluye ambos cortes, vinculante=false y advertencia. No registra solicitudes, conformidades, vouchers ni cambia cuotas. No hay cambios en UI. El registro y aprobacion transaccional (fase 4B) quedan pendientes hasta resolver politica contractual, devengo y tratamiento de anticipos/atrasos, e integrar historial, cartera y reversiones. No habilitar pago real a partir de esta respuesta.
+
+Pruebas: database/tests/prepago_base_227_readonly.sql y PortalPrepagoServiceTest. Ejecutar Maven en entorno de desarrollo; no se presume compilacion integral en este entorno.

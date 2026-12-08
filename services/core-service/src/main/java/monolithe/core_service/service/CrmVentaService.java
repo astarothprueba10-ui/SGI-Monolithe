@@ -935,6 +935,10 @@ public class CrmVentaService {
     }
 
     @Transactional
+    public JsonNode observarVoucherPortal(Long actor,Long voucher,CancelarVentaPendienteRequest request) {
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_observar_voucher_portal_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,voucher,request.motivo().trim());
+    }
+
     public JsonNode observarSeparacionIndividual(Long actor,Long voucher,CancelarVentaPendienteRequest request) {
         validarActor(actor);
         if(voucher==null||voucher<=0||request==null||request.motivo()==null||request.motivo().trim().length()<10||request.motivo().trim().length()>250)
@@ -1176,13 +1180,13 @@ public class CrmVentaService {
     }
 
     @Transactional
-    public JsonNode prepararSubsanacionComercial(Long actor,Long venta,java.util.UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+    public JsonNode prepararSubsanacionComercial(Long actor,Long venta,java.util.UUID observacion,String nombre,String mime,Long tamano,String referencia,Long cuenta,java.time.LocalDate fecha) {
         validarActor(actor);
         return ejecutar("""
-            SELECT sgi_finanzas_privado.sp_crm_preparar_subsanacion_venta_v2(
+            SELECT sgi_finanzas_privado.sp_crm_preparar_subsanacion_venta_v3(
               CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS varchar),
-              CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar))::text
-            """,actor,venta,observacion,nombre,mime,tamano,referencia);
+              CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS bigint),CAST(? AS date))::text
+            """,actor,venta,observacion,nombre,mime,tamano,referencia,cuenta,fecha);
     }
 
     @Transactional
@@ -1513,6 +1517,11 @@ public class CrmVentaService {
     public JsonNode listarCobrosVentaPendientes(Long actor,String busqueda,Integer pagina,Integer tamano,Long proyecto,String tipo,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta) {
         validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
         return ejecutar("SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v2(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text",actor,busqueda,pagina,tamano,proyecto,tipo==null?"TODOS":tipo,metodo==null?"TODOS":metodo,desde,hasta,cuenta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode listarCobrosVentaPendientes(Long actor,String busqueda,Integer pagina,Integer tamano,Long proyecto,String tipo,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta,String vista) {
+        validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v3(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint),CAST(? AS text))::text",actor,busqueda,pagina,tamano,proyecto,tipo==null?"TODOS":tipo,metodo==null?"TODOS":metodo,desde,hasta,cuenta,vista==null?"TODOS":vista);
     }
     @Transactional(readOnly=true)
     public JsonNode historialCobros(Long actor,String busqueda,String concepto,String estado,String desde,String hasta,String proyecto,String moneda,Integer pagina,Integer tamano,String metodo,Long cuenta) {
@@ -2213,6 +2222,23 @@ public class CrmVentaService {
     }
 
     @Transactional(readOnly = true)
+    public JsonNode documentosPortal(Long actor,Long idContrato) {
+        validarActor(actor);
+        if(idContrato==null||idContrato<=0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Contrato inválido.");
+        return ejecutar("SELECT public.sp_crm_documentos_portal_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,idContrato);
+    }
+
+    @Transactional
+    public JsonNode publicarDocumentoPortal(Long actor,Long idContrato,String tipo,Long idDocumento,Boolean publicar,String motivo) {
+        validarActor(actor);
+        if(idContrato==null||idContrato<=0||idDocumento==null||idDocumento<=0||publicar==null
+                ||(!"CONTRATO".equals(tipo)&&!"ANEXO".equals(tipo))||motivo==null||motivo.trim().length()<5||motivo.length()>500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de publicación inválidos.");
+        return ejecutar("SELECT public.sp_crm_publicar_documento_portal_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",
+                actor,idContrato,tipo,idDocumento,publicar,motivo.trim());
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode listarContratosDocumentacion(
             Long actor,
             String busqueda,
@@ -2663,7 +2689,15 @@ public class CrmVentaService {
                     parametros);
 
         } catch (DataAccessException ex) {
+            boolean confirmacionFinanciera = sql.contains("sp_fin_confirmar_financiamiento_v1") || sql.contains("sp_finanzas_revisar_voucher_financiamiento_v2") || sql.contains("sp_finanzas_revisar_voucher_separacion_v1");
             ResponseStatusException traducido = traducirError(ex);
+            if (confirmacionFinanciera && traducido.getReason()!=null && traducido.getReason().equals("No fue posible completar la operacion comercial.")) {
+                // Dejar que el manejador global genere una referencia de soporte y clasifique SQLSTATE.
+                throw ex;
+            }
+            if (confirmacionFinanciera && traducido.getReason()!=null && traducido.getReason().startsWith("El comprobante no puede registrarse") && java.util.Objects.toString(ex.getMostSpecificCause().getMessage(), "").contains("PAGO_DUPLICADO|")) {
+                traducido = new ResponseStatusException(HttpStatus.CONFLICT,"El número de operación ya está asociado a un pago confirmado. Verifique la referencia antes de continuar.",ex);
+            }
             if (traducido.getStatusCode().value() >= 500) {
                 // No registrar parámetros JDBC: incluyen identidad, ficha y referencias privadas.
                 String estado = "desconocido";
@@ -2677,7 +2711,7 @@ public class CrmVentaService {
                         if (codigo.find()) regla = codigo.group().replace("|","");
                     }
                 }
-                var nombre = java.util.regex.Pattern.compile("public\\.([a-z0-9_]+)\\s*\\(").matcher(sql);
+                var nombre = java.util.regex.Pattern.compile("(?:public|sgi_finanzas_privado)\\.([a-z0-9_]+)\\s*\\(").matcher(sql);
                 LOG.error("Fallo de operación CRM: procedimiento={}, SQLSTATE={}, regla={}",
                     nombre.find() ? nombre.group(1) : "desconocido", estado, regla);
             }
@@ -2789,6 +2823,8 @@ public class CrmVentaService {
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise el estado civil y los datos del cónyuge en la ficha contractual.",ex);
         if (mensaje.contains("DATOS_COMPRADOR_INVALIDOS|") || mensaje.contains("DATOS_COMPRADOR_REQUERIDOS|") || mensaje.contains("IDENTIDAD_NO_VERIFICADA|") || mensaje.contains("IDENTIDAD_NO_APTA|") || mensaje.contains("DOCUMENTO_INVALIDO|") || mensaje.contains("CATALOGO_INVALIDO|"))
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los datos personales, documento, contacto y cotejo de identidad del comprador.",ex);
+        if (mensaje.contains("CORREO_EN_USO|") || mensaje.contains("uq_personas_email_principal_activo"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El correo del comprador ya está asociado a otra persona. Corrija el correo en la ficha contractual y vuelva a confirmar.",ex);
         if (mensaje.contains("DOCUMENTO_VERIFICADO|") || mensaje.contains("CORREO_VERIFICADO|") || mensaje.contains("TELEFONO_VERIFICADO|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"Los datos verificados no pueden modificarse sin su procedimiento de verificación.",ex);
         if (mensaje.contains("CONDICIONES_CAMBIO|") || mensaje.contains("RESERVA_PENDIENTE|") || mensaje.contains("RESERVA_CAMBIO|") || mensaje.contains("VENTA_NO_APTA|"))
@@ -2838,6 +2874,41 @@ public class CrmVentaService {
             return new ResponseStatusException(HttpStatus.CONFLICT,
                     "La política aceptada por esta operación no admite cambios.", ex);
         }
+
+
+        if (mensaje.contains("CUOTA_PREVIA_EN_REVISION|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"Existe una cuota anterior pendiente de revisión en este contrato. Atienda ese comprobante antes de confirmar este cobro.",ex);
+        // Validaciones financieras explícitas: conservar el rollback y no revelar mensajes SQL.
+        if (mensaje.contains("SALDO_CAMBIO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El saldo de una o más cuotas cambió. Actualice la bandeja y revise el importe antes de confirmar.",ex);
+        if (mensaje.contains("CUENTA_DECLARADA_DISTINTA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta verificada debe coincidir con la cuenta receptora declarada en el comprobante.",ex);
+        if (mensaje.contains("METODO_INCOMPATIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El método de pago no corresponde al tipo de cuenta receptora. El efectivo se concilia en caja; Yape/Plin en billetera digital; los depósitos y transferencias en cuentas bancarias.",ex);
+        if (mensaje.contains("REFERENCIA_OBLIGATORIA|"))
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Falta la referencia bancaria original del comprobante.",ex);
+        if (mensaje.contains("REFERENCIA_DUPLICADA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La referencia bancaria ya está registrada en otro pago confirmado.",ex);
+        if (mensaje.contains("CUENTA_NO_APTA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora está inactiva, cerrada o no es compatible con la moneda o el medio de pago.",ex);
+        if (mensaje.contains("CUENTA_OBLIGATORIA|"))
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione la cuenta receptora verificada.",ex);
+        if (mensaje.contains("ARCHIVO_NO_VERIFICABLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"No se pudo verificar la evidencia del pago. Revise los archivos del comprobante.",ex);
+        if (mensaje.contains("COBRO_NO_APTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora o la evidencia del cobro no está disponible. Revise ambos datos.",ex);
+        if (mensaje.contains("MONTO_INCONSISTENTE|") || mensaje.contains("DESGLOSE_NO_APTO|") || mensaje.contains("EVIDENCIA_NO_DESGLOSADA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El importe o desglose del comprobante no coincide con los destinos del pago. Revise las cuotas y documentos.",ex);
+        if (mensaje.contains("CONCILIACION_CONFLICTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El pago ya fue procesado, revertido o presenta una conciliación inconsistente. Revise el historial antes de continuar.",ex);
+        if (mensaje.contains("CONCILIACION_INCOMPLETA|") || mensaje.contains("APLICACION_INCOMPLETA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"No se pudo conciliar y aplicar el importe completo. No se confirmó el cobro en este intento; revise la operación.",ex);
+        if (mensaje.contains("PAGO_INCONSISTENTE|") || mensaje.contains("PAGO_NO_APTO|") || mensaje.contains("VOUCHER_NO_APTO|") || mensaje.contains("COMPROBANTE_NO_APTO|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El pago o comprobante no cumple las condiciones para confirmarse. Revise su estado, importe y evidencia.",ex);
+        if (mensaje.contains("INICIAL_NO_DISPONIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La inicial no tiene saldo disponible o cambió de estado.",ex);
+        if (mensaje.contains("CATEGORIA_NO_APTA|") || mensaje.contains("AUDITORIA_FALLIDA|"))
+            return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se pudo completar el registro financiero por una configuración o auditoría pendiente. Contacte al administrador.",ex);
 
         // Imputación de dinero confirmado / reversión auditada 5.3.4.
         if(mensaje.contains("AUTOANULACION_DENEGADA|")) {

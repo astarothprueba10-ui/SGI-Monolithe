@@ -3,28 +3,28 @@ import {useLocation,useNavigate} from 'react-router-dom';
 import {BellIcon,CheckCheckIcon,RefreshCwIcon,AlertCircleIcon,InfoIcon,XIcon} from 'lucide-react';
 import {portalCoreGet} from '../../lib/portalCoreApi';
 import {getPortalSessionUser} from '../../lib/portalSession';
+import {leerAlertas,marcarAlertas,eventoLecturas} from '../../lib/alertasLeidas';
 import type {PortalAlertaReal,PortalAlertasResponse} from '../../types/portal-documentos-alertas';
-const permitida=(ruta:string)=>['/portal/cronograma','/portal/pagos','/portal/documentos'].includes(ruta)||/^\/portal\/pagos\?reintento=\d+$/.test(ruta);
+const permitida=(ruta:string)=>['/portal/cronograma','/portal/pagos','/portal/documentos'].includes(ruta)||/^\/portal\/pagos\?reintento=\d+$/.test(ruta)||/^\/portal\/cronograma\?venta=[1-9]\d{0,17}$/.test(ruta);
 const claveAlerta=(a:PortalAlertaReal)=>a.id+':'+a.tipo;
-const clave=(usuario:number)=>'monolithe_portal_alertas_leidas_v1:'+usuario;
-function leer(usuario:number):string[]{try{const v:unknown=JSON.parse(localStorage.getItem(clave(usuario))??'[]');return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string').slice(-1000):[]}catch{return []}}
 export function PortalNotificationsBell(){
  const usuario=getPortalSessionUser()?.idUsuario;
  const navigate=useNavigate(),location=useLocation();
- const [open,setOpen]=useState(false),[items,setItems]=useState<PortalAlertaReal[]>([]),[leidas,setLeidas]=useState<string[]>(()=>usuario?leer(usuario):[]),[error,setError]=useState(false),[loading,setLoading]=useState(true),[version,setVersion]=useState(0);
+ const [open,setOpen]=useState(false),[items,setItems]=useState<PortalAlertaReal[]>([]),[leidas,setLeidas]=useState<string[]>(()=>usuario?leerAlertas(usuario):[]),[error,setError]=useState(false),[loading,setLoading]=useState(true),[version,setVersion]=useState(0);
  const root=useRef<HTMLDivElement>(null);
  useEffect(()=>{setOpen(false)},[location.pathname,location.search]);
- useEffect(()=>{setItems([]);setLeidas(usuario?leer(usuario):[])},[usuario]);
+ useEffect(()=>{setItems([]);setLeidas(usuario?leerAlertas(usuario):[])},[usuario]);
  useEffect(()=>{if(!usuario)return;const abort=new AbortController();let ocupado=false;
  const actualizar=async()=>{if(ocupado||abort.signal.aborted||document.visibilityState==='hidden')return;ocupado=true;setLoading(true);
- try{const r=await portalCoreGet<PortalAlertasResponse>('/portal-cliente/alertas',abort.signal);if(!abort.signal.aborted&&getPortalSessionUser()?.idUsuario===usuario){setItems(r.items??[]);setError(false)}}
+ try{const r=await portalCoreGet<PortalAlertasResponse>('/portal-cliente/alertas',abort.signal);if(!abort.signal.aborted&&getPortalSessionUser()?.idUsuario===usuario){setItems((r.items??[]).filter(x=>x.tipo!=='ATENCION_PREPAGO'));setError(false)}}
  catch{if(!abort.signal.aborted)setError(true)}
  finally{ocupado=false;if(!abort.signal.aborted)setLoading(false)}};
  void actualizar();const timer=window.setInterval(()=>void actualizar(),45000);const foco=()=>void actualizar();window.addEventListener('focus',foco);document.addEventListener('visibilitychange',foco);
  return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',foco);document.removeEventListener('visibilitychange',foco)}},[usuario,version,location.pathname]);
  useEffect(()=>{if(!open)return;const fuera=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false)};const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false)};document.addEventListener('pointerdown',fuera);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',fuera);document.removeEventListener('keydown',escape)}},[open]);
  const pendientes=items.filter(a=>!leidas.includes(claveAlerta(a))).length;
- const marcar=(ids:string[])=>{if(!usuario)return;setLeidas(old=>{const next=[...new Set([...old,...ids])].slice(-1000);try{localStorage.setItem(clave(usuario),JSON.stringify(next))}catch{}return next})};
+ useEffect(()=>{if(!usuario)return;const sync=()=>setLeidas(leerAlertas(usuario));window.addEventListener(eventoLecturas,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(eventoLecturas,sync);window.removeEventListener('storage',sync)}},[usuario]);
+ const marcar=(ids:string[])=>{if(usuario)setLeidas(marcarAlertas(usuario,ids))};
  const abrir=(a:PortalAlertaReal)=>{marcar([claveAlerta(a)]);if(permitida(a.ruta)){setOpen(false);navigate(a.ruta)}};
  if(!usuario)return null;
  return <div ref={root} className="relative shrink-0"><button type="button" className="relative flex h-10 w-10 items-center justify-center rounded-field border border-slateux-200 text-ink-700 hover:bg-slateux-50 focus-visible:ring-2 focus-visible:ring-brass-400" aria-label={pendientes?'Notificaciones, '+pendientes+' sin leer':'Notificaciones'} aria-expanded={open} onClick={()=>{setOpen(v=>!v);if(!open)setVersion(n=>n+1)}}><BellIcon className="h-5 w-5"/>{pendientes>0&&<span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-danger-600 px-1 py-0.5 text-center text-[10px] font-bold text-white">{pendientes>99?'99+':pendientes}</span>}</button>

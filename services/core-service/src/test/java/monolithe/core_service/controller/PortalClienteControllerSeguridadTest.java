@@ -66,7 +66,96 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(9,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(18,rutas,"El contrato de rutas cambió; revisar seguridad.");
+    }
+
+    @Test
+    void asesorYSoporteUsanIdentidadJwtYRestringenGestion() {
+        var service=mock(PortalClienteService.class);
+        var c=controller(service,mock(CrmSeparacionStorageService.class),mock(PortalDocumentoStorageService.class));
+        var buyer=jwt("9",List.of("ROLE_CLIENTE"));
+        var peticion=UUID.fromString("97d3ed23-ad56-4b57-a667-8781bf5fd7f9");
+        var req=new PortalClienteController.TicketRequest(30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.",null);
+        assertEquals("no-store",c.asesores(buyer).getHeaders().getCacheControl());
+        assertEquals("no-store",c.soporte(buyer).getHeaders().getCacheControl());
+        assertEquals("no-store",c.crearTicket(buyer,req).getHeaders().getCacheControl());
+        verify(service).asesoresPrivados(9L);
+        verify(service).soportePrivado(9L);
+        verify(service).crearTicket(9L,30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.",null);
+        assertEquals("no-store",c.evidenciaSoporte(buyer,1L).getHeaders().getCacheControl());
+        verify(service).evidenciaCliente(9L,1L);
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->c.crearTicket(jwt("0",List.of("ROLE_CLIENTE")),req)).getStatusCode());
+        assertEquals("hasAnyAuthority('ROLE_ADMINISTRADOR','ROLE_GERENCIA')",
+                GestionSoporteController.class.getAnnotation(PreAuthorize.class).value());
+        var admin=new GestionSoporteController(service);
+        var gestor=jwt("3",List.of("ROLE_ADMINISTRADOR"));
+        assertEquals("no-store",admin.tickets(gestor).getHeaders().getCacheControl());
+        assertEquals("no-store",admin.perfiles(gestor).getHeaders().getCacheControl());
+        verify(service).gestionSoporte(3L);
+        verify(service).perfilesAsesor(3L);
+        assertEquals("no-store",admin.evidencia(gestor,1L).getHeaders().getCacheControl());
+        verify(service).evidenciaGestion(3L,1L);
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test
+    void rutasDePrepagoSeparanClienteYFinanzas() {
+        verificarRutasCliente(PortalPrepagoController.class,1,false);
+        verificarRutasCliente(PortalProyeccionPrepagoController.class,1,false);
+        verificarRutasCliente(AtencionPrepagoController.class,2,true);
+        verificarRutasCliente(FlujoPrepagoController.class,6,true);
+        for(Method m:FlujoPrepagoController.class.getDeclaredMethods()){
+            var permiso=m.getAnnotation(PreAuthorize.class);
+            if(permiso==null||permiso.value().contains("ROLE_CLIENTE"))continue;
+            assertEquals(m.getName().equals("revisar")?"hasAuthority('finance.view') and hasAuthority('finance.edit')":"hasAuthority('finance.view')",permiso.value());
+        }
+        for (Method m : AtencionPrepagoController.class.getDeclaredMethods()) {
+            var a=m.getAnnotation(PreAuthorize.class);
+            if (a==null || a.value().contains("ROLE_CLIENTE")) continue;
+            if (m.getName().equals("revisar")) {
+                assertEquals("hasAuthority('finance.view') and hasAuthority('finance.edit')",a.value());
+            } else if (m.getName().equals("verificarHistorico")) {
+                assertEquals("hasAuthority('finance.view') and hasAuthority('finance.edit') and hasAuthority('financing.configure')",a.value());
+            } else if (m.getName().equals("proyectar")) {
+                assertEquals("hasAuthority('finance.view') or hasAuthority('sales.view')",a.value());
+            } else {
+                assertEquals("hasAuthority('finance.view')",a.value());
+            }
+        }
+    }
+
+    private static void verificarRutasCliente(Class<?> controller,int esperadas,boolean mixto) {
+        int rutas=0;
+        for (Method m : controller.getDeclaredMethods()) {
+            var get=m.getAnnotation(GetMapping.class);
+            var post=m.getAnnotation(PostMapping.class);
+            if (get==null && post==null) continue;
+            String[] paths=get!=null?get.value():post.value();
+            if(mixto && java.util.Arrays.stream(paths).noneMatch(p->p.startsWith("/portal-cliente/"))) continue;
+            rutas++;
+            assertNotNull(m.getAnnotation(PreAuthorize.class),"Ruta sin autorización: "+m.getName());
+            assertEquals("hasAuthority('ROLE_CLIENTE')",m.getAnnotation(PreAuthorize.class).value());
+        }
+        assertEquals(esperadas,rutas);
+    }
+
+    @Test
+    void rutasPrepagoRechazanActorInvalidoYUsanJwt() {
+        var atenciones=mock(monolithe.core_service.service.financiamiento.AtencionPrepagoService.class);
+        var proyeccion=mock(monolithe.core_service.service.financiamiento.ProyeccionFechaPrepagoService.class);
+        var a=new AtencionPrepagoController(atenciones);
+        var p=new PortalProyeccionPrepagoController(proyeccion);
+        var payload=new JsonMapper().readTree("{\"items\":[]}");
+        when(atenciones.listarCliente(9L)).thenReturn(payload);
+        assertEquals("no-store",a.propias(jwt("9",List.of("ROLE_CLIENTE"))).getHeaders().getCacheControl());
+        verify(atenciones).listarCliente(9L);
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->a.propias(jwt("-1",List.of("ROLE_CLIENTE")))).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->p.proyectar(jwt("no-numérico",List.of("ROLE_CLIENTE")),null)).getStatusCode());
+        verifyNoMoreInteractions(atenciones);
+        verifyNoInteractions(proyeccion);
     }
 
     @Test
@@ -123,6 +212,21 @@ class PortalClienteControllerSeguridadTest {
                         ()->c.registrarVoucher(jwt("0",List.of("ROLE_CLIENTE")),
                                 null,"CUOTA")).getStatusCode());
         verifyNoInteractions(service,storage,docs);
+    }
+
+    @Test
+    void vouchersPrivadosExigenAutorizacionDelActorAntesDeFirmar() {
+        var service=mock(PortalClienteService.class);
+        var storage=mock(CrmSeparacionStorageService.class);
+        var docs=mock(PortalDocumentoStorageService.class);
+        var c=controller(service,storage,docs);
+        var buyer=jwt("9",List.of("ROLE_CLIENTE"));
+        when(service.autorizarVoucherPrivado(9L,44L,null))
+            .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+            ()->c.enlaceVoucher(buyer,44L)).getStatusCode());
+        verify(service).autorizarVoucherPrivado(9L,44L,null);
+        verifyNoInteractions(storage,docs);
     }
 
     @Test

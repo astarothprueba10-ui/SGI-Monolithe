@@ -66,7 +66,7 @@ import { LotVisualPickerPanel } from '../components/sales/LotVisualPickerPanel';
 import { selectedVisualLot, visualLotAction } from '../lib/lotVisualFocus';
 import { PagoSeparacionPanel } from '../components/sales/PagoSeparacionPanel';
 import { centavosImporte, crearPagoSeparacion, resolverPagosSeparacion, validarPagosSeparacion, type PagoSeparacionBorrador } from '../utils/pagosSeparacion';
-import { calcularVenta, validarInicialTotal, type ResumenVentaCalculado, type CondicionesFrancesas } from '../utils/financiamientoFrances';
+import { calcularVenta, validarInicialTotal, tasaEfectivaAnual, formatTea, type ResumenVentaCalculado, type CondicionesFrancesas } from '../utils/financiamientoFrances';
 
 // Registro acumulado habilitado tras validar y aplicar la migración 154.
 const SEPARACION_ENVIO_DESHABILITADO = false;
@@ -331,6 +331,8 @@ export function Sales() {
   const [formObservations, setFormObservations] = useState('');
   const [formPaymentMethod, setFormPaymentMethod] = useState<'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO'>('TRANSFERENCIA');
   const [formOperationNumber, setFormOperationNumber] = useState('');
+  const [formFechaOperacion,setFormFechaOperacion]=useState('');
+  const hoyOperacion=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima'}).format(new Date());
   const [formCuenta,setFormCuenta]=useState<number|null>(null);
   const cuentasComerciales=useCuentasComerciales(isModalOpen&&can('sales.create'));
   const cuentaValida=(metodo:string,id:number|null|undefined)=>cuentasCompatibles(cuentasComerciales.cuentas,metodo).some(c=>c.idCuenta===id);
@@ -897,7 +899,7 @@ export function Sales() {
     setFormSaleModality('CONTADO');
     setFormSaleDownPayment('');
     setFormSaleInstallments('12');
-    setFormOperationNumber('');
+    setFormOperationNumber('');setFormFechaOperacion('');
     reiniciarPagosSeparacion();
     setComprobantesVenta([]);
     setFormObservations('');
@@ -1243,7 +1245,7 @@ export function Sales() {
         codigoProspecto: validacion.codigoProspecto,
         codigoLote: validacion.codigoLote,
         idAsesor: validacion.idAsesor,
-        tasaAnualPct: condicionesVenta.tasaNominalAnualPct,
+        tasaAnualPct: tasaEfectivaAnual(condicionesVenta),
         idPolitica: condicionesVenta.idPolitica,
         resumen: resumenValidado
       });
@@ -1362,7 +1364,8 @@ export function Sales() {
       const cargados: CrmVoucherVenta[] = [];
       const archivosPago = [...comprobantesVenta];
       const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
-      if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
+      if(importe>0&&(!formFechaOperacion||formFechaOperacion>hoyOperacion||formFechaOperacion<'2000-01-01'))throw new Error('Declare la fecha real del comprobante.');
+       if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
       if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
         const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
         archivosPago.push(await crearConstanciaEfectivo({
@@ -1388,6 +1391,7 @@ export function Sales() {
           idPoliticaEsperada: solicitud.idPolitica,
           metodoPago: formPaymentMethod,
           idCuentaFinanciera:importe>0?formCuenta:null,
+          fechaOperacion:importe>0?formFechaOperacion:null,
           numeroOperacion: formOperationNumber.trim() || null,
           comprobantes: cargados
         }
@@ -1599,11 +1603,11 @@ export function Sales() {
         condicionesVenta
       )
     : null;
+  const errorPlazoVenta = !formSaleInstallments.trim() || !/^[0-9]+$/.test(formSaleInstallments) || Number(formSaleInstallments) < cuotasMinimas || Number(formSaleInstallments) > cuotasMaximas
+    ? `La cantidad de cuotas debe ser de ${cuotasMinimas} a ${cuotasMaximas} meses.` : null;
   const ventaFinanciadaInvalida = opType === 'Venta' && formSaleModality === 'FINANCIADA'
     && (!condicionesVenta || !formSaleDownPayment.trim() || Boolean(errorMontoInicial)
-      || !/^[0-9]{1,2}$/.test(formSaleInstallments)
-      || Number(formSaleInstallments) < cuotasMinimas
-      || Number(formSaleInstallments) > cuotasMaximas);
+      || Boolean(errorPlazoVenta));
 
   const lotesVencidos = (s: Sale) => s.groupedLots?.length
     ? s.groupedLots.filter(l => l.estado === 'VENCIDA').map(l => l.lote)
@@ -1943,6 +1947,10 @@ export function Sales() {
       {tab === 'Contratos' && (
         <Gate permission="sales.view">
           <ContratosPendientesPanel />
+          <details className="mt-5 rounded-xl border border-brand-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-brand-900">Publicación de contratos y anexos al Portal Cliente</summary>
+            <div className="mt-4"><DocumentacionContratosPanel /></div>
+          </details>
         </Gate>
       )}
 
@@ -3116,34 +3124,30 @@ export function Sales() {
                         </label>
                         <Input
                           id="venta-plazo"
-                          type="text"
+                          type="number"
+                          min={cuotasMinimas}
+                          max={cuotasMaximas}
+                          step={1}
                           inputMode="numeric"
-                          pattern="[0-9]{1,2}"
-                          maxLength={2}
-                          placeholder={`${cuotasMinimas} a ${cuotasMaximas} meses`}
                           value={formSaleInstallments}
-                          onChange={(e) => {
-                            const limpio = e.target.value.replace(/[^0-9]/g, '');
-                            if (!limpio || (Number(limpio) >= 1 && Number(limpio) <= cuotasMaximas)) {
-                              setFormSaleInstallments(limpio);
-                            }
-                          }}
-                          className="bg-white"
+                          onChange={e=>setFormSaleInstallments(e.target.value)}
+                          aria-invalid={Boolean(errorPlazoVenta)}
+                          className={errorPlazoVenta?'border-red-500 bg-red-50 text-red-700':'bg-white'}
                         />
-                        <p className="mt-1.5 text-[11px] text-brand-500">
-                          Ingresa un plazo entero entre {cuotasMinimas} y {cuotasMaximas} meses.
+                        <p className={`mt-1.5 text-[11px] ${errorPlazoVenta?'text-red-600':'text-brand-500'}`}>
+                          {errorPlazoVenta??`Ingresa un plazo entero entre ${cuotasMinimas} y ${cuotasMaximas} meses.`}
                         </p>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
                       <div>
-                        <p className="text-xs font-semibold text-sky-900">Interés nominal anual fijo</p>
+                        <p className="text-xs font-semibold text-sky-900">Tasa efectiva anual (TEA)</p>
                         <p className="mt-0.5 text-[11px] text-sky-700">
-                          Equivalente nominal mensual: {(condicionesVenta.tasaNominalAnualPct / 12).toFixed(4)} %. No modificable por el asesor.
+                          Tasa efectiva mensual: {(condicionesVenta.tasaNominalAnualPct / 12).toFixed(4)} %. No modificable por el asesor.
                         </p>
                       </div>
                       <strong className="text-xl font-bold tabular-nums text-sky-900">
-                        {condicionesVenta?.tasaNominalAnualPct ?? '—'} % anual
+                        {condicionesVenta?formatTea(tasaEfectivaAnual(condicionesVenta)):'—'} % anual
                       </strong>
                     </div>
                   </div>
@@ -3199,7 +3203,7 @@ export function Sales() {
                             </dd>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <dt className="text-brand-600">Intereses totales ({condicionesVenta?.tasaNominalAnualPct ?? '—'} % anual)</dt>
+                            <dt className="text-brand-600">Intereses totales ({condicionesVenta?formatTea(tasaEfectivaAnual(condicionesVenta)):'—'} % anual)</dt>
                             <dd className="font-semibold tabular-nums text-brand-900">
                               {formatSoles(resumenVenta.interesTotal)}
                             </dd>
@@ -3299,6 +3303,7 @@ export function Sales() {
                     )}
                   </div>
                 </div>
+                <label className="block text-xs font-semibold text-brand-700">Fecha bancaria del comprobante *<Input type="date" min="2000-01-01" max={hoyOperacion} value={formFechaOperacion} onChange={e=>setFormFechaOperacion(e.target.value)} required disabled={submitting}/></label>
                 <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={formPaymentMethod} valor={formCuenta} onChange={setFormCuenta} disabled={submitting} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
                 <div className="space-y-2 rounded-xl border border-dashed border-brand-200 bg-brand-50/40 p-3">
                   <label htmlFor="comprobantes-venta" className="block text-xs font-semibold text-brand-800">
@@ -3512,9 +3517,9 @@ export function Sales() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-brand-500">Tasa nominal anual fija</dt>
+                    <dt className="text-brand-500">Tasa efectiva anual (TEA)</dt>
                     <dd className="font-semibold text-brand-900">
-                      {confirmacionVenta.tasaAnualPct} % anual
+                      {formatTea(confirmacionVenta.tasaAnualPct)} % anual
                     </dd>
                   </div>
                   <div>

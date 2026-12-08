@@ -1,0 +1,4 @@
+DO $$ BEGIN
+ IF has_function_privilege('anon','sgi_finanzas_privado.sp_portal_cliente_preparar_voucher_secuencia_v1(bigint,bigint,character varying,bigint,numeric,integer,date,character varying,character varying,character varying,bigint,bigint,text)','EXECUTE') THEN RAISE EXCEPTION 'Permiso inesperado'; END IF;
+ IF EXISTS(SELECT 1 FROM public.pag_planes_pago pp JOIN public.pag_cuotas c ON c.id_cuota=sgi_finanzas_privado.fn_portal_siguiente_cuota_v1(pp.id_plan_pago) WHERE sgi_finanzas_privado.fn_fin_cuota_grupo_disponible_v2(pp.id_plan_pago,c.id_cuota,NULL::uuid) IS NULL) THEN RAISE EXCEPTION 'Cuota bloqueada seleccionada'; END IF;
+END $$;

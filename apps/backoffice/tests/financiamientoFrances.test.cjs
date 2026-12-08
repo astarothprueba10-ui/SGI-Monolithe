@@ -136,3 +136,13 @@ test('rechaza inicial insuficiente, importe mal redondeado o plazo fuera de rang
     [30000, 500, 5000.001, 12]
   ]) assert.throws(() => calcularVenta(...args));
 });
+
+test('TEA explícita usa equivalente mensual y conserva contrato anterior',()=>{
+ const {CONDICIONES_LEGACY_10,tasaEfectivaAnual,tasaMensualEfectiva,teaEquivalente}=require('../src/utils/financiamientoFrances.ts');
+ const condiciones={...CONDICIONES_LEGACY_10,tasaEfectivaAnualPct:10,tasaNominalAnualPct:9.56896851497};
+ const p=calcularVenta(30000,0,5000,12,condiciones);
+ assert.equal(p.cuotaMensual,2192.89);assert.equal(p.cuotas.at(-1).saldo,0);
+ assert.equal(tasaEfectivaAnual(condiciones),10);assert.ok(Math.abs(tasaMensualEfectiva(condiciones)-0.7974140429)<1e-9);
+ assert.ok(Math.abs(teaEquivalente(15)-16.07545177)<0.000001);
+ assert.equal(calcularVenta(30000,0,5000,12).cuotaMensual,2197.90);
+});

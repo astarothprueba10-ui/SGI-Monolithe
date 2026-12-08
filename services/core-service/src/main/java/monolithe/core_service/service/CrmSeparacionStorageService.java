@@ -98,9 +98,9 @@ public class CrmSeparacionStorageService {
             ventaService.prepararCargaVoucherInicial(actor,req),req.tipoMime());
     }
 
-    public EnlaceCargaVoucherCuotaResponse prepararCargaSubsanacionComercial(Long actor,Long venta,UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+    public EnlaceCargaVoucherCuotaResponse prepararCargaSubsanacionComercial(Long actor,Long venta,UUID observacion,String nombre,String mime,Long tamano,String referencia,Long cuenta,java.time.LocalDate fecha) {
         if(mime==null||!MIMES_PERMITIDOS.contains(mime))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Formato no permitido.");
-        var firma=firmarCargaFinanciada(ventaService.prepararSubsanacionComercial(actor,venta,observacion,nombre,mime,tamano,referencia),mime);
+        var firma=firmarCargaFinanciada(ventaService.prepararSubsanacionComercial(actor,venta,observacion,nombre,mime,tamano,referencia,cuenta,fecha),mime);
         return new EnlaceCargaVoucherCuotaResponse(firma.idCarga(),firma.bucket(),firma.claveArchivo(),firma.urlCarga(),firma.tipoMime(),firma.maxBytes(),900);
     }
 
@@ -201,6 +201,9 @@ public class CrmSeparacionStorageService {
 
     public void verificarSubsanacionSeparacion(Long actor,Long reserva,Long voucher,monolithe.core_service.dto.SubsanarAbonoSeparacionRequest req) {
         JsonNode ctx=ventaService.contextoSubsanacionSeparacion(actor,reserva,voucher);
+        if(Boolean.TRUE.equals(req.conservarComprobante()))return; // SQL coteja el objeto original del mismo pago.
+        if(req.claveArchivo()==null||req.nombreArchivo()==null||req.tipoMime()==null||req.tamanioBytes()==null||req.hashSha256()==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Adjunte el comprobante corregido o conserve el original.");
         String prefijo="separaciones/p-"+ctx.path("idProspecto").asLong()+"/l-"+ctx.path("idLote").asLong()+"/";
         String ext=resolverExtension(req.tipoMime());
         if(!req.claveArchivo().startsWith(prefijo)||!req.claveArchivo().substring(prefijo.length()).matches("[0-9a-fA-F-]{36}\\."+ext))
@@ -386,6 +389,10 @@ public class CrmSeparacionStorageService {
                 ventaService.rutaComprobanteVentaFinanzas(actor,idVenta,idComprobante));
     }
 
+    /** La referencia proviene exclusivamente de la autorización SQL del portal. */
+    public EnlaceLecturaVoucherResponse firmarLecturaPortal(JsonNode referenciaAutorizada) {
+        return firmarComprobanteVenta(referenciaAutorizada);
+    }
     private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info) {
         return firmarComprobanteVenta(info,false);
     }

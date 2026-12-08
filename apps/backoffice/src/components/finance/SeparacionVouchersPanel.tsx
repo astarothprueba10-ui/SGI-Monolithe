@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircleIcon, XCircleIcon, EyeIcon, AlertTriangleIcon } from 'lucide-react';
+import { CheckCircleIcon, XCircleIcon, EyeIcon, AlertTriangleIcon, ArrowLeftIcon } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button, IconButton } from '../ui/Button';
 import { Select, Input } from '../ui/Field';
@@ -52,7 +52,7 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
   },[approvingItem?.id_voucher]);
   const tipoCuenta=approvingItem?.metodo_pago==='EFECTIVO'?'CAJA':approvingItem?.metodo_pago==='YAPE_PLIN'?'BILLETERA_DIGITAL':['TRANSFERENCIA','DEPOSITO'].includes(approvingItem?.metodo_pago??'')?'BANCO':null;
   const compatibles=(cuentas?.cuentas??[]).filter(c=>tipoCuenta!==null&&c.tipo===tipoCuenta&&(!approvingItem?.id_cuenta_declarada||c.idCuenta===approvingItem.id_cuenta_declarada));
-  const cuentaValida=compatibles.some(c=>c.idCuenta===Number(cuenta));
+  const cuentaValida=Boolean(approvingItem?.id_cuenta_declarada)&&compatibles.some(c=>c.idCuenta===Number(cuenta));
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -243,8 +243,8 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
         description="Verifica la evidencia y el ingreso real en la cuenta seleccionada."
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" disabled={processingAction} onClick={() => setApprovingItem(null)}>
-              Cancelar
+            <Button variant="secondary" icon={ArrowLeftIcon} disabled={processingAction} onClick={() => {setDetalle(approvingItem);setApprovingItem(null);}}>
+              Volver
             </Button>
             <Button
               variant="primary"
@@ -261,9 +261,12 @@ export function SeparacionVouchersPanel({ estadoInicial = 'PENDIENTE', fijarEsta
             <p><span className="font-semibold text-brand-950">Cliente:</span> {approvingItem.nombre_cliente}</p>
             <p><span className="font-semibold text-brand-950">Lote:</span> {approvingItem.lotes_grupo || approvingItem.codigo_lote}</p>
             <p><span className="font-semibold text-brand-950">Monto:</span> {moneySeparacion(approvingItem.monto)}</p>
-            <p><span className="font-semibold text-brand-950">Metodo:</span> {approvingItem.nombre_metodo_pago || approvingItem.metodo_pago} {approvingItem.numero_operacion ? `(OP: ${approvingItem.numero_operacion})` : ''}</p>
+            <p><span className="font-semibold text-brand-950">Fecha registrada:</span> {approvingItem.fecha_operacion?fechaSeparacion(approvingItem.fecha_operacion):"No registrada"}</p>
+             {!approvingItem.id_cuenta_declarada&&<p className="text-amber-700">Falta la cuenta original. Solicita subsanación a Comercial.</p>}
+             {!approvingItem.id_grupo&&!approvingItem.observado&&<Button variant="secondary" size="sm" icon={AlertTriangleIcon} disabled={processingAction} onClick={()=>{setObservando(true);setRejectingItem(approvingItem);setRejectMotive("");setRejectNotes("");setApprovingItem(null);}}>Solicitar subsanación</Button>}
+             <p><span className="font-semibold text-brand-950">Metodo:</span> {approvingItem.nombre_metodo_pago || approvingItem.metodo_pago} {approvingItem.numero_operacion ? `(OP: ${approvingItem.numero_operacion})` : ''}</p>
             <label className="block text-xs">Cuenta receptora
-              <Select value={cuenta} disabled={Boolean(approvingItem?.id_cuenta_declarada)} onChange={e=>setCuenta(e.target.value)}>
+              <Select value={cuenta} disabled onChange={e=>setCuenta(e.target.value)}>
                 <option value="">Seleccionar cuenta real</option>
                 {compatibles.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre} · {c.moneda}</option>)}
               </Select>

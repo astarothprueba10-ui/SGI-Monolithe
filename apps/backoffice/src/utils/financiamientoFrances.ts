@@ -1,5 +1,5 @@
 /**
- * Sistema francés para NUEVAS ventas: tasa nominal anual fija del 10%.
+ * Sistema francés: tasa contractual TEA para nuevas políticas; TNA histórica compatible.
  *
  * El comprador elige una INICIAL TOTAL (mínimo S/ 5,000), que puede incluir
  * la separación de S/ 500 si fue confirmada y es aplicable a esta venta.
@@ -44,6 +44,7 @@ export interface CondicionesFrancesas {
   inicialMaxima: number | null;
   inicialFija: number | null;
   tasaNominalAnualPct: number;
+  tasaEfectivaAnualPct?: number | null;
   cuotasMin: number;
   cuotasMax: number;
   diasVencimientoSeparacion: number;
@@ -57,6 +58,18 @@ export const CONDICIONES_LEGACY_10: CondicionesFrancesas = {
   cuotasMin: 1, cuotasMax: 36, diasVencimientoSeparacion: 7
 };
 
+/** La TNA equivalente interna no debe confundirse con la tasa contractual publicada. */
+export function teaEquivalente(tna: number): number {
+  return Number((Math.expm1(12*Math.log1p(tna/1200))*100).toFixed(12));
+}
+export function tasaEfectivaAnual(c: {tasaEfectivaAnualPct?: number|null; tasaNominalAnualPct?: number|null}): number {
+  return c.tasaEfectivaAnualPct ?? teaEquivalente(c.tasaNominalAnualPct ?? 0);
+}
+export function tasaMensualEfectiva(c: CondicionesFrancesas): number {
+  // PostgreSQL entrega la TNA equivalente a 12 decimales; se utiliza sin redondear la TEM.
+  return c.tasaNominalAnualPct/12;
+}
+export const formatTea = (n:number) => n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:8});
 const inicialRequerida = (c: CondicionesFrancesas) =>
   c.modoInicial === 'FIJA' ? Number(c.inicialFija) : Number(c.inicialMinima);
 
