@@ -133,6 +133,12 @@ public class PortalClienteService {
                 "SELECT public.sp_portal_cliente_plano_v1(CAST(? AS bigint),CAST(? AS bigint))::text",idProyecto);
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public JsonNode subsanarDatosVoucherPrivado(Long actor,Long voucher,Long cuenta,java.time.LocalDate fecha,String referencia) {
+        configurarEnsayo();
+        return consultarPrivado(actor,"SELECT sgi_finanzas_privado.sp_portal_subsanar_datos_voucher_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS varchar))::text",voucher,cuenta,fecha,referencia);
+    }
+
     private JsonNode consultarPrivado(Long actor, String consulta, Object... parametros) {
         if (actor == null || actor <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
