@@ -2819,6 +2819,8 @@ public class CrmVentaService {
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise el estado civil y los datos del cónyuge en la ficha contractual.",ex);
         if (mensaje.contains("DATOS_COMPRADOR_INVALIDOS|") || mensaje.contains("DATOS_COMPRADOR_REQUERIDOS|") || mensaje.contains("IDENTIDAD_NO_VERIFICADA|") || mensaje.contains("IDENTIDAD_NO_APTA|") || mensaje.contains("DOCUMENTO_INVALIDO|") || mensaje.contains("CATALOGO_INVALIDO|"))
             return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los datos personales, documento, contacto y cotejo de identidad del comprador.",ex);
+        if (mensaje.contains("CORREO_EN_USO|") || mensaje.contains("uq_personas_email_principal_activo"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El correo del comprador ya está asociado a otra persona. Corrija el correo en la ficha contractual y vuelva a confirmar.",ex);
         if (mensaje.contains("DOCUMENTO_VERIFICADO|") || mensaje.contains("CORREO_VERIFICADO|") || mensaje.contains("TELEFONO_VERIFICADO|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"Los datos verificados no pueden modificarse sin su procedimiento de verificación.",ex);
         if (mensaje.contains("CONDICIONES_CAMBIO|") || mensaje.contains("RESERVA_PENDIENTE|") || mensaje.contains("RESERVA_CAMBIO|") || mensaje.contains("VENTA_NO_APTA|"))
