@@ -21,6 +21,7 @@ export interface SolicitudAtencion {idSolicitud:string;idVenta:number;modalidad:
 export interface VersionPrepago {
  idPlan:number;version:number;vigente:boolean;estado:string;capitalContractual:number;
  capitalApertura:number;interesPlan:number;totalPlan:number;fechaCierre:string|null;motivoCierre:string|null;
+ fechaAplicacion?:string|null; cuotas?:Array<{numero:number;vencimiento:string;capital:number;interes:number;importe:number;estadoRegistrado:string;abonadoConfirmado:number}>;
 }
 export interface ResumenPrepago {
  idVenta:number;idPlan:number;version:number;estadoPlan:string;capitalContractual:number;capitalApertura:number;
