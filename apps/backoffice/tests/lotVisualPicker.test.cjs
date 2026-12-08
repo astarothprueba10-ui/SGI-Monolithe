@@ -208,7 +208,13 @@ test('solicitud aprobada recupera la reserva exacta y las preferencias sin reuti
  assert.match(sales,/setPreferenciasRecuperadas\(preparacion\?\.lotes\?\?\[\]\)/);
  assert.match(sales,/setFormObservations\(preparacion\?\.observaciones\?\?''\)/);
  assert.match(multi,/a.idReserva===lote.reserva.idReserva/);
- assert.match(multi,/metodo:guardada\?\.metodo\?\?'TRANSFERENCIA',referencia:'',archivo:null/);
+ // Las preferencias comerciales se recuperan, pero los datos bancarios deben declararse de nuevo.
+ const reset=multi.match(/metodo:guardada\?\.metodo\?\?'TRANSFERENCIA',fechaOperacion:'',referencia:'',archivo:null,idCuentaFinanciera:null/);
+ assert.ok(reset,'No deben recuperarse ni fecha, ni referencia, ni archivo, ni cuenta bancaria');
+ const recuperar=new Function('guardada','return ({'+reset[0]+'})');
+ assert.deepEqual(recuperar({metodo:'EFECTIVO',fechaOperacion:'2026-12-01',referencia:'ABC123',archivo:'voucher.pdf',idCuentaFinanciera:7}),
+   {metodo:'EFECTIVO',fechaOperacion:'',referencia:'',archivo:null,idCuentaFinanciera:null});
+ assert.deepEqual(recuperar(undefined),{metodo:'TRANSFERENCIA',fechaOperacion:'',referencia:'',archivo:null,idCuentaFinanciera:null});
  assert.match(multi,/politica.modoInicial==='FIJA'\?String\(inicial\):guardada\?\.inicial/);
 });
 

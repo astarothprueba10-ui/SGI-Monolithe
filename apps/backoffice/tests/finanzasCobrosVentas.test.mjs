@@ -15,7 +15,18 @@ test('Finanzas muestra bandeja protegida de cobros pendientes',()=>{
   assert.match(ventas,/<CobrosVentasPendientesPanel/);
   assert.match(panel,/Aprobar y conciliar/);
   assert.match(panel,/Conciliar cobro/);
-  assert.match(panel,/Aprobación histórica · pendiente de conciliación/);
+  // La nueva bandeja conserva la distinción entre aprobación documental y conciliación efectiva.
+  const estado=panel.match(/const estadoVenta=\(v:CrmCobroVentaPendiente\)=>([^\n]+);/);
+  assert.ok(estado);
+  const etiqueta=new Function('v','return '+estado[1]);
+  assert.equal(etiqueta({estadoRevision:'APROBADO'}),'Por conciliar');
+  assert.equal(etiqueta({estadoFinanciero:'CONCILIADA',estadoRevision:'APROBADO'}),'Conciliada');
+  assert.equal(etiqueta({estadoFinanciero:'RECHAZADA',estadoRevision:'APROBADO'}),'Rechazada');
+  assert.equal(etiqueta({estadoRevision:'PENDIENTE',subsanacionPendiente:true}),'Observada');
+  assert.equal(etiqueta({estadoRevision:'PENDIENTE',subsanado:true}),'Subsanada');
+  assert.equal(etiqueta({estadoRevision:'PENDIENTE'}),'Por verificar');
+  assert.match(panel,/!cerrado\(detalleVenta\)&&can\('finance.edit'\)&&detalleVenta\.estadoRevision==='APROBADO'&&detalleVenta\.comprobantes===1/);
+  assert.match(panel,/empezar\(detalleVenta,'CONCILIAR'\)/);
   assert.match(panel,/can\('finance.edit'\)/);
   assert.match(api,/listarCobrosVentasPendientes/);
   assert.match(api,/\/crm\/finanzas\/ventas\/cobros-pendientes/);

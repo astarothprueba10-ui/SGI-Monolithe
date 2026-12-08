@@ -24,7 +24,25 @@ test('Finanzas verifica evidencia y cuenta real antes de confirmar, con observac
   assert.match(panel,/crmBackend\.observarCobroVenta/);
   assert.match(panel,/esConciliar&&seleccion\.subsanacionPendiente/);
   assert.match(panel,/!confirmado/);
-  assert.match(panel,/cuentas\?\.cuentas\.some\(c=>c\.idCuenta===Number\(idCuenta\)\)/);
+  // La cuenta no solo debe existir: debe ser compatible con el medio y coincidir con la declarada.
+  const guardia = /cuentas\?\.cuentas\.some\(c=>c\.idCuenta===Number\(idCuenta\)&&c\.tipo===tipoCuentaVenta\(\(seleccion\?\?detalleDocumento\?\.venta\)\?\.metodoPago\?\?''\)&&\(!\(seleccion\?\?detalleDocumento\?\.venta\)\?\.idCuentaDeclarada\|\|c\.idCuenta===\(seleccion\?\?detalleDocumento\?\.venta\)\?\.idCuentaDeclarada\)\)/g;
+  const coincidencias=panel.match(guardia)??[];
+  assert.ok(coincidencias.length>=3,'La validación debe proteger ambos envíos y el botón de confirmación');
+  const tipo=panel.match(/const tipoCuentaVenta=\(m:string\)=>(\{[^\n]+\});/);
+  assert.ok(tipo);
+  const evaluar=new Function('cuentas','idCuenta','seleccion','detalleDocumento',
+    'const tipoCuentaVenta=(m)=>'+tipo[1]+';return '+coincidencias[0]);
+  const cuentas={cuentas:[{idCuenta:1,tipo:'BANCO'},{idCuenta:2,tipo:'BANCO'},{idCuenta:3,tipo:'CAJA'}]};
+  const venta={metodoPago:'Transferencia',idCuentaDeclarada:1};
+  for(const [seleccion,detalle] of [[venta,null],[null,{venta}]]){
+    assert.equal(evaluar(cuentas,'1',seleccion,detalle),true);
+    assert.equal(evaluar(cuentas,'2',seleccion,detalle),false);
+    assert.equal(evaluar(cuentas,'3',seleccion,detalle),false);
+    assert.equal(evaluar(cuentas,'99',seleccion,detalle),false);
+    assert.ok(!evaluar(null,'1',seleccion,detalle));
+  }
+  assert.equal(evaluar(cuentas,'3',{metodoPago:'Efectivo',idCuentaDeclarada:3},null),true);
+  assert.equal(evaluar(cuentas,'3',{metodoPago:'Transferencia',idCuentaDeclarada:3},null),false);
   assert.match(panel,/crmBackend\.conciliarCobroVenta/);
   assert.match(panel,/cuentas\.cuentas\.length===0/);
   assert.match(panel,/No existe una cuenta receptora real habilitada/);
