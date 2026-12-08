@@ -3,6 +3,12 @@ import { cn } from '../../utils/cn';
 import type { StatusToken } from '../../types';
 
 const STATUS_STYLES: Record<string, string> = {
+  'Pendiente de revisión': 'bg-amber-50 text-amber-800 border-amber-200',
+  Observada: 'bg-violet-50 text-violet-700 border-violet-200',
+  Rechazada: 'bg-rose-50 text-rose-700 border-rose-200',
+  'Verificada, pendiente de aplicación': 'bg-sky-50 text-sky-700 border-sky-200',
+  Aplicada: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Rectificada: 'bg-slate-100 text-slate-600 border-slate-200',
   Disponible: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Separado: 'bg-amber-50 text-amber-800 border-amber-200',
   Vendido: 'bg-brand-100 text-brand-800 border-brand-200',
@@ -21,6 +27,8 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const DOT_STYLES: Record<string, string> = {
+  'Pendiente de revisión': 'bg-amber-500', Observada: 'bg-violet-500', Rechazada: 'bg-rose-500',
+  'Verificada, pendiente de aplicación': 'bg-sky-500', Aplicada: 'bg-emerald-500', Rectificada: 'bg-slate-400',
   Disponible: 'bg-emerald-500',
   Separado: 'bg-amber-500',
   Vendido: 'bg-brand-600',
