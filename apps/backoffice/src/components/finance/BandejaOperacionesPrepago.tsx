@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Clock,MessageSquare,CheckCircle2,XCircle,RefreshCw,ClipboardCheck} from 'lucide-react';
+import {Clock,MessageSquare,CheckCircle2,XCircle,RefreshCw,ClipboardCheck,Eye} from 'lucide-react';
 import {Card,CardHeader} from '../ui/Card';
 import {Button} from '../ui/Button';
 import {Alert,EmptyState} from '../ui/Feedback';
@@ -27,17 +27,17 @@ function TablaOperaciones({items,onSelect}:{items:OperacionPrepago[];onSelect:(a
  return <Table head={<><TH>Venta</TH><TH>Modalidad</TH><TH align="right">Importe declarado</TH><TH>Estado</TH><TH>Fecha bancaria</TH><TH>Acción</TH></>}>
  {items.map(a=><TR key={a.idSolicitud}><TD className="font-semibold">{a.codigoVenta}</TD><TD>{modalidadesPrepago[a.modalidad]}</TD>
  <TD align="right">{importePrepago(a.montoDeclarado)}</TD><TD><StatusBadge status={estadosOperacionPrepago[a.estado]}/></TD>
- <TD>{a.fechaDeclarada}</TD><TD><Button size="sm" onClick={()=>onSelect(a)}>Ver detalle</Button></TD></TR>)}</Table>;
+ <TD>{a.fechaDeclarada}</TD><TD><Button size="sm" variant="secondary" icon={Eye} aria-label="Ver detalle de amortización" title="Ver detalle de amortización" onClick={()=>onSelect(a)}/></TD></TR>)}</Table>;
 }
 function DetalleOperacion({a,onClose,habilitado,onCambio}:{a:OperacionPrepago;onClose:()=>void;habilitado:boolean;onCambio:()=>void}) {
  const [errorArchivo,setErrorArchivo]=useState<string|null>(null);
  async function verArchivo(){try{setErrorArchivo(null);const r=await prepagoBackend.archivoOperacion(a.idCarga);const u=new URL(r.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw new Error('Enlace privado inválido.');window.open(u.href,'_blank','noopener,noreferrer');}catch(e){setErrorArchivo(e instanceof Error?e.message:'Archivo no disponible.');}}
  const importes=[['Capital anterior',a.capitalAntes],['Capital a amortizar',a.capitalExtraordinario],['Capital posterior propuesto',a.capitalDespues],
- ['Interés devengado',a.interesDevengado],['Ahorro estimado',a.ahorroEstimado],['Importe cotizado',a.montoCotizado],['Importe declarado',a.montoDeclarado],
+ ...(a.interesDevengado>0?[['Interés generado hasta la fecha',a.interesDevengado] as const]:[]),['Ahorro estimado',a.ahorroEstimado],['Importe cotizado',a.montoCotizado],['Importe declarado',a.montoDeclarado],
  ['Importe verificado',a.montoVerificado],['Ingreso registrado',a.ingresoAplicado]] as const;
  return <Modal open onClose={onClose} title={'Amortización · '+a.codigoVenta} description="Consulta de evidencia y propuesta persistida, sin modificar el cronograma."
  footer={<Button onClick={onClose}>Cerrar</Button>} width="max-w-3xl">
- <div className="space-y-4"><p className="font-semibold">{modalidadesPrepago[a.modalidad]} · V{a.versionPlan} · {estadosOperacionPrepago[a.estado]}</p>
+ <div className="space-y-4"><p className="font-semibold">{modalidadesPrepago[a.modalidad]} · {estadosOperacionPrepago[a.estado]}</p>
  <div className="grid gap-3 sm:grid-cols-3">{importes.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p><p className="font-bold">{importePrepago(n)}</p></Card>)}</div>
  <Card className="space-y-2 p-4"><h3 className="font-semibold">Comprobante registrado · intento {a.versionEvidencia}</h3><p className="break-words text-sm">{a.nombreArchivo}</p>
  <p className="text-sm">Fecha declarada: {a.fechaDeclarada} · Operación: {a.numeroOperacion}</p>
