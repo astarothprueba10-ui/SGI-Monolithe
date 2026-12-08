@@ -858,7 +858,7 @@ export interface CrmRevisionVoucherCuotaResultado {
 }
 
 export interface CrmVoucherCuotaItem {
-  subsanable_portal?:boolean; observacion_pendiente?:boolean; motivo_observacion?:string|null;
+  subsanable_portal?:boolean; subsanado?:boolean; observacion_pendiente?:boolean; motivo_observacion?:string|null;
   fecha_operacion?: string|null;
   cuota_previa_revision?: number|null;
   cuenta_receptora?:string|null;
