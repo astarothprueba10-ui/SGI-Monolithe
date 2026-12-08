@@ -145,6 +145,16 @@ public class PortalClienteService {
         return consultarPrivado(actor,"SELECT sgi_finanzas_privado.sp_portal_autorizar_voucher_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid))::text",voucher,carga);
     }
 
+    @Transactional
+    public JsonNode prepararEvidenciaSubsanacion(Long actor,Long voucher,String nombre,String mime,Long bytes) {
+        configurarEnsayo();
+        return consultarPrivado(actor,"SELECT sgi_finanzas_privado.sp_portal_preparar_evidencia_subsanacion_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS bigint))::text",voucher,nombre,mime,bytes);
+    }
+    @Transactional
+    public JsonNode subsanarVoucherPrivado(Long actor,Long voucher,Long cuenta,java.time.LocalDate fecha,String referencia,java.util.UUID carga) {
+        configurarEnsayo();
+        return consultarPrivado(actor,"SELECT sgi_finanzas_privado.sp_portal_subsanar_voucher_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS varchar),CAST(? AS uuid))::text",voucher,cuenta,fecha,referencia,carga);
+    }
     private JsonNode consultarPrivado(Long actor, String consulta, Object... parametros) {
         if (actor == null || actor <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
