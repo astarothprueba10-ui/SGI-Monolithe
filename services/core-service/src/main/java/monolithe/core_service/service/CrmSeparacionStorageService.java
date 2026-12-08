@@ -389,6 +389,10 @@ public class CrmSeparacionStorageService {
                 ventaService.rutaComprobanteVentaFinanzas(actor,idVenta,idComprobante));
     }
 
+    /** La referencia proviene exclusivamente de la autorización SQL del portal. */
+    public EnlaceLecturaVoucherResponse firmarLecturaPortal(JsonNode referenciaAutorizada) {
+        return firmarComprobanteVenta(referenciaAutorizada);
+    }
     private EnlaceLecturaVoucherResponse firmarComprobanteVenta(JsonNode info) {
         return firmarComprobanteVenta(info,false);
     }
