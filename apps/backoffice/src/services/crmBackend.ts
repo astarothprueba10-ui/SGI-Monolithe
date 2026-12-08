@@ -858,6 +858,7 @@ export interface CrmRevisionVoucherCuotaResultado {
 }
 
 export interface CrmVoucherCuotaItem {
+  subsanable_portal?:boolean; observacion_pendiente?:boolean; motivo_observacion?:string|null;
   fecha_operacion?: string|null;
   cuota_previa_revision?: number|null;
   cuenta_receptora?:string|null;
@@ -2501,6 +2502,7 @@ export const crmBackend = {
   },
 
   /** Revisión humana independiente: NO aplica abonos a las cuotas. */
+  observarVoucherPortal:(idVoucher:number,motivo:string)=>coreApi.post<{success:boolean;estado:string}>(`/crm/finanzas/vouchers/cuotas/${idVoucher}/observar`,{motivo:motivo.trim()}),
   revisarVoucherCuota:(
     idVoucher:number,decision:CrmRevisionVoucherCuotaInput
   )=>{
