@@ -64,13 +64,24 @@ public class PortalClienteController {
     /** 5.4.4: comprobantes y cuotas propias, sin nombres ni rutas de Storage. */
     public record SubsanacionDatosVoucherRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idCuenta,
             @jakarta.validation.constraints.NotNull java.time.LocalDate fechaOperacion,
-            @jakarta.validation.constraints.Size(max=100) String numeroOperacion) {}
+            @jakarta.validation.constraints.Size(max=100) String numeroOperacion,java.util.UUID idCarga) {}
 
+    public record PrepararEvidenciaSubsanacionRequest(
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=255) String nombreArchivo,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="application/pdf|image/jpeg|image/png|image/webp") String tipoMime,
+        @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5242880) Long tamanioBytes) {}
+    @PostMapping("/vouchers/{idVoucher}/preparar-subsanacion")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<EnlaceCargaVoucherCuotaResponse> prepararSubsanacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+            @Valid @RequestBody PrepararEvidenciaSubsanacionRequest request) {
+        var info=service.prepararEvidenciaSubsanacion(obtenerActor(jwt),idVoucher,request.nombreArchivo(),request.tipoMime(),request.tamanioBytes());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(storageService.firmarCargaPortal(info,request.tipoMime()));
+    }
     @PostMapping("/vouchers/{idVoucher}/subsanar-datos")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> subsanarDatosVoucher(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
             @Valid @RequestBody SubsanacionDatosVoucherRequest request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanarDatosVoucherPrivado(obtenerActor(jwt),idVoucher,request.idCuenta(),request.fechaOperacion(),request.numeroOperacion()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanarVoucherPrivado(obtenerActor(jwt),idVoucher,request.idCuenta(),request.fechaOperacion(),request.numeroOperacion(),request.idCarga()));
     }
 
     public record EnlaceVoucherPortal(String urlLectura,String nombreArchivo,String tipoMime,int expiresInSeconds) {}
