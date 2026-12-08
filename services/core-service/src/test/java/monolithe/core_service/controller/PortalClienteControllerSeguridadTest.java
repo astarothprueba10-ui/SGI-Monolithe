@@ -66,7 +66,7 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(10,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(14,rutas,"El contrato de rutas cambió; revisar seguridad.");
     }
 
     @Test
@@ -182,6 +182,21 @@ class PortalClienteControllerSeguridadTest {
                         ()->c.registrarVoucher(jwt("0",List.of("ROLE_CLIENTE")),
                                 null,"CUOTA")).getStatusCode());
         verifyNoInteractions(service,storage,docs);
+    }
+
+    @Test
+    void vouchersPrivadosExigenAutorizacionDelActorAntesDeFirmar() {
+        var service=mock(PortalClienteService.class);
+        var storage=mock(CrmSeparacionStorageService.class);
+        var docs=mock(PortalDocumentoStorageService.class);
+        var c=controller(service,storage,docs);
+        var buyer=jwt("9",List.of("ROLE_CLIENTE"));
+        when(service.autorizarVoucherPrivado(9L,44L,null))
+            .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+            ()->c.enlaceVoucher(buyer,44L)).getStatusCode());
+        verify(service).autorizarVoucherPrivado(9L,44L,null);
+        verifyNoInteractions(storage,docs);
     }
 
     @Test
