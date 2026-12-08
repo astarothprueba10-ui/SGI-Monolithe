@@ -31,9 +31,11 @@ type Props = {
  observaciones:string; onBusy:(busy:boolean)=>void; onCompleted:()=>void;
 };
 const credito=(d:Draft)=>creditoLote(d.lote);
+const errorInicial=(d:Draft)=>!d.inicial.trim()?'Ingrese la inicial total.':validarInicialTotal(d.inicial,d.precio,credito(d),d.politica);
+const errorCuotas=(d:Draft)=>!d.cuotas.trim()||!Number.isInteger(Number(d.cuotas))||Number(d.cuotas)<d.politica.cuotasMin||Number(d.cuotas)>d.politica.cuotasMax?`La cantidad de cuotas debe ser de ${d.politica.cuotasMin} a ${d.politica.cuotasMax} meses.`:null;
 const resumen=(d:Draft)=>{
  try {
-  if(d.modalidad==='FINANCIADA'&&(!d.inicial.trim()||!d.cuotas.trim()||validarInicialTotal(d.inicial,d.precio,credito(d),d.politica)))return null;
+  if(d.modalidad==='FINANCIADA'&&(errorInicial(d)||errorCuotas(d)))return null;
   return calcularVenta(d.precio,credito(d),d.modalidad==='FINANCIADA'?Number(d.inicial):0,d.modalidad==='FINANCIADA'?Number(d.cuotas):0,d.politica);
  }catch{return null;}
 };
@@ -173,8 +175,14 @@ export function FormalizacionMultiplePanel({idProspecto,reservas,directos,proyec
    {d.incluir&&<>
     <label className="block text-xs font-medium">Modalidad<Select value={d.modalidad} onChange={e=>actualizar(id,{modalidad:e.target.value as Draft['modalidad'],archivo:null,referencia:''})}><option value="FINANCIADA">Financiada</option><option value="CONTADO">Al contado</option></Select></label>
     {d.modalidad==='FINANCIADA'&&<div className="grid grid-cols-2 gap-3">
-     <label className="text-xs font-medium">Inicial total (S/)<Input type="number" step="0.01" value={d.inicial} disabled={d.politica.modoInicial==='FIJA'} onChange={e=>actualizar(id,{inicial:e.target.value,archivo:null,referencia:''})}/></label>
-     <label className="text-xs font-medium">Cuotas ({d.politica.cuotasMin}–{d.politica.cuotasMax})<Input type="number" min={d.politica.cuotasMin} max={d.politica.cuotasMax} value={d.cuotas} onChange={e=>actualizar(id,{cuotas:e.target.value})}/></label>
+     <label className="min-w-0 text-xs font-medium">Inicial total (S/)
+       <Input type="number" step="0.01" min={Math.max(credito(d),Number(d.politica.modoInicial==='FIJA'?d.politica.inicialFija:d.politica.inicialMinima))} max={Math.min(d.precio-0.01,d.politica.modoInicial==='RANGO'&&d.politica.inicialMaxima!=null?d.politica.inicialMaxima:d.precio-0.01)} value={d.inicial} disabled={busy||d.politica.modoInicial==='FIJA'} aria-invalid={!!errorInicial(d)} className={errorInicial(d)?'border-red-500 bg-red-50 focus:border-red-600':''} onChange={e=>actualizar(id,{inicial:e.target.value,archivo:null,referencia:''})}/>
+       {errorInicial(d)?<span role="alert" className="mt-1 block text-xs font-semibold text-red-600">{errorInicial(d)}</span>:<span className="mt-1 block text-brand-500">Mínimo: {formatSoles(Math.max(credito(d),Number(d.politica.modoInicial==='FIJA'?d.politica.inicialFija:d.politica.inicialMinima)))}</span>}
+     </label>
+     <label className="min-w-0 text-xs font-medium">Cuotas ({d.politica.cuotasMin}–{d.politica.cuotasMax})
+       <Input type="number" step="1" min={d.politica.cuotasMin} max={d.politica.cuotasMax} value={d.cuotas} disabled={busy} aria-invalid={!!errorCuotas(d)} className={errorCuotas(d)?'border-red-500 bg-red-50 focus:border-red-600':''} onChange={e=>actualizar(id,{cuotas:e.target.value})}/>
+       {errorCuotas(d)&&<span role="alert" className="mt-1 block text-xs font-semibold text-red-600">{errorCuotas(d)}</span>}
+     </label>
      <p className="col-span-2 text-xs text-brand-500">TEA: {formatTea(tasaEfectivaAnual(d.politica))}% · Política v{d.politica.version}</p>
      {r&&<div className="col-span-2 flex flex-wrap justify-between gap-2 rounded-lg bg-brand-50 p-3 text-xs"><span>Capital: <strong>{formatSoles(r.capitalFinanciado)}</strong></span><span>Cuota mensual: <strong>{formatSoles(r.cuotaMensual)}</strong></span><span>Intereses: <strong>{formatSoles(r.interesTotal)}</strong></span></div>}
     </div>}
