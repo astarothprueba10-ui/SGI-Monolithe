@@ -331,6 +331,8 @@ export function Sales() {
   const [formObservations, setFormObservations] = useState('');
   const [formPaymentMethod, setFormPaymentMethod] = useState<'TRANSFERENCIA' | 'DEPOSITO' | 'YAPE_PLIN' | 'EFECTIVO' | 'OTRO'>('TRANSFERENCIA');
   const [formOperationNumber, setFormOperationNumber] = useState('');
+  const [formFechaOperacion,setFormFechaOperacion]=useState('');
+  const hoyOperacion=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima'}).format(new Date());
   const [formCuenta,setFormCuenta]=useState<number|null>(null);
   const cuentasComerciales=useCuentasComerciales(isModalOpen&&can('sales.create'));
   const cuentaValida=(metodo:string,id:number|null|undefined)=>cuentasCompatibles(cuentasComerciales.cuentas,metodo).some(c=>c.idCuenta===id);
@@ -897,7 +899,7 @@ export function Sales() {
     setFormSaleModality('CONTADO');
     setFormSaleDownPayment('');
     setFormSaleInstallments('12');
-    setFormOperationNumber('');
+    setFormOperationNumber('');setFormFechaOperacion('');
     reiniciarPagosSeparacion();
     setComprobantesVenta([]);
     setFormObservations('');
@@ -1362,7 +1364,8 @@ export function Sales() {
       const cargados: CrmVoucherVenta[] = [];
       const archivosPago = [...comprobantesVenta];
       const importe = solicitud.datos.modalidad==='FINANCIADA'?solicitud.resumen.inicialAdicional:solicitud.resumen.saldoContado;
-      if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
+      if(importe>0&&(!formFechaOperacion||formFechaOperacion>hoyOperacion||formFechaOperacion<'2000-01-01'))throw new Error('Declare la fecha real del comprobante.');
+       if(importe>0&&!cuentaValida(formPaymentMethod,formCuenta))throw new Error('Seleccione una cuenta receptora compatible.');
       if(formPaymentMethod==='EFECTIVO' && importe>0 && archivosPago.length===0){
         const {crearConstanciaEfectivo}=await import('../utils/constanciaEfectivo');
         archivosPago.push(await crearConstanciaEfectivo({
@@ -1388,6 +1391,7 @@ export function Sales() {
           idPoliticaEsperada: solicitud.idPolitica,
           metodoPago: formPaymentMethod,
           idCuentaFinanciera:importe>0?formCuenta:null,
+          fechaOperacion:importe>0?formFechaOperacion:null,
           numeroOperacion: formOperationNumber.trim() || null,
           comprobantes: cargados
         }
@@ -3303,6 +3307,7 @@ export function Sales() {
                     )}
                   </div>
                 </div>
+                <label className="block text-xs font-semibold text-brand-700">Fecha bancaria del comprobante *<Input type="date" min="2000-01-01" max={hoyOperacion} value={formFechaOperacion} onChange={e=>setFormFechaOperacion(e.target.value)} required disabled={submitting}/></label>
                 <CuentaReceptoraSelect cuentas={cuentasComerciales.cuentas} metodo={formPaymentMethod} valor={formCuenta} onChange={setFormCuenta} disabled={submitting} cargando={cuentasComerciales.cargando} error={cuentasComerciales.error}/>
                 <div className="space-y-2 rounded-xl border border-dashed border-brand-200 bg-brand-50/40 p-3">
                   <label htmlFor="comprobantes-venta" className="block text-xs font-semibold text-brand-800">
