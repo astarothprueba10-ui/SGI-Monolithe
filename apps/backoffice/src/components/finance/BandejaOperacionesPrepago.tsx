@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {useLocation} from 'react-router-dom';
 import {Clock,MessageSquare,CheckCircle2,XCircle,RefreshCw,ClipboardCheck,Eye} from 'lucide-react';
 import {Card,CardHeader} from '../ui/Card';
 import {Button} from '../ui/Button';
@@ -48,6 +49,8 @@ export function BandejaOperacionesPrepago({revision,onRefresh}:{revision:number;
  const {can}=useAuth();
  const {datos,error,cargando}=useConsultaPrepago(prepagoBackend.operaciones,revision);
  const [texto,setTexto]=useState('');const [estado,setEstado]=useState('TODOS');const [seleccion,setSeleccion]=useState<OperacionPrepago|null>(null);
+ const location=useLocation(),avisoAbierto=useRef('');
+ useEffect(()=>{const id=new URLSearchParams(location.search).get('solicitud');if(!id||avisoAbierto.current===location.key||!datos)return;const a=datos.items.find(x=>x.idSolicitud===id);if(a){avisoAbierto.current=location.key;setEstado('TODOS');setTexto(a.codigoSolicitud??a.codigoVenta);setSeleccion(a);}},[location.key,location.search,datos]);
  return <div className="space-y-4"><Indicadores datos={datos}/><Card><CardHeader title="Bandeja de amortizaciones"
  description="Comprobantes recibidos y su estado real. Una amortización solo es aplicada cuando existe una ejecución financiera."
  actions={<Button icon={RefreshCw} disabled={cargando} onClick={()=>{setSeleccion(null);onRefresh();}}>Actualizar</Button>}/>
