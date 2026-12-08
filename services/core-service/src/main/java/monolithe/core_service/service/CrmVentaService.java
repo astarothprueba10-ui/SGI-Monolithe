@@ -1176,13 +1176,13 @@ public class CrmVentaService {
     }
 
     @Transactional
-    public JsonNode prepararSubsanacionComercial(Long actor,Long venta,java.util.UUID observacion,String nombre,String mime,Long tamano,String referencia) {
+    public JsonNode prepararSubsanacionComercial(Long actor,Long venta,java.util.UUID observacion,String nombre,String mime,Long tamano,String referencia,Long cuenta,java.time.LocalDate fecha) {
         validarActor(actor);
         return ejecutar("""
-            SELECT sgi_finanzas_privado.sp_crm_preparar_subsanacion_venta_v2(
+            SELECT sgi_finanzas_privado.sp_crm_preparar_subsanacion_venta_v3(
               CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS varchar),
-              CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar))::text
-            """,actor,venta,observacion,nombre,mime,tamano,referencia);
+              CAST(? AS varchar),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS bigint),CAST(? AS date))::text
+            """,actor,venta,observacion,nombre,mime,tamano,referencia,cuenta,fecha);
     }
 
     @Transactional
