@@ -241,4 +241,139 @@ BEGIN
  END IF;
  RETURN r;
 END $function$;
+
+CREATE OR REPLACE FUNCTION public.sp_portal_cliente_vouchers_v1(p_actor bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_resumen jsonb;
+  v_operaciones jsonb;
+  v_metodos jsonb;
+  v_comprobantes jsonb;
+  v_amortizaciones jsonb;
+BEGIN
+  v_resumen := public.sp_portal_cliente_resumen_v1(p_actor);
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'idVenta',(op.value->>'id_venta')::bigint,
+    'codigoVenta',op.value->>'codigo_venta',
+    'proyecto',op.value->>'proyecto',
+    'manzana',op.value->>'manzana',
+    'numeroLote',op.value->>'numero_lote',
+    'planActivo',(op.value->'financiamiento'->>'idPlanPago') IS NOT NULL,
+    'idPlan',(op.value->'financiamiento'->>'idPlanPago')::bigint,
+    'saldoInicial',coalesce((op.value->'financiamiento'->>'saldoInicial')::numeric,0),
+    'cuotas',coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'idCuota',c.id_cuota,'numero',sgi_finanzas_privado.fn_prepago_numero_contractual_v1(c.id_cuota),
+        'fechaVencimiento',to_char(c.fecha_vencimiento,'YYYY-MM-DD'),
+        'saldo',public.fn_fin_saldo_cuota_confirmado_v1(c.id_cuota),
+        'enRevision',sgi_finanzas_privado.fn_fin_cuota_grupo_disponible_v2(c.id_plan_pago,c.id_cuota,NULL::uuid) IS NULL
+      ) ORDER BY c.numero_cuota)
+      FROM public.pag_cuotas c
+      JOIN public.cfg_estados_cuota ec ON ec.id_estado_cuota=c.id_estado_cuota
+      WHERE c.id_plan_pago=(op.value->'financiamiento'->>'idPlanPago')::bigint
+        AND ec.codigo NOT IN ('ANULADA','SUSTITUIDA')
+        AND public.fn_fin_saldo_cuota_confirmado_v1(c.id_cuota)>0
+    ),'[]'::jsonb)
+  ) ORDER BY (op.value->>'id_venta')::bigint),'[]'::jsonb)
+  INTO v_operaciones
+  FROM jsonb_array_elements(v_resumen->'operaciones') op(value);
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'idMetodoPago',m.id_metodo_pago,'nombre',m.nombre,'codigo',m.codigo)
+    ORDER BY m.id_metodo_pago),'[]'::jsonb)
+  INTO v_metodos
+  FROM public.cfg_metodos_pago m WHERE m.activo;
+
+  WITH autorizadas AS (
+    SELECT DISTINCT (o.value->>'id_venta')::bigint AS id_venta
+    FROM jsonb_array_elements(v_resumen->'operaciones') o(value)
+  ), cargas AS (
+    SELECT c.id_venta,c.id_cuota,c.id_pago,c.id_voucher,
+      'CUOTA'::text AS destino
+    FROM public.pag_cargas_voucher_cuota c
+    WHERE c.id_voucher IS NOT NULL
+    UNION ALL
+    SELECT c.id_venta,NULL::bigint,c.id_pago,c.id_voucher,
+      'INICIAL'::text
+    FROM public.pag_cargas_voucher_inicial_v1 c
+    WHERE c.id_voucher IS NOT NULL
+    UNION ALL
+    SELECT a.id_venta,NULL::bigint,x.id_pago,x.id_voucher,'PREPAGO'::text
+    FROM sgi_finanzas_privado.pag_ejecuciones_prepago_v1 x JOIN sgi_finanzas_privado.pag_solicitudes_prepago_v1 a USING(id_solicitud)
+    WHERE a.estado IN ('APLICADA','REVERTIDA')
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'idVoucher',v.id_voucher,'codigoVoucher',sgi_finanzas_privado.fn_codigo_fin_v1('VOU',CASE WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_cuota cc WHERE cc.id_voucher=v.id_voucher) THEN 'CUO' WHEN EXISTS(SELECT 1 FROM public.pag_cargas_voucher_inicial_v1 ci WHERE ci.id_voucher=v.id_voucher) THEN 'INI' WHEN c.destino='PREPAGO' THEN 'PRE' WHEN p.id_reserva IS NOT NULL THEN 'SEP' ELSE 'OTR' END,v.id_voucher,v.fecha_creacion),
+    'idVenta',p.id_venta,'codigoVenta',venta.codigo,
+    'destino',c.destino,'numeroCuota',sgi_finanzas_privado.fn_prepago_numero_contractual_v1(q.id_cuota),'idCuota',q.id_cuota,'idPlan',p.id_plan_pago,
+    'estadoPrepago',CASE WHEN c.destino='PREPAGO' THEN (SELECT a.estado FROM sgi_finanzas_privado.pag_solicitudes_prepago_v1 a JOIN sgi_finanzas_privado.pag_ejecuciones_prepago_v1 x USING(id_solicitud) WHERE x.id_pago=p.id_pago) END,
+    'monto',p.monto,'metodoPago',mp.nombre,'cuentaDeclarada',(SELECT c.nombre FROM public.fin_cuentas_financieras c WHERE c.id_cuenta_financiera=p.id_cuenta_declarada),
+    'fechaOperacion',to_char(p.fecha_operacion AT TIME ZONE 'America/Lima','YYYY-MM-DD'),
+    'fechaRegistro',to_char(v.fecha_carga AT TIME ZONE 'America/Lima','YYYY-MM-DD'),
+    'fechaRevision',CASE WHEN v.fecha_validacion IS NULL THEN NULL
+      ELSE to_char(v.fecha_validacion AT TIME ZONE 'America/Lima','YYYY-MM-DD') END,
+    'estadoVoucher',ev.codigo,'estadoPago',ep.codigo,
+    'montoAplicado',coalesce((
+      SELECT sum(a.monto_aplicado)
+      FROM public.pag_aplicaciones_pago a
+      WHERE a.id_pago=p.id_pago AND a.id_plan_pago=p.id_plan_pago
+        AND a.activo AND ep.codigo='CONFIRMADO'
+    ),0),
+    'numeroOperacion',p.numero_operacion,
+    'nombreArchivo',v.nombre_archivo_original,
+    'motivoRechazo',CASE WHEN ev.codigo='RECHAZADO' THEN v.motivo_rechazo ELSE NULL END
+  ) ORDER BY v.fecha_carga DESC,v.id_voucher DESC),'[]'::jsonb)
+  INTO v_comprobantes
+  FROM cargas c
+  JOIN autorizadas propia ON propia.id_venta=c.id_venta
+  JOIN public.pag_vouchers v ON v.id_voucher=c.id_voucher
+    AND v.id_pago=c.id_pago AND v.activo
+  JOIN public.pag_pagos p ON p.id_pago=c.id_pago
+    AND p.id_venta=c.id_venta AND p.id_reserva IS NULL
+  JOIN public.ven_ventas venta ON venta.id_venta=p.id_venta
+  JOIN public.cfg_estados_voucher ev ON ev.id_estado_voucher=v.id_estado_voucher
+  JOIN public.cfg_estados_pago ep ON ep.id_estado_pago=p.id_estado_pago
+  JOIN public.cfg_metodos_pago mp ON mp.id_metodo_pago=p.id_metodo_pago
+  LEFT JOIN public.pag_cuotas q ON q.id_cuota=c.id_cuota
+    AND q.id_plan_pago=p.id_plan_pago;
+
+  -- Historial de evidencias de prepago: nunca fabrica un pago ni un voucher contable.
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+   'idSolicitud',a.id_solicitud,'idCarga',e.id_carga,'idVenta',a.id_venta,'codigoVenta',venta.codigo,
+   'codigoSolicitud',sgi_finanzas_privado.fn_codigo_solicitud_prepago_v1(a.numero_publico,a.creado_en),
+   'codigoPago',p.codigo,'idVoucher',x.id_voucher,'modalidad',a.modalidad,
+   'estado',CASE WHEN x.id_solicitud IS NOT NULL AND rect.id_solicitud IS NOT NULL THEN 'RECTIFICADA' WHEN x.id_solicitud IS NOT NULL THEN 'APLICADA' ELSE e.estado END,
+   'monto',e.monto_declarado,'fechaRegistro',to_char(e.recibido_en AT TIME ZONE 'America/Lima','YYYY-MM-DD'),
+   'fechaOperacion',e.fecha_declarada,'metodo',mp.nombre,'cuenta',coalesce(cd.nombre,cv.nombre),
+   'numeroOperacion',e.numero_declarado,'nombreArchivo',e.nombre_archivo,'mensaje',e.mensaje,
+   'capitalAntes',a.capital_antes,'capitalDespues',a.simulacion->'capitalDespues',
+   'cuotaReferencia',a.simulacion->'cuotaReferencia','cantidadCuotas',a.simulacion->'cantidadCuotas',
+   'ahorro',coalesce(a.simulacion->'ahorroTotalIntereses',a.simulacion->'ahorroEstimado')
+  ) ORDER BY e.recibido_en DESC,e.id_carga),'[]'::jsonb)
+  INTO v_amortizaciones
+  FROM sgi_finanzas_privado.pag_solicitudes_prepago_v1 a
+  JOIN public.ven_ventas venta USING(id_venta)
+  JOIN sgi_finanzas_privado.pag_evidencias_prepago_v1 e USING(id_solicitud)
+  JOIN public.cfg_metodos_pago mp ON mp.id_metodo_pago=e.id_metodo_pago
+  LEFT JOIN sgi_finanzas_privado.pag_ejecuciones_prepago_v1 x ON x.id_carga=e.id_carga
+  LEFT JOIN sgi_finanzas_privado.pag_rectificaciones_prepago_v1 rect ON rect.id_solicitud=a.id_solicitud
+  LEFT JOIN public.pag_pagos p ON p.id_pago=x.id_pago
+  LEFT JOIN public.fin_cuentas_financieras cd ON cd.id_cuenta_financiera=e.id_cuenta_declarada
+  LEFT JOIN public.fin_cuentas_financieras cv ON cv.id_cuenta_financiera=e.id_cuenta_verificada
+  WHERE a.id_actor=p_actor AND e.id_actor=p_actor AND e.estado IN ('RECIBIDA','OBSERVADA','RECHAZADA','VERIFICADA')
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(v_operaciones) o WHERE (o->>'idVenta')::bigint=a.id_venta);
+  RETURN jsonb_build_object(
+    'operaciones',v_operaciones,'metodos',v_metodos,
+    'cuentas',CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(v_operaciones) o WHERE (o->>'planActivo')::boolean) THEN sgi_finanzas_privado.fn_portal_catalogo_cuentas_v1() ELSE '[]'::jsonb END,
+    'amortizaciones',v_amortizaciones,'comprobantes',v_comprobantes,'total',jsonb_array_length(v_comprobantes),
+    'moneda','PEN',
+    'advertencia','Registrar un voucher no acredita ni descuenta una cuota. Finanzas revisa el archivo y solo las aplicaciones confirmadas reducen el saldo.'
+  );
+END;
+$function$;
 COMMIT;
