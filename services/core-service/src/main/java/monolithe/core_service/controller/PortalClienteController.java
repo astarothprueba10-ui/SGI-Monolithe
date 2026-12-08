@@ -62,6 +62,17 @@ public class PortalClienteController {
     }
 
     /** 5.4.4: comprobantes y cuotas propias, sin nombres ni rutas de Storage. */
+    public record SubsanacionDatosVoucherRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long idCuenta,
+            @jakarta.validation.constraints.NotNull java.time.LocalDate fechaOperacion,
+            @jakarta.validation.constraints.Size(max=100) String numeroOperacion) {}
+
+    @PostMapping("/vouchers/{idVoucher}/subsanar-datos")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> subsanarDatosVoucher(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idVoucher,
+            @Valid @RequestBody SubsanacionDatosVoucherRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.subsanarDatosVoucherPrivado(obtenerActor(jwt),idVoucher,request.idCuenta(),request.fechaOperacion(),request.numeroOperacion()));
+    }
+
     @GetMapping("/vouchers")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> vouchers(@AuthenticationPrincipal Jwt jwt) {
