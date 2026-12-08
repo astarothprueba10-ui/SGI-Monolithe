@@ -48,7 +48,15 @@ export interface PortalVoucher {
   nombreArchivo: string;
   motivoRechazo: string | null;
 }
+export interface PortalAmortizacionHistorial {
+ idSolicitud:string; idCarga:string; idVenta:number; codigoVenta:string; codigoSolicitud:string; codigoPago:string|null; idVoucher:number|null;
+ modalidad:'REDUCIR_CUOTA'|'REDUCIR_PLAZO'|'LIQUIDACION_TOTAL';
+ estado:'RECIBIDA'|'OBSERVADA'|'RECHAZADA'|'VERIFICADA'|'APLICADA'|'RECTIFICADA';
+ monto:number; fechaRegistro:string; fechaOperacion:string; metodo:string; cuenta:string|null; numeroOperacion:string; nombreArchivo:string; mensaje:string|null;
+ capitalAntes:number; capitalDespues:number; cuotaReferencia:number; cantidadCuotas:number; ahorro:number;
+}
 export interface PortalVouchersResponse {
+  amortizaciones?: PortalAmortizacionHistorial[];
   operaciones: PortalOpcionOperacion[];
   metodos: PortalMetodoPago[];
   comprobantes: PortalVoucher[];
