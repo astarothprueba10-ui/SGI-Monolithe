@@ -3,12 +3,12 @@ import type {ModalidadPrepago,ProyeccionPrepago} from '../types/portal-prepago';
 import type {PortalCargaVoucher,PortalMetodoPago} from '../types/portal-vouchers';
 export interface EvidenciaPrepago {
  idCarga:string; estado:'PREPARADA'|'RECIBIDA'|'OBSERVADA'|'RECHAZADA'|'VERIFICADA'|'EXPIRADA';
- idMetodoPago:number; fechaDeclarada:string; montoDeclarado:number; nombreArchivo:string; numeroOperacion:string; expiraEn:string; mensaje:string|null;
+ idMetodoPago:number; idCuenta?:number|null; fechaRecepcion?:string|null; fechaDeclarada:string; montoDeclarado:number; nombreArchivo:string; numeroOperacion:string; expiraEn:string; mensaje:string|null;
 }
 export interface CotizacionPrepago {
  idSolicitud:string; codigoSolicitud?:string; idVenta:number; idPlan:number; modalidad:ModalidadPrepago; fechaCorte:string; montoCotizado:number;
  estado:'SIMULADA'|'CONFORME'|'EN_REVISION'|'OBSERVADA'|'RECHAZADA'|'APLICADA'|'REVERTIDA'|'EXPIRADA';
- vigenteHoy:boolean; simulacion:ProyeccionPrepago; evidencia:EvidenciaPrepago|null; aplicada:boolean; rectificada:boolean;
+ vigenteHoy:boolean; idVoucher?:number|null; idPago?:number|null; simulacion:ProyeccionPrepago; evidencia:EvidenciaPrepago|null; aplicada:boolean; rectificada:boolean;
 }
 export interface EstadoFlujoPrepago {habilitado:boolean;motivoBloqueo?:string|null;items:CotizacionPrepago[];metodos:PortalMetodoPago[]}
 const base='/portal-cliente/prepagos/flujo';
