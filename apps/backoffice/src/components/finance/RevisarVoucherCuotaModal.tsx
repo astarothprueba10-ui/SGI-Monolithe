@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {AlertTriangle,CheckCircle2,FileCheck2,XCircle} from 'lucide-react';
+import {AlertTriangle,ArrowLeft,CheckCircle2,FileCheck2,XCircle} from 'lucide-react';
 import {toast} from 'sonner';
 import {Modal} from '../ui/Modal';
 import {moneySeparacion} from './separacionesFinanceFormat';
@@ -73,7 +73,7 @@ export function RevisarVoucherCuotaModal({
   return <Modal
     open={item!==null}
     onClose={()=>{if(!guardando)onClose();}}
-    width="max-w-xl"
+    width="max-w-2xl"
     title={observar?'Solicitar subsanación de datos':aprobar?'Confirmar cobro':'Rechazar comprobante'}
     description="Decisión de Finanzas con auditoría y control del revisor">
     {item&&<form className="space-y-4" onSubmit={e=>void confirmar(e)}>
@@ -133,7 +133,7 @@ export function RevisarVoucherCuotaModal({
         {observar?'Motivo de subsanación (10 a 250 caracteres)':'Motivo de rechazo (obligatorio, 5 a 255 caracteres)'}
         <textarea required minLength={observar?10:5} maxLength={observar?250:255}
           rows={3} value={motivo} onChange={e=>setMotivo(e.target.value)}
-          placeholder="Describa claramente la inconsistencia detectada"
+          placeholder={observar&&item.codigo_metodo==='EFECTIVO'?'Indique qué fecha o caja debe corregirse; no solicite voucher bancario.':'Describa claramente la inconsistencia detectada'}
           className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2"
         />
       </label>}
@@ -149,15 +149,15 @@ export function RevisarVoucherCuotaModal({
       {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
         {error}
       </p>}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-brand-100 pt-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-brand-100 pt-4">
         <button type="button" disabled={guardando} onClick={onVolver??onClose}
           className="rounded-lg border border-brand-200 px-4 py-2 text-xs font-semibold text-brand-700 disabled:opacity-50">
-          ← Volver
+          <ArrowLeft className="inline-block h-4 w-4 align-middle mr-1"/> Volver
         </button>
         {aprobar&&item.subsanable_portal&&!item.observacion_pendiente&&onObservar&&<button type="button" disabled={guardando} onClick={onObservar} className="rounded-lg border px-3 py-2 text-xs">Solicitar subsanación</button>}
         <button type="submit" disabled={!puedeGuardar}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 ${
-            aprobar?'bg-green-700':'bg-rose-700'
+            aprobar?'bg-brand-900':observar?'bg-brand-700':'bg-rose-700'
           }`}>
           {aprobar?<FileCheck2 className="h-4 w-4"/>:
             <XCircle className="h-4 w-4"/>}
