@@ -1515,6 +1515,11 @@ public class CrmVentaService {
         return ejecutar("SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v2(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text",actor,busqueda,pagina,tamano,proyecto,tipo==null?"TODOS":tipo,metodo==null?"TODOS":metodo,desde,hasta,cuenta);
     }
     @Transactional(readOnly=true)
+    public JsonNode listarCobrosVentaPendientes(Long actor,String busqueda,Integer pagina,Integer tamano,Long proyecto,String tipo,String metodo,java.time.LocalDate desde,java.time.LocalDate hasta,Long cuenta,String vista) {
+        validarActor(actor);validarFiltrosCuenta(metodo,desde,hasta,cuenta);
+        return ejecutar("SELECT sgi_finanzas_privado.sp_fin_ventas_cobros_filtros_v3(CAST(? AS bigint),CAST(? AS varchar),CAST(? AS integer),CAST(? AS integer),CAST(? AS bigint),CAST(? AS varchar),CAST(? AS varchar),CAST(? AS date),CAST(? AS date),CAST(? AS bigint),CAST(? AS text))::text",actor,busqueda,pagina,tamano,proyecto,tipo==null?"TODOS":tipo,metodo==null?"TODOS":metodo,desde,hasta,cuenta,vista==null?"TODOS":vista);
+    }
+    @Transactional(readOnly=true)
     public JsonNode historialCobros(Long actor,String busqueda,String concepto,String estado,String desde,String hasta,String proyecto,String moneda,Integer pagina,Integer tamano,String metodo,Long cuenta) {
         validarActor(actor);
         java.time.LocalDate inicio,fin;
@@ -2872,6 +2877,12 @@ public class CrmVentaService {
             return new ResponseStatusException(HttpStatus.CONFLICT,"El saldo de una o más cuotas cambió. Actualice la bandeja y revise el importe antes de confirmar.",ex);
         if (mensaje.contains("CUENTA_DECLARADA_DISTINTA|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta verificada debe coincidir con la cuenta receptora declarada en el comprobante.",ex);
+        if (mensaje.contains("METODO_INCOMPATIBLE|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"El método de pago no corresponde al tipo de cuenta receptora. El efectivo se concilia en caja; Yape/Plin en billetera digital; los depósitos y transferencias en cuentas bancarias.",ex);
+        if (mensaje.contains("REFERENCIA_OBLIGATORIA|"))
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Falta la referencia bancaria original del comprobante.",ex);
+        if (mensaje.contains("REFERENCIA_DUPLICADA|"))
+            return new ResponseStatusException(HttpStatus.CONFLICT,"La referencia bancaria ya está registrada en otro pago confirmado.",ex);
         if (mensaje.contains("CUENTA_NO_APTA|"))
             return new ResponseStatusException(HttpStatus.CONFLICT,"La cuenta receptora está inactiva, cerrada o no es compatible con la moneda o el medio de pago.",ex);
         if (mensaje.contains("CUENTA_OBLIGATORIA|"))
