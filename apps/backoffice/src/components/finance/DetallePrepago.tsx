@@ -13,16 +13,16 @@ import { importePrepago,type ResumenPrepago,type DiagnosticoPlan } from '../../t
 function Resumen({r}:{r:ResumenPrepago}) {
   const valores=[['Capital contractual',r.capitalContractual],['Capital de apertura',r.capitalApertura],
     ['Capital pendiente',r.capitalPendiente],['Saldo exigible',r.saldoExigible],['Capital extraordinario',r.capitalExtraordinarioConfirmado],
-    ['Interés devengado confirmado',r.interesDevengadoConfirmado],['Ahorro acumulado',r.ahorroIntereses],
+    ...(r.interesDevengadoConfirmado>0?[['Interés generado confirmado',r.interesDevengadoConfirmado] as const]:[]),['Ahorro acumulado',r.ahorroIntereses],
     ['Pagos sin imputar',r.pagosConfirmadosSinAplicar],['Inicial por conciliar',r.inicialPorConciliar]] as const;
   return <div className="grid gap-3 sm:grid-cols-3">{valores.map(([label,valor])=><Card key={label} className="p-3">
     <p className="text-xs text-brand-500">{label}</p><p className="mt-1 text-lg font-bold tabular-nums text-brand-900">{importePrepago(valor)}</p>
   </Card>)}</div>;
 }
 function Versiones({r}:{r:ResumenPrepago}) {
-  return <Card><CardHeader title="Versiones de cronograma" description="Importes históricos y capital de apertura. No son nuevos cobros."/>
-    <Table head={<><TH>Versión</TH><TH>Estado</TH><TH align="right">Capital apertura</TH><TH align="right">Interés plan</TH><TH align="right">Total plan</TH></>}>
-      {r.versiones.map(v=><TR key={v.idPlan}><TD>V{v.version}</TD><TD><StatusBadge status={v.estado}/>{v.vigente&&<span className="ml-2 text-xs">Vigente</span>}</TD>
+  return <Card><CardHeader title="Historial de cronogramas" description="Importes históricos y capital de apertura. No son nuevos cobros."/>
+    <Table head={<><TH>Cronograma</TH><TH>Estado</TH><TH align="right">Capital apertura</TH><TH align="right">Interés plan</TH><TH align="right">Total plan</TH></>}>
+      {r.versiones.map(v=><TR key={v.idPlan}><TD>{v.version===1?'Inicial':'Actualizado'}</TD><TD><StatusBadge status={v.estado}/>{v.vigente&&<span className="ml-2 text-xs">Vigente</span>}</TD>
         <TD align="right">{importePrepago(v.capitalApertura)}</TD><TD align="right">{importePrepago(v.interesPlan)}</TD><TD align="right">{importePrepago(v.totalPlan)}</TD></TR>)}
     </Table></Card>;
 }
