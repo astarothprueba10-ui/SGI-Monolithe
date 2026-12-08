@@ -1,5 +1,5 @@
 import {destinoReintentoSeguro,rechazosAccionables} from '../../utils/estadoFinancieroPrepago';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useLocation} from 'react-router-dom';
 import {Hourglass,CheckCircle2, XCircle,ReceiptTextIcon,Info, X,Eye,CalendarDays,FileText,ArrowRight} from 'lucide-react';
 import {PageHeader} from '../../components/portal/PageHeader';
@@ -10,7 +10,7 @@ import {portalCoreGet} from '../../lib/portalCoreApi';
 import {ApiError} from '../../lib/apiClient';
 import {getPortalSessionUser} from '../../lib/portalSession';
 import {leerAlertas,marcarAlertas,claveRechazo,eventoLecturas} from '../../lib/alertasLeidas';
-import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido} from '../../types/portal-vouchers';
+import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido,PortalAmortizacionHistorial} from '../../types/portal-vouchers';
 import {ModalPagoRecibido} from '../../components/portal/ModalPagoRecibido';
 import {formatCurrency,formatDate} from '../../utils/format';
 
@@ -18,7 +18,9 @@ const tonos:Record<PortalVoucher['estadoVoucher'],string>={PENDIENTE:'bg-warn-50
 const etiquetas:Record<PortalVoucher['estadoVoucher'],string>={PENDIENTE:'En revisión',APROBADO:'Aprobado',RECHAZADO:'Rechazado'};
 const concepto=(v:PortalVoucher)=>v.destino==='PREPAGO'?'Amortización anticipada':v.destino==='INICIAL'?'Inicial adicional':'Pago de cuota '+(v.numeroCuota??'');
 const nombreComprobante=(v:PortalVoucher)=>/^DECLARACION-EFECTIVO-PENDIENTE-.*\.pdf$/i.test(v.nombreArchivo)?'Declaración de efectivo.pdf':v.nombreArchivo;
-type Filtro='TODOS'|PortalVoucher['estadoVoucher'];
+type Filtro='TODOS'|PortalVoucher['estadoVoucher']|'OBSERVADA'|'RECTIFICADA';
+const estadoAmortizacion=(a:PortalAmortizacionHistorial):Exclude<Filtro,'TODOS'>=>a.estado==='APLICADA'?'APROBADO':a.estado==='RECHAZADA'?'RECHAZADO':a.estado==='OBSERVADA'?'OBSERVADA':a.estado==='RECTIFICADA'?'RECTIFICADA':'PENDIENTE';
+const modalidadAmortizacion=(a:PortalAmortizacionHistorial)=>a.modalidad==='LIQUIDACION_TOTAL'?'Liquidación anticipada':a.modalidad==='REDUCIR_CUOTA'?'Amortización · Reducir cuota':'Amortización · Reducir plazo';
 export function Pagos(){
  const navigate=useNavigate(),location=useLocation(),usuario=getPortalSessionUser()?.idUsuario;
  const formulario=useRef<HTMLDivElement>(null),historial=useRef<HTMLElement>(null),enlaceProcesado=useRef('');
@@ -29,6 +31,7 @@ export function Pagos(){
  const [reintento,setReintento]=useState<{idVenta:number;destino:DestinoVoucher;idCuota:number|null;motivo:string}|undefined>();
  const [datos,setDatos]=useState<PortalVouchersResponse|null>(null),[error,setError]=useState<string|null>(null),[cargando,setCargando]=useState(true),[version,setVersion]=useState(0);
  const [venta,setVenta]=useState('TODAS'),[filtro,setFiltro]=useState<Filtro>('TODOS'),[detalle,setDetalle]=useState<number|null>(null);
+ const [detalleAmortizacion,setDetalleAmortizacion]=useState<string|null>(null);
  const [leidas,setLeidas]=useState<string[]>(()=>usuario?leerAlertas(usuario):[]);
  useEffect(()=>{const sync=()=>setLeidas(usuario?leerAlertas(usuario):[]);sync();window.addEventListener(eventoLecturas,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(eventoLecturas,sync);window.removeEventListener('storage',sync)}},[usuario]);
  useEffect(()=>{
@@ -40,8 +43,12 @@ export function Pagos(){
  void actualizar(true);const timer=window.setInterval(()=>{if(!bloqueado)void actualizar()},30000);return()=>{controller.abort();window.clearInterval(timer)};
  },[navigate,version,bloqueado]);
  const comprobantes=datos?.comprobantes??[];
- const porCompra=useMemo(()=>comprobantes.filter(v=>venta==='TODAS'||String(v.idVenta)===venta),[comprobantes,venta]);
- const visibles=porCompra.filter(v=>filtro==='TODOS'||v.estadoVoucher===filtro);
+ const amortizaciones=datos?.amortizaciones??[];
+ const idsAplicados=new Set(amortizaciones.filter(a=>a.idVoucher!=null).map(a=>a.idVoucher));
+ const historialUnificado=[...comprobantes.filter(v=>!idsAplicados.has(v.idVoucher)).map(v=>({tipo:'voucher' as const,v,fecha:v.fechaRegistro,idVenta:v.idVenta,estado:v.estadoVoucher})),
+ ...amortizaciones.map(a=>({tipo:'amortizacion' as const,a,fecha:a.fechaRegistro,idVenta:a.idVenta,estado:estadoAmortizacion(a)}))].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+ const porCompra=historialUnificado.filter(v=>venta==='TODAS'||String(v.idVenta)===venta);
+ const visibles=porCompra.filter(v=>filtro==='TODOS'||v.estado===filtro);
  const accionables=rechazosAccionables(comprobantes,datos?.operaciones??[]);
  const alertas=accionables.filter(v=>!leidas.includes(claveRechazo(v.idVoucher)));
  const marcar=(vs:PortalVoucher[])=>{if(usuario)setLeidas(marcarAlertas(usuario,vs.map(v=>claveRechazo(v.idVoucher))))};
@@ -51,7 +58,7 @@ export function Pagos(){
  useEffect(()=>{const id=new URLSearchParams(location.search).get('reintento');if(!id||!datos||bloqueado||enlaceProcesado.current===location.search)return;
  const v=datos.comprobantes.find(c=>String(c.idVoucher)===id);if(v){enlaceProcesado.current=location.search;setFiltro(v.estadoVoucher);setDetalle(v.idVoucher);marcar([v]);historial.current?.scrollIntoView({behavior:'smooth'});}
  },[location.search,datos,bloqueado]);
- const enRevision=comprobantes.filter(c=>c.estadoVoucher==='PENDIENTE').length,aprobados=comprobantes.filter(c=>c.estadoVoucher==='APROBADO').length,rechazados=comprobantes.filter(c=>c.estadoVoucher==='RECHAZADO').length;
+ const enRevision=historialUnificado.filter(c=>c.estado==='PENDIENTE').length,aprobados=historialUnificado.filter(c=>c.estado==='APROBADO').length,rechazados=historialUnificado.filter(c=>c.estado==='RECHAZADO').length;
  const tarjetas=[{t:'En revisión',n:enRevision,d:'Comprobantes en análisis',Icon:Hourglass,cl:'bg-warn-50 text-warn-700',f:'PENDIENTE'},{t:'Aprobados',n:aprobados,d:'Comprobantes aprobados',Icon:CheckCircle2,cl:'bg-success-50 text-success-700',f:'APROBADO'},{t:'Rechazados',n:rechazados,d:accionables.length+' requieren atención',Icon:XCircle,cl:'bg-danger-50 text-danger-700',f:'RECHAZADO'}] as const;
  const irHistorial=(f:Filtro)=>{setFiltro(f);historial.current?.scrollIntoView({behavior:'smooth',block:'start'});};
  return <div className="space-y-5">
@@ -66,9 +73,9 @@ export function Pagos(){
  <SelectorNuevoPago inicioCuota={inicioCuota} onPagoRecibido={setRecibido} cuentas={datos.cuentas??[]} onPasoCambio={setRegistrando} key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando||!!error} onRegistrado={()=>setVersion(v=>v+1)}/></div>
  {!registrando&&<section ref={historial} aria-label="Historial de pagos" className="scroll-mt-4"><Card as="section"><CardHeader title="Historial de pagos" description="Consulta todos tus pagos y el estado de tus comprobantes." icon={<ReceiptTextIcon className="h-5 w-5 text-brass-600"/>}
  action={datos.operaciones.length>1?<select aria-label="Filtrar por compra" value={venta} onChange={e=>setVenta(e.target.value)} className="rounded-field border border-slateux-300 bg-white p-2 text-xs"><option value="TODAS">Todas mis compras</option>{datos.operaciones.map(o=><option key={o.idVenta} value={o.idVenta}>{o.codigoVenta}</option>)}</select>:undefined}/>
- <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estadoVoucher===t.id).length})</button>)}</div>
+ <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'},{id:'OBSERVADA',t:'Observados'},{id:'RECTIFICADA',t:'Rectificados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estado===t.id).length})</button>)}</div>
  {!visibles.length?<p className="py-8 text-center text-sm text-slateux-600">No hay comprobantes en esta selección.</p>:<div className="overflow-x-auto rounded-lg border border-slateux-200"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-slateux-50 text-xs text-slateux-600"><tr>{['Fecha de registro','Tipo de pago','Comprobante','Importe','Estado','Acciones'].map(t=><th key={t} scope="col" className="px-3 py-3">{t}</th>)}</tr></thead><tbody className="divide-y divide-slateux-100">
- {visibles.map(v=><Fila key={v.idVoucher} v={v} abierto={detalle===v.idVoucher} onDetalle={()=>verDetalle(v)} reintentar={!!destinoReintento(v)} bloqueado={bloqueado} onReintento={()=>abrirReintento(v)}/>)}</tbody></table></div>}
+ {visibles.map(item=>item.tipo==='voucher'?<Fila key={'voucher-'+item.v.idVoucher} v={item.v} abierto={detalle===item.v.idVoucher} onDetalle={()=>verDetalle(item.v)} reintentar={!!destinoReintento(item.v)} bloqueado={bloqueado} onReintento={()=>abrirReintento(item.v)}/>:<FilaAmortizacion key={item.a.idCarga} a={item.a} abierto={detalleAmortizacion===item.a.idCarga||(item.a.idVoucher!=null&&detalle===item.a.idVoucher)} onDetalle={()=>{setDetalle(null);setDetalleAmortizacion(d=>d===item.a.idCarga?null:item.a.idCarga);}}/>)}</tbody></table></div>}
  </div></Card></section>}</>}
  {recibido&&<ModalPagoRecibido resumen={recibido} actualizando={cargando||!!error||!comprobantes.some(v=>v.idVoucher===recibido.idVoucher)} onNuevo={()=>{setInicioCuota(recibido.idVenta);setReintento(undefined);setIntento(n=>n+1);setRecibido(null);setBloqueado(false);setVersion(v=>v+1);}} onSalir={()=>{setInicioCuota(undefined);setReintento(undefined);setIntento(n=>n+1);setRecibido(null);setBloqueado(false);setRegistrando(false);setVenta('TODAS');setFiltro('TODOS');setDetalle(recibido.idVoucher);setIrAlHistorial(true);}}/>}
  </div>;
@@ -77,4 +84,22 @@ function Fila({v,abierto,onDetalle,reintentar,bloqueado,onReintento}:{v:PortalVo
  const Icon=v.estadoVoucher==='PENDIENTE'?Hourglass:v.estadoVoucher==='APROBADO'?CheckCircle2:XCircle;
  return <><tr className="hover:bg-slateux-50/60"><td className="px-3 py-3"><span className="flex items-center gap-2 whitespace-nowrap"><CalendarDays className="h-4 w-4 text-slateux-500"/>{formatDate(v.fechaRegistro)}</span></td><td className="px-3 py-3 font-medium">{concepto(v)}<p className="text-xs font-normal text-slateux-500">{v.codigoVenta}</p></td><td className="max-w-[220px] px-3 py-3"><span className="flex items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-slateux-500"/><span className="truncate" title={nombreComprobante(v)}>{nombreComprobante(v)}</span></span></td><td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums">{formatCurrency(v.monto)}</td><td className="px-3 py-3"><span className={'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold '+tonos[v.estadoVoucher]}><Icon className="h-3.5 w-3.5"/>{etiquetas[v.estadoVoucher]}</span></td><td className="px-3 py-3"><button type="button" aria-label={'Ver detalle '+v.codigoVoucher} aria-expanded={abierto} onClick={onDetalle} className="rounded-md border border-slateux-200 p-2 text-ink-700 hover:bg-white"><Eye className="h-4 w-4"/></button></td></tr>
  {abierto&&<tr><td colSpan={6} className="bg-slateux-50 px-4 py-4"><div className="space-y-4 rounded-xl border border-slateux-200 bg-white p-4 text-sm shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slateux-100 pb-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slateux-500">Detalle del pago</p><p className="mt-1 text-lg font-bold text-ink-800">{concepto(v)}</p><p className="text-xs text-slateux-600">{v.codigoVenta}</p></div><div className="rounded-lg bg-brass-50 px-4 py-2 text-right"><p className="text-xs text-slateux-600">Importe presentado</p><p className="text-xl font-bold text-ink-800">{formatCurrency(v.monto)}</p></div></div><dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Medio de pago',v.metodoPago],['Cuenta receptora',v.cuentaDeclarada??'No registrada'],['Fecha de operación',formatDate(v.fechaOperacion)],['Número de operación',v.numeroOperacion??'No corresponde'],['Comprobante',nombreComprobante(v)],['Referencia',v.codigoVoucher]].map(([t,d])=><div key={t} className="min-w-0 rounded-lg bg-slateux-50 p-3"><dt className="text-xs text-slateux-600">{t}</dt><dd className="mt-1 break-words font-semibold text-ink-800">{d}</dd></div>)}</dl>{v.estadoPrepago==='REVERTIDA'&&<p className="text-warn-700">Imputación rectificada; no representa una devolución.</p>}{v.estadoVoucher==='APROBADO'&&<p>Importe aplicado: {formatCurrency(v.montoAplicado)}. Consulta el saldo en <Link className="underline" to="/portal/cronograma">Mi cronograma</Link>.</p>}{v.estadoVoucher==='PENDIENTE'&&<p>Tu comprobante está en revisión. No necesitas realizar otro pago para esta cuota.</p>}{v.estadoVoucher==='RECHAZADO'&&<><p className="text-danger-700">Motivo: {v.motivoRechazo??'Consulta el detalle con Finanzas.'}</p>{reintentar?<Button size="sm" variant="secondary" disabled={bloqueado} icon={<ArrowRight className="h-4 w-4"/>} onClick={onReintento}>Registrar nuevo comprobante</Button>:<p>Este intento ya no admite otro comprobante. Consulta el estado actual de la cuota.</p>}</>}</div></td></tr>}</>;
+}
+
+function FilaAmortizacion({a,abierto,onDetalle}:{a:PortalAmortizacionHistorial;abierto:boolean;onDetalle:()=>void}){
+ const estado=estadoAmortizacion(a),aplicada=a.estado==='APLICADA';
+ const etiquetas:Record<PortalAmortizacionHistorial['estado'],string>={RECIBIDA:'En revisión',VERIFICADA:'Verificada',OBSERVADA:'Observada',RECHAZADA:'Rechazada',APLICADA:'Aprobada',RECTIFICADA:'Rectificada'};
+ const color=estado==='APROBADO'?'bg-success-50 text-success-700':estado==='RECHAZADO'?'bg-danger-50 text-danger-700':estado==='OBSERVADA'?'bg-violet-50 text-violet-700':estado==='RECTIFICADA'?'bg-slateux-100 text-slateux-700':'bg-warn-50 text-warn-700';
+ return <><tr className="hover:bg-slateux-50/60"><td className="px-3 py-3"><span className="flex items-center gap-2 whitespace-nowrap"><CalendarDays className="h-4 w-4 text-slateux-500"/>{formatDate(a.fechaRegistro)}</span></td>
+ <td className="px-3 py-3 font-medium">{modalidadAmortizacion(a)}<p className="text-xs font-normal text-slateux-500">{a.codigoVenta} · {a.codigoSolicitud}</p></td>
+ <td className="max-w-[220px] px-3 py-3"><span className="flex items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-slateux-500"/><span className="truncate" title={a.nombreArchivo}>{a.nombreArchivo}</span></span></td>
+ <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums">{formatCurrency(a.monto)}</td><td className="px-3 py-3"><span className={'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold '+color}>{etiquetas[a.estado]}</span></td>
+ <td className="px-3 py-3"><button type="button" aria-label={'Ver detalle '+a.codigoSolicitud} aria-expanded={abierto} onClick={onDetalle} className="rounded-md border border-slateux-200 p-2 text-ink-700 hover:bg-white"><Eye className="h-4 w-4"/></button></td></tr>
+ {abierto&&<tr><td colSpan={6} className="bg-slateux-50 px-4 py-4"><div className="space-y-3 rounded-xl border border-slateux-200 bg-white p-4 text-sm">
+ <h3 className="font-semibold">{modalidadAmortizacion(a)} · {etiquetas[a.estado]}</h3>
+ <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Código de operación',a.codigoSolicitud],['Código de pago',a.codigoPago??'Aún no generado'],['Medio de pago',a.metodo],['Cuenta receptora',a.cuenta??'No registrada'],['Fecha bancaria',formatDate(a.fechaOperacion)],['Número de operación',a.numeroOperacion],['Capital anterior',formatCurrency(a.capitalAntes)],['Capital posterior',formatCurrency(a.capitalDespues)],['Cuota de referencia',formatCurrency(a.cuotaReferencia)],['Cuotas restantes',String(a.cantidadCuotas)],['Ahorro de intereses',formatCurrency(a.ahorro)]].map(([t,v])=><div key={t} className="rounded-lg bg-slateux-50 p-3"><dt className="text-xs text-slateux-600">{t}</dt><dd className="mt-1 break-words font-semibold">{v}</dd></div>)}</dl>
+ <p>{aplicada?'Esta amortización fue aplicada. El cronograma oficial refleja el nuevo saldo.':a.estado==='RECTIFICADA'?'Esta imputación fue rectificada. Los importes históricos no representan el saldo vigente.':'Los importes del nuevo cronograma son una propuesta histórica. No modifican el saldo oficial hasta la aprobación financiera.'}</p>
+ {a.mensaje&&<p className="rounded-lg bg-warn-50 p-3">{a.mensaje}</p>}
+ {aplicada&&<Link className="font-semibold underline" to="/portal/cronograma">Consultar cronograma</Link>}
+ </div></td></tr>}</>;
 }
