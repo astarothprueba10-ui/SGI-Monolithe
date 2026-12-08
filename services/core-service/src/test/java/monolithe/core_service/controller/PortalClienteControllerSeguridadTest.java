@@ -66,7 +66,33 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(14,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(17,rutas,"El contrato de rutas cambió; revisar seguridad.");
+    }
+
+    @Test
+    void asesorYSoporteUsanIdentidadJwtYRestringenGestion() {
+        var service=mock(PortalClienteService.class);
+        var c=controller(service,mock(CrmSeparacionStorageService.class),mock(PortalDocumentoStorageService.class));
+        var buyer=jwt("9",List.of("ROLE_CLIENTE"));
+        var peticion=UUID.fromString("97d3ed23-ad56-4b57-a667-8781bf5fd7f9");
+        var req=new PortalClienteController.TicketRequest(30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.");
+        assertEquals("no-store",c.asesores(buyer).getHeaders().getCacheControl());
+        assertEquals("no-store",c.soporte(buyer).getHeaders().getCacheControl());
+        assertEquals("no-store",c.crearTicket(buyer,req).getHeaders().getCacheControl());
+        verify(service).asesoresPrivados(9L);
+        verify(service).soportePrivado(9L);
+        verify(service).crearTicket(9L,30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.");
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->c.crearTicket(jwt("0",List.of("ROLE_CLIENTE")),req)).getStatusCode());
+        assertEquals("hasAnyAuthority('ROLE_ADMINISTRADOR','ROLE_GERENCIA')",
+                GestionSoporteController.class.getAnnotation(PreAuthorize.class).value());
+        var admin=new GestionSoporteController(service);
+        var gestor=jwt("3",List.of("ROLE_ADMINISTRADOR"));
+        assertEquals("no-store",admin.tickets(gestor).getHeaders().getCacheControl());
+        assertEquals("no-store",admin.perfiles(gestor).getHeaders().getCacheControl());
+        verify(service).gestionSoporte(3L);
+        verify(service).perfilesAsesor(3L);
+        verifyNoMoreInteractions(service);
     }
 
     @Test
