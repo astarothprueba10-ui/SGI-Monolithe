@@ -356,6 +356,7 @@ export interface CrmSeparacionUpload {
 }
 
 export interface CrmSeparacionVoucherItem {
+  fecha_operacion?: string|null;
   activo?:boolean; observado?:boolean; motivo_observacion?:string|null;
   id_cuenta_declarada?:number|null; cuenta_receptora?:string|null;
   proyecto?:string;
@@ -857,6 +858,7 @@ export interface CrmRevisionVoucherCuotaResultado {
 }
 
 export interface CrmVoucherCuotaItem {
+  fecha_operacion?: string|null;
   cuota_previa_revision?: number|null;
   cuenta_receptora?:string|null;
   tipo_destino?:'CUOTA'|'INICIAL'|'HISTORICO';
