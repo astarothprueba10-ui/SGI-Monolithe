@@ -390,4 +390,131 @@ BEGIN
 END;
 $function$
 ;
+CREATE OR REPLACE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+ v_crono jsonb;
+ v_vouchers jsonb;
+ v_docs jsonb;
+ v_items jsonb;
+BEGIN
+ -- No leer notificaciones RRHH ni las generadas en fechas anteriores:
+ -- las alertas dependen siempre de saldos y estados actuales del propio plan.
+ v_crono:=public.sp_portal_cliente_cronograma_v1(p_actor);
+ v_vouchers:=public.sp_portal_cliente_vouchers_v1(p_actor);
+ v_docs:=public.sp_portal_cliente_documentos_v1(p_actor);
+ WITH fuentes AS (
+  SELECT
+   'CUOTA_'||(q.value->>'estadoCalculado')||':'||(q.value->>'idCuota') AS id,
+   CASE WHEN ((q.value->>'cuotaAtrasada'))::boolean THEN 'CUOTA_VENCIDA'
+        ELSE 'CUOTA_PROXIMA' END tipo,
+   CASE WHEN ((q.value->>'cuotaAtrasada'))::boolean THEN 'critico'
+        ELSE 'atencion' END nivel,
+   CASE WHEN ((q.value->>'cuotaAtrasada'))::boolean THEN 'Cuota vencida'
+        ELSE 'Próximo vencimiento' END titulo,
+   'Compra '||(op.value->>'codigoVenta')||', cuota '||(q.value->>'numero')||
+     ': saldo S/ '||to_char(((q.value->>'saldoCuota'))::numeric,'FM999999999.00')||
+     ', vence el '||(q.value->>'fechaVencimiento')||'.' AS detalle,
+   '/portal/cronograma'::text ruta,'Ver cronograma'::text accion,
+   CASE WHEN ((q.value->>'cuotaAtrasada'))::boolean THEN 1 ELSE 3 END prioridad,
+   (q.value->>'fechaVencimiento') AS fecha_evento
+  FROM jsonb_array_elements(v_crono->'items') op(value)
+  CROSS JOIN LATERAL jsonb_array_elements(op.value->'cuotas') q(value)
+  WHERE ((q.value->>'saldoCuota'))::numeric>0
+    AND (((q.value->>'cuotaAtrasada'))::boolean
+         OR ((q.value->>'proxima7Dias'))::boolean)
+  UNION ALL
+  SELECT CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) THEN 'VOUCHER_OBSERVACION:'||(v.value->>'idObservacion') ELSE 'VOUCHER:'||(v.value->>'idVoucher') END,
+   CASE WHEN (v.value->>'estadoVoucher')='RECHAZADO' THEN 'VOUCHER_RECHAZADO'
+        ELSE 'VOUCHER_PENDIENTE' END,
+   CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) THEN 'atencion' WHEN (v.value->>'estadoVoucher')='RECHAZADO' THEN 'critico' ELSE 'info' END,
+   CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) THEN 'Corrige los datos de tu pago' WHEN (v.value->>'estadoVoucher')='RECHAZADO' THEN 'Voucher rechazado'
+        ELSE 'Voucher en revisión' END,
+   'Compra '||(v.value->>'codigoVenta')||CASE WHEN v.value->>'destino'='CUOTA' THEN ', cuota '||coalesce(v.value->>'numeroCuota','') WHEN v.value->>'destino'='INICIAL' THEN ', inicial' ELSE '' END||': '||
+     CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) THEN 'Finanzas solicita subsanar: '||(v.value->>'motivoObservacion') WHEN (v.value->>'estadoVoucher')='RECHAZADO'
+       THEN 'Finanzas rechazó el comprobante. '||
+          coalesce(nullif((v.value->>'motivoRechazo'),''),'Revise el expediente.')
+       ELSE 'El comprobante fue recibido y no reduce el saldo hasta su aplicación.' END,
+   CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) OR v.value->>'estadoVoucher'='RECHAZADO' THEN '/portal/pagos?reintento='||(v.value->>'idVoucher') ELSE '/portal/pagos' END,
+   CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) THEN 'Subsanar datos' WHEN v.value->>'estadoVoucher'='RECHAZADO' THEN 'Registrar nuevo comprobante' ELSE 'Ver comprobantes' END,
+   CASE WHEN coalesce((v.value->>'observacionPendiente')::boolean,false) OR (v.value->>'estadoVoucher')='RECHAZADO' THEN 2 ELSE 4 END,
+   coalesce(v.value->>'fechaRevision',v.value->>'fechaRegistro')
+  FROM jsonb_array_elements(v_vouchers->'comprobantes') v(value)
+  WHERE (v.value->>'estadoVoucher') IN ('PENDIENTE','RECHAZADO')
+  AND v.value->>'destino'<>'PREPAGO'
+  AND (v.value->>'estadoVoucher'<>'RECHAZADO' OR NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_vouchers->'comprobantes') n(value)
+    WHERE n.value->>'idVenta'=v.value->>'idVenta'
+      AND n.value->>'idPlan'=v.value->>'idPlan'
+      AND n.value->>'destino'=v.value->>'destino'
+      AND (v.value->>'destino'='INICIAL' OR n.value->>'idCuota'=v.value->>'idCuota')
+      AND n.value->>'idVoucher'<>v.value->>'idVoucher'
+      AND (n.value->>'estadoVoucher'='PENDIENTE' OR (n.value->>'idVoucher')::bigint>(v.value->>'idVoucher')::bigint)
+  ))
+  AND ((v.value->>'estadoVoucher')='PENDIENTE' OR EXISTS (
+   SELECT 1 FROM jsonb_array_elements(v_vouchers->'operaciones') op(value)
+   WHERE op.value->>'idVenta'=v.value->>'idVenta' AND op.value->>'idPlan'=v.value->>'idPlan' AND (op.value->>'planActivo')::boolean
+     AND op.value->>'idPlan'=v.value->>'idPlan'
+     AND ((v.value->>'destino'='INICIAL' AND (op.value->>'saldoInicial')::numeric>0)
+     OR (v.value->>'destino'='CUOTA' AND EXISTS(SELECT 1 FROM jsonb_array_elements(op.value->'cuotas') c(value)
+           WHERE c.value->>'idCuota'=v.value->>'idCuota' AND (c.value->>'saldo')::numeric>0 AND NOT coalesce((c.value->>'enRevision')::boolean,false))))
+  ))
+  UNION ALL
+  SELECT 'ATENCION_PREPAGO:'||a.id_solicitud::text||':'||a.version_revision::text,
+    'ATENCION_PREPAGO',CASE WHEN a.estado='REQUIERE_INFORMACION' THEN 'atencion' ELSE 'info' END,
+    CASE a.estado WHEN 'RECIBIDA' THEN 'Consulta de amortización recibida' WHEN 'EN_REVISION' THEN 'Consulta en revisión'
+      WHEN 'REQUIERE_INFORMACION' THEN 'Finanzas solicita información' WHEN 'ATENDIDA' THEN 'Atención de amortización finalizada' ELSE 'Atención de amortización cancelada' END,
+    'Compra '||v.codigo||': '||coalesce(nullif(btrim(a.mensaje_finanzas),''),'Consulta el estado de tu solicitud.')||' No constituye confirmación de pago.',
+    '/portal/cronograma?venta='||a.id_venta::text,'Ver atención',CASE WHEN a.estado='REQUIERE_INFORMACION' THEN 2 ELSE 4 END,
+    to_char(a.actualizado_en AT TIME ZONE 'America/Lima','YYYY-MM-DD')
+  FROM sgi_finanzas_privado.pag_atenciones_prepago_v1 a JOIN public.ven_ventas v USING(id_venta)
+  WHERE a.id_actor=p_actor AND EXISTS(SELECT 1 FROM jsonb_array_elements(v_crono->'items') o(value) WHERE o.value->>'idVenta'=a.id_venta::text)
+    AND (a.estado IN ('RECIBIDA','EN_REVISION','REQUIERE_INFORMACION') OR a.actualizado_en>=now()-interval '30 days')
+  UNION ALL
+  SELECT 'OPERACION_PREPAGO:'||a.id_solicitud::text||':'||e.id_carga::text||':'||s.estado,
+    'OPERACION_PREPAGO',CASE WHEN s.estado IN ('OBSERVADA','RECHAZADA','RECTIFICADA') THEN 'atencion' ELSE 'info' END,
+    CASE s.estado WHEN 'APLICADA' THEN 'Amortización aprobada y aplicada' WHEN 'RECTIFICADA' THEN 'Amortización rectificada'
+      WHEN 'OBSERVADA' THEN 'Comprobante de amortización observado' WHEN 'RECHAZADA' THEN 'Comprobante de amortización rechazado'
+      WHEN 'VERIFICADA' THEN 'Comprobante verificado, pendiente de aplicación' ELSE 'Comprobante de amortización recibido' END,
+    'Compra '||v.codigo||': '||CASE WHEN s.estado='APLICADA' THEN 'Consulta tu cronograma actualizado.'
+      WHEN s.estado='RECTIFICADA' THEN 'Consulta el estado actualizado de tu financiamiento.'
+      ELSE coalesce(nullif(btrim(e.mensaje),''),'Consulta el estado de tu comprobante.')||' El comprobante por sí solo no reduce el saldo.' END,
+    '/portal/cronograma?venta='||a.id_venta::text,'Ver amortización',
+    CASE WHEN s.estado IN ('OBSERVADA','RECHAZADA','RECTIFICADA') THEN 2 ELSE 4 END,
+    to_char(s.fecha AT TIME ZONE 'America/Lima','YYYY-MM-DD')
+  FROM sgi_finanzas_privado.pag_solicitudes_prepago_v1 a JOIN public.ven_ventas v USING(id_venta)
+  JOIN LATERAL (SELECT z.id_carga,z.estado,z.mensaje,z.recibido_en,z.revisado_en FROM sgi_finanzas_privado.pag_evidencias_prepago_v1 z
+   WHERE z.id_solicitud=a.id_solicitud AND z.estado IN ('RECIBIDA','OBSERVADA','RECHAZADA','VERIFICADA') ORDER BY z.numero_version DESC LIMIT 1) e ON true
+  LEFT JOIN sgi_finanzas_privado.pag_ejecuciones_prepago_v1 x ON x.id_solicitud=a.id_solicitud
+  LEFT JOIN sgi_finanzas_privado.pag_rectificaciones_prepago_v1 r ON r.id_solicitud=a.id_solicitud
+  CROSS JOIN LATERAL (SELECT CASE WHEN r.id_solicitud IS NOT NULL THEN 'RECTIFICADA' WHEN x.id_solicitud IS NOT NULL THEN 'APLICADA' ELSE e.estado END estado,
+   coalesce(r.creado_en,x.creado_en,e.revisado_en,e.recibido_en) fecha) s
+  WHERE a.id_actor=p_actor AND EXISTS(SELECT 1 FROM jsonb_array_elements(v_crono->'items') o(value) WHERE o.value->>'idVenta'=a.id_venta::text)
+    AND (s.estado IN ('RECIBIDA','OBSERVADA','VERIFICADA') OR s.fecha>=now()-interval '30 days')
+  UNION ALL
+  SELECT 'DOCUMENTO:'||(d.value->>'tipo')||':'||(d.value->>'idDocumento'),
+    'DOCUMENTO_PUBLICADO','info','Documento disponible',
+    'Compra '||(d.value->>'codigoVenta')||': '||(d.value->>'nombre')||
+      ' publicado para consulta privada.',
+    '/portal/documentos','Ver documentos',5,(d.value->>'fechaPublicacion')
+  FROM jsonb_array_elements(v_docs->'items') d(value)
+  WHERE ((d.value->>'fechaPublicacion'))::date
+    BETWEEN (now() AT TIME ZONE 'America/Lima')::date-7
+        AND (now() AT TIME ZONE 'America/Lima')::date
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object(
+   'id',f.id,'tipo',f.tipo,'nivel',f.nivel,
+   'titulo',f.titulo,'detalle',f.detalle,'ruta',f.ruta,'accion',f.accion,'fechaEvento',f.fecha_evento
+ ) ORDER BY f.prioridad,f.fecha_evento,f.id),'[]'::jsonb)
+ INTO v_items FROM (SELECT * FROM fuentes ORDER BY prioridad,fecha_evento,id LIMIT 100) f;
+ RETURN jsonb_build_object('items',v_items,'total',jsonb_array_length(v_items),
+   'fechaCorte',v_crono->>'fechaCorte',
+   'fuente','CRONOGRAMA_VOUCHERS_DOCUMENTOS_REALES');
+END;
+$function$
+;
 COMMIT;
