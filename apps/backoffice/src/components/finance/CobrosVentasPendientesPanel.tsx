@@ -209,7 +209,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   )=>{
     setDetalleDocumento({venta,desglose,accion});setArchivosAbiertos(null);
     setMotivo('');setEvidenciaObservacion(null);setConfirmado(false);setIdCuenta(venta.idCuentaDeclarada?String(venta.idCuentaDeclarada):'');
-    setFechaOperacion('');setObservaciones('');setReferencia(desglose.numeroOperacion??'');
+    setFechaOperacion(venta.fechaOperacionDeclarada??'');setObservaciones('');setReferencia(desglose.numeroOperacion??'');
   };
   const enviarDetalle=async()=>{
     if(!detalleDocumento||procesando||!confirmado||!can('finance.edit'))return;
@@ -221,7 +221,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
     if(accion==='OBSERVAR'&&motivo.trim().length<10){
       toast.error('La observación requiere un motivo de al menos 10 caracteres.');return;
     }
-    if(accion!=='OBSERVAR'&&(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(
+    if(accion!=='OBSERVAR'&&(!venta.idCuentaDeclarada||!venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(
       venta.metodoPago!=='Efectivo'&&!desglose.numeroOperacion
     ))){
       toast.error('Se requiere cuenta, fecha y referencia bancaria configurada.');return;
@@ -559,7 +559,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       footer={<>
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setDetalleDocumento(null)}>Cancelar</Button>
-        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion!=='OBSERVAR'&&!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)))}
+        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion!=='OBSERVAR'&&(!detalleDocumento?.venta.idCuentaDeclarada||!detalleDocumento?.venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)))}
           onClick={()=>void enviarDetalle()}>
           {procesando?'Procesando…':'Confirmar decisión'}
         </Button>
