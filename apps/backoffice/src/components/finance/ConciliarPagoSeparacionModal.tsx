@@ -189,6 +189,8 @@ export function ConciliarPagoSeparacionModal({
           </p>
 
           <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+            <div><p className="text-xs text-brand-500">Fecha registrada</p><p className="font-medium">{item.fecha_operacion?new Date(item.fecha_operacion).toLocaleDateString("es-PE",{timeZone:"America/Lima"}):"No registrada"}</p></div>
+            <div><p className="text-xs text-brand-500">Referencia</p><p className="font-medium">{item.numero_operacion??"No aplica / sin registro"}</p></div>
             <div>
               <p className="text-xs text-brand-500">Comprador</p>
               <p className="font-medium">{item.comprador}</p>
@@ -226,10 +228,10 @@ export function ConciliarPagoSeparacionModal({
               <Select
                 id="cuenta-conciliacion"
                 value={cuentaId}
-                disabled={guardando||Boolean(item.id_cuenta_declarada)}
+                disabled
                 onChange={(e) => setCuentaId(e.target.value)}
               >
-                <option value="">Seleccionar cuenta</option>
+                <option value="">Cuenta no registrada</option>
 
                 {cuentasCompatibles.map((cuenta) => (
                   <option
