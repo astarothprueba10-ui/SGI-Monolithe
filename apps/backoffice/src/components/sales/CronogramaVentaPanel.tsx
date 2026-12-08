@@ -20,8 +20,8 @@ const fecha=(v?:string|null)=>{
 const p=StyleSheet.create({
  page:{paddingTop:34,paddingHorizontal:32,paddingBottom:50,fontFamily:'Helvetica',fontSize:10,color:'#17314B',lineHeight:1.35},
  brand:{fontSize:10,fontFamily:'Helvetica-Bold',color:'#967334',letterSpacing:1.6,marginBottom:6},
- title:{fontSize:21,fontFamily:'Helvetica-Bold',color:'#142B42',marginBottom:4},
- subtitle:{fontSize:10,color:'#506986',marginBottom:14},
+ title:{fontSize:21,fontFamily:'Helvetica-Bold',color:'#142B42',lineHeight:1.3,marginBottom:0},
+ subtitle:{fontSize:10,color:'#506986',lineHeight:1.5,marginBottom:14},
  rule:{height:2,backgroundColor:'#C2A05C',marginBottom:16},
  band:{backgroundColor:'#F0F5FA',padding:12,borderRadius:6,marginBottom:16},
  meta:{fontSize:9,color:'#506986',marginBottom:4},
@@ -54,7 +54,7 @@ const p=StyleSheet.create({
 function CabeceraPdf({datos,subtitulo}:{datos:CrmCronogramaVenta;subtitulo:string}){
  return <>
   <PdfText style={p.brand}>SGI MONOLITHE  /  GESTIÓN INMOBILIARIA</PdfText>
-  <PdfText style={p.title}>{subtitulo}</PdfText>
+  <PdfView style={{paddingBottom:12,minHeight:36}}><PdfText style={p.title}>{subtitulo}</PdfText></PdfView>
   <PdfText style={p.subtitle}>Operación {datos.codigoVenta}</PdfText>
   <PdfView style={p.rule}/>
  </>;

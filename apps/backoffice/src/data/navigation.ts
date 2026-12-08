@@ -138,6 +138,7 @@ export const NAV_GROUPS: NavGroup[] = [
 {
   label: 'Administración',
   items: [
+  {label:'Mesa de ayuda',to:'/mesa-ayuda',icon:ClipboardListIcon,module:'crm',permission:'crm.view',allowedRoles:['Administrador','Gerencia']},
   {
     label: 'Usuarios y roles',
     to: '/usuarios',

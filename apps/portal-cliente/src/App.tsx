@@ -11,6 +11,8 @@ import { MiLote } from './pages/portal/MiLote';
 import { Cronograma } from './pages/portal/Cronograma';
 import { Pagos } from './pages/portal/Pagos';
 import { Documentos } from './pages/portal/Documentos';
+import { MiAsesor } from './pages/portal/MiAsesor';
+import { Soporte } from './pages/portal/Soporte';
 import { NotFound } from './pages/NotFound';
 import { ChangePassword } from './pages/ChangePassword';
 import { getPortalAuthState } from './lib/portalSession';
@@ -76,8 +78,8 @@ export function App() {
           <Route path="cronograma" element={<Cronograma />} />
           <Route path="pagos" element={<Pagos />} />
           <Route path="documentos" element={<Documentos />} />
-          <Route path="asesor" element={<PortalFeaturePending titulo="Mi asesor" />} />
-          <Route path="soporte" element={<PortalFeaturePending titulo="Soporte" />} />
+          <Route path="asesor" element={<MiAsesor />} />
+          <Route path="soporte" element={<Soporte />} />
           <Route path="perfil" element={<PortalFeaturePending titulo="Mi perfil" />} />
         </Route>
         <Route path="*" element={<NotFound />} />

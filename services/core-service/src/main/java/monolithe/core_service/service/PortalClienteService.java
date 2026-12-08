@@ -155,6 +155,48 @@ public class PortalClienteService {
         configurarEnsayo();
         return consultarPrivado(actor,"SELECT sgi_finanzas_privado.sp_portal_subsanar_voucher_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS varchar),CAST(? AS uuid))::text",voucher,cuenta,fecha,referencia,carga);
     }
+    @Transactional(readOnly=true)
+    public JsonNode asesoresPrivados(Long actor) {
+        return consultarPrivado(actor,"SELECT public.sp_portal_asesores_v1(CAST(? AS bigint))::text");
+    }
+    @Transactional(readOnly=true)
+    public JsonNode soportePrivado(Long actor) {
+        return consultarPrivado(actor,"SELECT public.sp_portal_soporte_listar_v1(CAST(? AS bigint))::text");
+    }
+    @Transactional
+    public JsonNode crearTicket(Long actor, Long venta, java.util.UUID peticion, String categoria, String asunto, String descripcion) {
+        return consultarPrivado(actor,"SELECT public.sp_portal_soporte_crear_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",venta,peticion,categoria,asunto,descripcion);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode gestionSoporte(Long actor) {
+        return consultarPrivado(actor,"SELECT public.sp_gestion_soporte_listar_v1(CAST(? AS bigint))::text");
+    }
+    @Transactional
+    public JsonNode actualizarTicket(Long actor,Long ticket,String estado,String respuesta) {
+        return consultarPrivado(actor,"SELECT public.sp_gestion_soporte_actualizar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",ticket,estado,respuesta);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode perfilesAsesor(Long actor) {
+        return consultarPrivado(actor,"SELECT public.sp_gestion_perfiles_asesor_v1(CAST(? AS bigint))::text");
+    }
+    @Transactional
+    public JsonNode guardarPerfilAsesor(Long actor,Long asesor,String descripcion,String foto) {
+        if(foto!=null) {
+            try {
+                int coma=foto.indexOf(',');
+                if(coma<0||foto.length()>280000)throw new IllegalArgumentException();
+                String mime=foto.substring(0,coma);
+                byte[] bytes=java.util.Base64.getDecoder().decode(foto.substring(coma+1));
+                boolean jpeg=mime.equals("data:image/jpeg;base64")&&bytes.length>=3&&(bytes[0]&255)==255&&(bytes[1]&255)==216&&(bytes[2]&255)==255;
+                boolean png=mime.equals("data:image/png;base64")&&bytes.length>=8&&(bytes[0]&255)==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71&&bytes[4]==13&&bytes[5]==10&&bytes[6]==26&&bytes[7]==10;
+                boolean webp=mime.equals("data:image/webp;base64")&&bytes.length>=12&&bytes[0]==82&&bytes[1]==73&&bytes[2]==70&&bytes[3]==70&&bytes[8]==87&&bytes[9]==69&&bytes[10]==66&&bytes[11]==80;
+                if(!jpeg&&!png&&!webp)throw new IllegalArgumentException();
+            } catch(IllegalArgumentException ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Fotografía no válida. Usa JPG, PNG o WEBP.");
+            }
+        }
+        return consultarPrivado(actor,"SELECT public.sp_gestion_perfil_asesor_guardar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",asesor,descripcion,foto);
+    }
     private JsonNode consultarPrivado(Long actor, String consulta, Object... parametros) {
         if (actor == null || actor <= 0) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
@@ -175,6 +217,9 @@ public class PortalClienteService {
             if (message.contains("PORTAL_DOCUMENTO_NO_AUTORIZADO|")) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Documento no disponible para la cuenta.", ex);
+            }
+            if (message.contains("PORTAL_SOPORTE_INVALIDO|")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise los campos de la solicitud o el perfil.",ex);
             }
             if (message.contains("PORTAL_DATOS_INVALIDOS|")) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

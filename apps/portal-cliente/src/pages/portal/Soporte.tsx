@@ -1,265 +1,75 @@
-import React, { useState } from 'react';
-import {
-  CheckCircle2Icon,
-  CircleAlertIcon,
-  HeadphonesIcon,
-  LifeBuoyIcon } from
-'lucide-react';
-import { PageHeader } from '../../components/portal/PageHeader';
-import { Button } from '../../components/ui/Button';
-import { Card, CardHeader } from '../../components/ui/Card';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { StatusBadge } from '../../components/ui/StatusBadge';
-import { formatDate } from '../../utils/format';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {Link,useNavigate} from 'react-router-dom';
+import {ChevronDownIcon,HeadphonesIcon,HelpCircleIcon,SendIcon,TicketIcon} from 'lucide-react';
+import {PageHeader} from '../../components/portal/PageHeader';
+import {Card,CardHeader} from '../../components/ui/Card';
+import {Button} from '../../components/ui/Button';
+import {portalCoreGet,portalCorePost} from '../../lib/portalCoreApi';
+import {ApiError} from '../../lib/apiClient';
+import {formatDate} from '../../utils/format';
+import type {PortalVentaInmobiliaria} from '../../types/portal-lotes-contratos';
 
-const temas = [
-'Pagos y vouchers',
-'Cronograma y cuotas',
-'Documentos y contrato',
-'Datos de mi lote',
-'Acceso al portal',
-'Otro'];
-
-
-const tickets = [
-{
-  id: 'TCK-2291',
-  tema: 'Pagos y vouchers',
-  asunto: 'Consulta por rechazo de voucher de cuota 10',
-  fecha: '2026-08-25',
-  estado: 'abierto' as const
-},
-{
-  id: 'TCK-2180',
-  tema: 'Documentos y contrato',
-  asunto: 'Solicitud de copia del contrato firmado',
-  fecha: '2026-07-14',
-  estado: 'resuelto' as const
-}];
-
-
-export function Soporte() {
-  const [tema, setTema] = useState(temas[0]);
-  const [asunto, setAsunto] = useState('');
-  const [mensaje, setMensaje] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [confirmar, setConfirmar] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const [exito, setExito] = useState(false);
-
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setExito(false);
-    if (asunto.trim().length < 5) {
-      setError('Escribe un asunto de al menos 5 caracteres.');
-      return;
-    }
-    if (mensaje.trim().length < 20) {
-      setError('Describe tu consulta con un poco más de detalle (20 caracteres o más).');
-      return;
-    }
-    setError(null);
-    setConfirmar(true);
-  }
-
-  async function enviar() {
-    setEnviando(true);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    setEnviando(false);
-    setConfirmar(false);
-    setExito(true);
-    setAsunto('');
-    setMensaje('');
-  }
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Soporte"
-        title="¿En qué podemos ayudarte?"
-        description="Envía tu consulta sobre pagos, cuotas o documentación. El equipo de atención al cliente responde en un máximo de 24 horas hábiles." />
-      
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
-        <Card as="section">
-          <CardHeader
-            title="Nueva solicitud"
-            description="Solo verás y podrás consultar información de tu propia operación."
-            icon={<HeadphonesIcon className="h-[18px] w-[18px]" />} />
-          
-          <form onSubmit={handleSubmit} noValidate className="space-y-5 p-5">
-            <div aria-live="polite">
-              {exito ?
-              <div
-                role="status"
-                className="flex gap-3 rounded-field border border-success-200 bg-success-50 px-3.5 py-3">
-                
-                  <CheckCircle2Icon
-                  className="mt-0.5 h-[18px] w-[18px] shrink-0 text-success-500"
-                  aria-hidden="true" />
-                
-                  <p className="text-[13px] leading-relaxed text-success-700">
-                    Tu solicitud fue registrada con el código TCK-2304. Te
-                    responderemos al correo asociado a tu cuenta.
-                  </p>
-                </div> :
-              null}
-              {error ?
-              <div
-                role="alert"
-                className="flex gap-3 rounded-field border border-danger-200 bg-danger-50 px-3.5 py-3">
-                
-                  <CircleAlertIcon
-                  className="mt-0.5 h-[18px] w-[18px] shrink-0 text-danger-500"
-                  aria-hidden="true" />
-                
-                  <p className="text-[13px] leading-relaxed text-danger-700">
-                    {error}
-                  </p>
-                </div> :
-              null}
-            </div>
-
-            <div>
-              <label
-                htmlFor="tema"
-                className="mb-1.5 block text-[13px] font-medium text-ink-700">
-                
-                Tema de la consulta
-              </label>
-              <select
-                id="tema"
-                value={tema}
-                onChange={(e) => setTema(e.target.value)}
-                className="h-11 w-full appearance-none rounded-field border border-slateux-200 bg-white px-3.5 text-[14.5px] text-ink-800 shadow-field outline-none transition-[border-color,box-shadow] duration-150 ease-out hover:border-slateux-300 focus:border-ink-700 focus:ring-4 focus:ring-ink-700/10">
-                
-                {temas.map((t) =>
-                <option key={t} value={t}>
-                    {t}
-                  </option>
-                )}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="asunto"
-                className="mb-1.5 block text-[13px] font-medium text-ink-700">
-                
-                Asunto
-              </label>
-              <input
-                id="asunto"
-                value={asunto}
-                onChange={(e) => setAsunto(e.target.value)}
-                placeholder="Ej. No puedo registrar el voucher de mi cuota"
-                className="h-11 w-full rounded-field border border-slateux-200 bg-white px-3.5 text-[14.5px] text-ink-800 shadow-field outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-slateux-400 hover:border-slateux-300 focus:border-ink-700 focus:ring-4 focus:ring-ink-700/10" />
-              
-            </div>
-
-            <div>
-              <label
-                htmlFor="mensaje"
-                className="mb-1.5 block text-[13px] font-medium text-ink-700">
-                
-                Detalle de tu consulta
-              </label>
-              <textarea
-                id="mensaje"
-                rows={5}
-                value={mensaje}
-                onChange={(e) => setMensaje(e.target.value)}
-                placeholder="Cuéntanos qué ocurrió, con fechas y montos si aplica."
-                className="w-full resize-y rounded-field border border-slateux-200 bg-white px-3.5 py-3 text-[14.5px] leading-relaxed text-ink-800 shadow-field outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-slateux-400 hover:border-slateux-300 focus:border-ink-700 focus:ring-4 focus:ring-ink-700/10" />
-              
-              <p className="mt-1.5 text-[12px] text-slateux-400">
-                {mensaje.trim().length}/600 caracteres
-              </p>
-            </div>
-
-            <div className="flex flex-col-reverse gap-2 border-t border-slateux-200 pt-5 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setAsunto('');
-                  setMensaje('');
-                  setError(null);
-                  setExito(false);
-                }}>
-                
-                Limpiar
-              </Button>
-              <Button type="submit">Enviar solicitud</Button>
-            </div>
-          </form>
-        </Card>
-
-        <div className="space-y-5">
-          <Card>
-            <CardHeader
-              title="Mis solicitudes"
-              icon={<LifeBuoyIcon className="h-[18px] w-[18px]" />} />
-            
-            <ul className="divide-y divide-slateux-200">
-              {tickets.map((t) =>
-              <li key={t.id} className="px-5 py-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-[13.5px] font-semibold text-ink-800">
-                      {t.asunto}
-                    </p>
-                    <StatusBadge
-                    tone={t.estado === 'abierto' ? 'warn' : 'success'}>
-                    
-                      {t.estado === 'abierto' ? 'Abierto' : 'Resuelto'}
-                    </StatusBadge>
-                  </div>
-                  <p className="mt-1 text-[12.5px] text-slateux-500">
-                    {t.id} · {t.tema} · {formatDate(t.fecha)}
-                  </p>
-                </li>
-              )}
-            </ul>
-          </Card>
-
-          <Card className="p-5">
-            <p className="text-[12.5px] font-medium uppercase tracking-[0.1em] text-slateux-400">
-              Canales de atención
-            </p>
-            <ul className="mt-4 space-y-3 text-[13px] leading-relaxed text-slateux-600">
-              <li>
-                <span className="font-medium text-ink-800">
-                  Central telefónica
-                </span>
-                <br />
-                (01) 480 5520 · Lun a Vie, 9:00–18:00
-              </li>
-              <li>
-                <span className="font-medium text-ink-800">Correo</span>
-                <br />
-                atencioncliente@monolithe.pe
-              </li>
-              <li>
-                <span className="font-medium text-ink-800">
-                  Oficina de ventas
-                </span>
-                <br />
-                Km 12.5 Carretera Central, Cieneguilla
-              </li>
-            </ul>
-          </Card>
-        </div>
-      </div>
-
-      <ConfirmDialog
-        open={confirmar}
-        title="¿Enviar tu solicitud a soporte?"
-        description="Adjuntaremos automáticamente los datos de tu lote y tu financiamiento para agilizar la respuesta."
-        confirmLabel="Sí, enviar solicitud"
-        loading={enviando}
-        onConfirm={enviar}
-        onCancel={() => setConfirmar(false)} />
-      
-    </div>);
-
+const temas={PAGOS:'Pagos y vouchers',CRONOGRAMA:'Cronograma y cuotas',DOCUMENTOS:'Documentos y contrato',LOTE:'Mi lote',ACCESO:'Acceso al portal',ERROR:'Fallo técnico o error',OTRO:'Otro'};
+const estados={ABIERTO:'Recibida',EN_REVISION:'En revisión',RESUELTO:'Resuelta'};
+type Ticket={id:number;codigo:string;codigoVenta:string|null;categoria:keyof typeof temas;asunto:string;descripcion:string;estado:keyof typeof estados;respuesta:string|null;creadoEn:string};
+type Respuesta={items:Ticket[];lotes:PortalVentaInmobiliaria[]};
+const preguntas=[
+ {q:'¿Cómo registro el comprobante de un pago?',a:'En Pagos y vouchers selecciona tu operación y registra el comprobante siguiendo las instrucciones. El pago se refleja una vez validado por Finanzas.',to:'/portal/pagos',label:'Ir a Pagos y vouchers'},
+ {q:'¿Qué hago si mi voucher fue observado o rechazado?',a:'Consulta el motivo registrado en Pagos y vouchers. Si está disponible la opción de subsanar, corrige los datos o adjunta el comprobante solicitado. Si no puedes hacerlo, reporta el problema aquí.',to:'/portal/pagos',label:'Ver mis pagos'},
+ {q:'¿Dónde consulto mis cuotas o solicito una amortización?',a:'Ingresa al cronograma de tu lote para consultar cuotas, vencimientos y saldo. Las opciones de amortización disponibles dependen del estado de tu financiamiento.',to:'/portal/cronograma',label:'Ver cronograma'},
+ {q:'¿Cómo descargo mi contrato o el plano del lote?',a:'En Documentos selecciona el lote y la categoría. Solo podrás descargar los documentos publicados para tu operación.',to:'/portal/documentos',label:'Ver documentos'},
+ {q:'¿Cómo contacto a mi asesor comercial?',a:'En Mi asesor selecciona tu lote y utiliza los datos de contacto registrados. Si no tienes un asesor disponible, puedes crear una solicitud de ayuda.',to:'/portal/asesor',label:'Ir a Mi asesor'},
+ {q:'¿Qué hago si encuentro un error en el portal?',a:'En el formulario elige Fallo técnico o error, indica la sección, qué intentabas realizar y el mensaje que apareció. No incluyas contraseñas, códigos de seguridad ni datos bancarios completos.'}
+];
+const field='mt-1.5 w-full rounded-lg border border-slateux-200 bg-white px-3 py-2.5 text-sm text-ink-800 outline-none focus:border-ink-700 focus:ring-2 focus:ring-brass-100';
+export function Soporte(){
+ const navigate=useNavigate();
+ const [datos,setDatos]=useState<Respuesta|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState('');
+ const [revision,setRevision]=useState(0);
+ const [venta,setVenta]=useState('');
+ const [categoria,setCategoria]=useState('ERROR');
+ const [asunto,setAsunto]=useState('');
+ const [descripcion,setDescripcion]=useState('');
+ const [enviando,setEnviando]=useState(false);
+ const [mensaje,setMensaje]=useState('');
+ const [errorEnvio,setErrorEnvio]=useState('');
+ const peticion=useRef<string|null>(null);
+ useEffect(()=>{const abort=new AbortController();setLoading(true);setError('');void portalCoreGet<Respuesta>('/portal-cliente/soporte',abort.signal).then(r=>{if(!abort.signal.aborted)setDatos(r)}).catch(e=>{if(abort.signal.aborted)return;if(e instanceof ApiError&&e.status===401){navigate('/login',{replace:true});return;}setDatos(null);setError('No fue posible consultar tus solicitudes.');}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[navigate,revision]);
+ async function enviar(e:FormEvent){
+  e.preventDefault();if(enviando)return;
+  setErrorEnvio('');setMensaje('');
+  if(asunto.trim().length<5||descripcion.trim().length<20){setErrorEnvio('Escribe un asunto de al menos 5 caracteres y una descripción de al menos 20.');return;}
+  setEnviando(true);
+  try{
+   peticion.current??=crypto.randomUUID();
+   const r=await portalCorePost<{codigo:string}>('/portal-cliente/soporte',{idVenta:venta?Number(venta):null,idPeticion:peticion.current,categoria,asunto:asunto.trim(),descripcion:descripcion.trim()});
+   setMensaje('Solicitud registrada: '+r.codigo+'. Puedes consultar su estado más abajo.');
+   setAsunto('');setDescripcion('');setVenta('');peticion.current=null;setRevision(v=>v+1);
+  }catch(e){if(e instanceof ApiError&&e.status===401){navigate('/login',{replace:true});return;}setErrorEnvio('No se pudo confirmar el registro. Intenta nuevamente sin cambiar los datos.');}
+  finally{setEnviando(false);}
+ }
+ function cambiar(){peticion.current=null;setMensaje('');setErrorEnvio('');}
+ return <div className="space-y-6">
+  <PageHeader eyebrow="Centro de ayuda" title="Soporte" description="Resuelve tus dudas y reporta cualquier inconveniente con tu portal."/>
+  <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+   <Card as="section"><CardHeader title="Preguntas frecuentes" description="Encuentra respuestas rápidas." icon={<HelpCircleIcon className="h-5 w-5"/>}/><div className="divide-y divide-slateux-100 px-4 sm:px-5">{preguntas.map(p=><details key={p.q} className="group py-4"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-ink-800">{p.q}<ChevronDownIcon className="h-4 w-4 shrink-0 text-slateux-500 transition-transform group-open:rotate-180"/></summary><p className="mt-3 text-sm leading-relaxed text-slateux-600">{p.a}</p>{p.to&&<Link to={p.to} className="mt-2 inline-block text-xs font-semibold text-ink-700 underline">{p.label}</Link>}</details>)}</div></Card>
+   <Card as="section"><CardHeader title="Nueva solicitud de ayuda" description="Cuéntanos qué sucede. Nuestro equipo podrá revisar tu caso." icon={<HeadphonesIcon className="h-5 w-5"/>}/>
+    <form onSubmit={enviar} className="space-y-4 p-4 sm:p-5">
+     <label className="block text-xs font-semibold text-ink-700">Lote relacionado (opcional)<select className={field} value={venta} disabled={loading||enviando||!datos} onChange={e=>{cambiar();setVenta(e.target.value)}}><option value="">Consulta general</option>{datos?.lotes.map(x=><option key={x.idVenta} value={x.idVenta}>{x.lote.manzana??x.lote.codigoManzana??'Manzana'} · Lote {x.lote.numero}</option>)}</select></label>
+     <label className="block text-xs font-semibold text-ink-700">Categoría<select className={field} value={categoria} disabled={enviando} onChange={e=>{cambiar();setCategoria(e.target.value)}}>{Object.entries(temas).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+     <label className="block text-xs font-semibold text-ink-700">Asunto<input className={field} value={asunto} required minLength={5} maxLength={120} disabled={enviando} placeholder="Ej. No puedo descargar mi contrato" onChange={e=>{cambiar();setAsunto(e.target.value)}}/></label>
+     <label className="block text-xs font-semibold text-ink-700">Descripción<textarea className={field+' min-h-28 resize-y'} value={descripcion} required minLength={20} maxLength={2000} disabled={enviando} placeholder="Indica la sección, qué ocurrió y los pasos para reproducirlo." onChange={e=>{cambiar();setDescripcion(e.target.value)}}/><span className="mt-1 block text-right font-normal text-slateux-500">{descripcion.length}/2000</span></label>
+     <p className="text-xs leading-relaxed text-slateux-500">No compartas contraseñas, códigos de verificación ni información bancaria sensible.</p>
+     {errorEnvio&&<p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs text-danger-700">{errorEnvio}</p>}
+     {mensaje&&<p role="status" className="rounded-lg bg-success-50 p-3 text-sm text-success-700">{mensaje}</p>}
+     <Button type="submit" disabled={enviando||loading||!datos} loading={enviando} icon={<SendIcon className="h-4 w-4"/>}>Enviar solicitud</Button>
+    </form>
+   </Card>
+  </div>
+  <Card as="section"><CardHeader title="Mis solicitudes" description="Consulta el estado y la respuesta del equipo de soporte." icon={<TicketIcon className="h-5 w-5"/>} action={<Button size="sm" variant="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Actualizar</Button>}/>
+   {loading?<p className="p-5 text-sm text-slateux-600">Consultando solicitudes…</p>:error?<p role="alert" className="p-5 text-sm text-danger-700">{error}</p>:!datos?.items.length?<p className="p-8 text-center text-sm text-slateux-600">Aún no has registrado solicitudes.</p>:<div className="space-y-3 p-4 sm:p-5">{datos.items.map(t=><details key={t.id} className="rounded-xl border border-slateux-200 p-4"><summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="text-xs text-slateux-500">{t.codigo} · {formatDate(t.creadoEn)} · {temas[t.categoria]}</p><p className="mt-1 break-words text-sm font-semibold text-ink-800">{t.asunto}</p></div><span className={'rounded-full px-3 py-1 text-xs font-semibold '+(t.estado==='RESUELTO'?'bg-success-50 text-success-700':t.estado==='EN_REVISION'?'bg-sky-50 text-sky-700':'bg-brass-50 text-brass-600')}>{estados[t.estado]}</span></summary><p className="mt-3 whitespace-pre-wrap break-words text-sm text-slateux-600">{t.descripcion}</p>{t.codigoVenta&&<p className="mt-2 text-xs text-slateux-500">Operación: {t.codigoVenta}</p>}{t.respuesta&&<div className="mt-3 rounded-lg bg-slateux-50 p-3"><p className="text-xs font-semibold text-ink-800">Respuesta del equipo</p><p className="mt-1 whitespace-pre-wrap break-words text-sm text-slateux-600">{t.respuesta}</p></div>}</details>)}</div>}
+  </Card>
+ </div>;
 }

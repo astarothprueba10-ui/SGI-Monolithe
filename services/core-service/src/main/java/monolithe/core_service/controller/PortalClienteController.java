@@ -158,7 +158,28 @@ public class PortalClienteController {
                 .body(service.resumenPrivado(obtenerActor(jwt)));
     }
 
-    private static long obtenerActor(Jwt jwt) {
+    public record TicketRequest(@jakarta.validation.constraints.Positive Long idVenta,
+        @jakarta.validation.constraints.NotNull java.util.UUID idPeticion,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="PAGOS|CRONOGRAMA|DOCUMENTOS|LOTE|ACCESO|ERROR|OTRO") String categoria,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=120) String asunto,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=20,max=2000) String descripcion) {}
+    @GetMapping("/asesores")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> asesores(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.asesoresPrivados(obtenerActor(jwt)));
+    }
+    @GetMapping("/soporte")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> soporte(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.soportePrivado(obtenerActor(jwt)));
+    }
+    @PostMapping("/soporte")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> crearTicket(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TicketRequest r) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.crearTicket(obtenerActor(jwt),r.idVenta(),r.idPeticion(),r.categoria(),r.asunto(),r.descripcion()));
+    }
+
+    static long obtenerActor(Jwt jwt) {
         if (jwt == null || jwt.getSubject() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "La sesión del cliente no está disponible.");
