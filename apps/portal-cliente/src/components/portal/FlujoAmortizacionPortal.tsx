@@ -23,7 +23,7 @@ export function FlujoAmortizacionPortal({operacion,r,cantidad}:{operacion:Portal
  return()=>{ctrl.abort();window.clearInterval(timer);};},[operacion.idVenta,revision]);
  const q=datos?.items.find(abierta);
  useEffect(()=>{setAcepto(false);},[q?.idSolicitud,q?.estado]);
- const vigente=!!r&&!!cuotasComparables(operacion,r);
+ const vigente=!!r&&!r.soloEstimacion&&!operacion.cuotas.some(c=>c.enRevision)&&!!cuotasComparables(operacion,r);
  async function accion(fn:()=>Promise<unknown>){if(enCurso.current)return;enCurso.current=true;setOcupado(true);setError(null);try{await fn();recargar();}catch(e){setError(e instanceof Error?e.message:'No se confirmó la operación.');}finally{enCurso.current=false;setOcupado(false);}}
  function cotizar(){if(!r||!vigente||!datos?.habilitado||q)return;const clave=JSON.stringify([r.idPlan,r.modalidad,r.fechaCorte,r.montoReferencialDeposito,cantidad]);
  if(solicitud.current?.clave!==clave)solicitud.current={clave,id:crypto.randomUUID()};const id=solicitud.current.id;
