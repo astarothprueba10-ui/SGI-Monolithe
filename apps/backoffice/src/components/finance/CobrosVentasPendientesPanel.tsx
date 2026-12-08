@@ -559,7 +559,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       footer={<>
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setDetalleDocumento(null)}>Cancelar</Button>
-        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion!=='OBSERVAR'&&(!detalleDocumento?.venta.idCuentaDeclarada||!detalleDocumento?.venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)))}
+        <Button variant="primary" disabled={procesando||!confirmado||(detalleDocumento?.accion==='OBSERVAR'?motivo.trim().length<10:!detalleDocumento?.venta.idCuentaDeclarada||!detalleDocumento?.venta.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta(detalleDocumento?.venta.metodoPago??'')&&c.idCuenta===detalleDocumento?.venta.idCuentaDeclarada))}
           onClick={()=>void enviarDetalle()}>
           {procesando?'Procesando…':'Confirmar decisión'}
         </Button>
@@ -576,7 +576,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
           </p>
           <label className="block text-xs font-semibold text-brand-700">
             Cuenta receptora real
-            <Select className="mt-1" value={idCuenta} disabled={Boolean(detalleDocumento.venta.idCuentaDeclarada)}
+            <Select className="mt-1" value={idCuenta} disabled
               onChange={e=>setIdCuenta(e.target.value)}>
               <option value="">Seleccionar cuenta…</option>
               {cuentas?.cuentas.filter(c=>c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada)).map(c=><option key={c.idCuenta} value={c.idCuenta}>
@@ -586,7 +586,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
           </label>
           <label className="block text-xs font-semibold text-brand-700">
             Fecha efectiva de operación
-            <Input className="mt-1" type="date" value={fechaOperacion}
+            <Input className="mt-1" type="date" value={fechaOperacion} readOnly
               max={new Date().toISOString().slice(0,10)}
               onChange={e=>setFechaOperacion(e.target.value)}/>
           </label>
@@ -631,7 +631,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
         <Button variant="secondary" disabled={procesando}
           onClick={()=>setSeleccion(null)}>Cancelar</Button>
         <Button variant="primary" disabled={procesando||!confirmado||(accion==='OBSERVAR'&&motivo.trim().length<10)||(
-          accion!=='OBSERVAR'&&(!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
+          accion!=='OBSERVAR'&&(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
           {procesando?'Procesando…':accion==='CONCILIAR'?'Confirmar conciliación':accion==='APROBAR'?'Aprobar y conciliar':'Guardar observación'}
         </Button>
