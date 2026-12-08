@@ -66,7 +66,7 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(17,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(18,rutas,"El contrato de rutas cambió; revisar seguridad.");
     }
 
     @Test
@@ -75,13 +75,15 @@ class PortalClienteControllerSeguridadTest {
         var c=controller(service,mock(CrmSeparacionStorageService.class),mock(PortalDocumentoStorageService.class));
         var buyer=jwt("9",List.of("ROLE_CLIENTE"));
         var peticion=UUID.fromString("97d3ed23-ad56-4b57-a667-8781bf5fd7f9");
-        var req=new PortalClienteController.TicketRequest(30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.");
+        var req=new PortalClienteController.TicketRequest(30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.",null);
         assertEquals("no-store",c.asesores(buyer).getHeaders().getCacheControl());
         assertEquals("no-store",c.soporte(buyer).getHeaders().getCacheControl());
         assertEquals("no-store",c.crearTicket(buyer,req).getHeaders().getCacheControl());
         verify(service).asesoresPrivados(9L);
         verify(service).soportePrivado(9L);
-        verify(service).crearTicket(9L,30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.");
+        verify(service).crearTicket(9L,30L,peticion,"ERROR","Fallo de prueba","Descripción de prueba del fallo técnico.",null);
+        assertEquals("no-store",c.evidenciaSoporte(buyer,1L).getHeaders().getCacheControl());
+        verify(service).evidenciaCliente(9L,1L);
         assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
                 ()->c.crearTicket(jwt("0",List.of("ROLE_CLIENTE")),req)).getStatusCode());
         assertEquals("hasAnyAuthority('ROLE_ADMINISTRADOR','ROLE_GERENCIA')",
@@ -92,6 +94,8 @@ class PortalClienteControllerSeguridadTest {
         assertEquals("no-store",admin.perfiles(gestor).getHeaders().getCacheControl());
         verify(service).gestionSoporte(3L);
         verify(service).perfilesAsesor(3L);
+        assertEquals("no-store",admin.evidencia(gestor,1L).getHeaders().getCacheControl());
+        verify(service).evidenciaGestion(3L,1L);
         verifyNoMoreInteractions(service);
     }
 

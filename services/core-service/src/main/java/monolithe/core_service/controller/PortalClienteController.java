@@ -162,7 +162,8 @@ public class PortalClienteController {
         @jakarta.validation.constraints.NotNull java.util.UUID idPeticion,
         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="PAGOS|CRONOGRAMA|DOCUMENTOS|LOTE|ACCESO|ERROR|OTRO") String categoria,
         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=120) String asunto,
-        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=20,max=2000) String descripcion) {}
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=20,max=2000) String descripcion,
+        @jakarta.validation.constraints.Size(max=1398130) String evidencia) {}
     @GetMapping("/asesores")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> asesores(@AuthenticationPrincipal Jwt jwt) {
@@ -176,7 +177,13 @@ public class PortalClienteController {
     @PostMapping("/soporte")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
     public ResponseEntity<JsonNode> crearTicket(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TicketRequest r) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.crearTicket(obtenerActor(jwt),r.idVenta(),r.idPeticion(),r.categoria(),r.asunto(),r.descripcion()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.crearTicket(obtenerActor(jwt),r.idVenta(),r.idPeticion(),r.categoria(),r.asunto(),r.descripcion(),r.evidencia()));
+    }
+
+    @GetMapping("/soporte/{id}/evidencia")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> evidenciaSoporte(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.evidenciaCliente(obtenerActor(jwt),id));
     }
 
     static long obtenerActor(Jwt jwt) {

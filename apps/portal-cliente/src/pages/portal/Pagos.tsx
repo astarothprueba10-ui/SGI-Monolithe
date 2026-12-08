@@ -1,7 +1,7 @@
 import {destinoReintentoSeguro,rechazosAccionables} from '../../utils/estadoFinancieroPrepago';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useLocation} from 'react-router-dom';
-import {Hourglass,CheckCircle2, XCircle,ReceiptTextIcon,Info, X,Eye,CalendarDays,FileText,ArrowRight} from 'lucide-react';
+import {Hourglass,CheckCircle2, XCircle,ReceiptTextIcon,Info, X,Eye,CalendarDays,FileText,ArrowRight,LandPlotIcon,LayersIcon} from 'lucide-react';
 import {PageHeader} from '../../components/portal/PageHeader';
 import {SelectorNuevoPago} from '../../components/portal/SelectorNuevoPago';
 import {Button} from '../../components/ui/Button';
@@ -15,6 +15,7 @@ import {leerAlertas,marcarAlertas,claveRechazo,eventoLecturas} from '../../lib/a
 import type {DestinoVoucher,PortalVoucher,PortalVouchersResponse,ResumenPagoRecibido,PortalAmortizacionHistorial,PortalCuentaReceptora,PortalCargaVoucher} from '../../types/portal-vouchers';
 import {ModalPagoRecibido} from '../../components/portal/ModalPagoRecibido';
 import {formatCurrency,formatDate} from '../../utils/format';
+import type {PortalLotesContratosResponse} from '../../types/portal-lotes-contratos';
 
 const tonos:Record<PortalVoucher['estadoVoucher'],string>={PENDIENTE:'bg-warn-50 text-warn-700',APROBADO:'bg-success-50 text-success-700',RECHAZADO:'bg-danger-50 text-danger-700'};
 const etiquetas:Record<PortalVoucher['estadoVoucher'],string>={PENDIENTE:'En revisión',APROBADO:'Aprobado',RECHAZADO:'Rechazado'};
@@ -34,6 +35,11 @@ export function Pagos(){
  const [datos,setDatos]=useState<PortalVouchersResponse|null>(null),[error,setError]=useState<string|null>(null),[cargando,setCargando]=useState(true),[version,setVersion]=useState(0);
  const [venta,setVenta]=useState('TODAS'),[filtro,setFiltro]=useState<Filtro>('TODOS'),[detalle,setDetalle]=useState<number|null>(null);
  const [detalleAmortizacion,setDetalleAmortizacion]=useState<string|null>(null);
+ const [compras,setCompras]=useState<PortalLotesContratosResponse|null>(null),[errorCompras,setErrorCompras]=useState(false);
+ useEffect(()=>{const abort=new AbortController();setErrorCompras(false);
+  void portalCoreGet<PortalLotesContratosResponse>('/portal-cliente/lotes-contratos',abort.signal).then(r=>{if(!abort.signal.aborted)setCompras(r)}).catch(()=>{if(!abort.signal.aborted)setErrorCompras(true)});
+  return()=>abort.abort();
+ },[version]);
  const [leidas,setLeidas]=useState<string[]>(()=>usuario?leerAlertas(usuario):[]);
  useEffect(()=>{const sync=()=>setLeidas(usuario?leerAlertas(usuario):[]);sync();window.addEventListener(eventoLecturas,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(eventoLecturas,sync);window.removeEventListener('storage',sync)}},[usuario]);
  useEffect(()=>{
@@ -49,6 +55,11 @@ export function Pagos(){
  const idsAplicados=new Set(amortizaciones.filter(a=>a.idVoucher!=null).map(a=>a.idVoucher));
  const historialUnificado=[...comprobantes.filter(v=>!idsAplicados.has(v.idVoucher)).map(v=>({tipo:'voucher' as const,v,fecha:v.fechaRegistro,idVenta:v.idVenta,estado:v.observacionPendiente?'OBSERVADA' as const:v.estadoVoucher==='PENDIENTE'&&v.subsanado?'SUBSANADA' as const:v.estadoVoucher})),
  ...amortizaciones.map(a=>({tipo:'amortizacion' as const,a,fecha:a.fechaRegistro,idVenta:a.idVenta,estado:estadoAmortizacion(a)}))].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+ const opcionesCompra=new Map<string,string>();
+ for(const o of datos?.operaciones??[])opcionesCompra.set(String(o.idVenta),(o.manzana??'Manzana sin registrar')+' · Lote '+o.numeroLote);
+ for(const o of compras?.items??[])opcionesCompra.set(String(o.idVenta),(o.lote.codigoManzana??o.lote.manzana??'Manzana sin registrar')+' · Lote '+o.lote.numero);
+ for(const c of historialUnificado)if(!opcionesCompra.has(String(c.idVenta)))opcionesCompra.set(String(c.idVenta),c.tipo==='voucher'?c.v.codigoVenta:c.a.codigoVenta);
+ const elegirCompra=(id:string)=>{setVenta(id);setDetalle(null);setDetalleAmortizacion(null);};
  const porCompra=historialUnificado.filter(v=>venta==='TODAS'||String(v.idVenta)===venta);
  const visibles=porCompra.filter(v=>filtro==='TODOS'||v.estado===filtro||(filtro==='PENDIENTE'&&v.estado==='SUBSANADA')||(filtro==='SUBSANADA'&&v.tipo==='voucher'&&!!v.v.subsanado));
  const accionables=rechazosAccionables(comprobantes,datos?.operaciones??[]);
@@ -58,11 +69,11 @@ export function Pagos(){
  const abrirReintento=(v:PortalVoucher)=>{const d=destinoReintento(v);if(!d||bloqueado)return;marcar([v]);setReintento(d);setIntento(n=>n+1);formulario.current?.scrollIntoView({behavior:'smooth',block:'start'});};
  const verDetalle=(v:PortalVoucher)=>{setDetalle(d=>d===v.idVoucher?null:v.idVoucher);if(v.estadoVoucher==='RECHAZADO')marcar([v]);};
  useEffect(()=>{const id=new URLSearchParams(location.search).get('reintento');if(!id||!datos||bloqueado||enlaceProcesado.current===location.search)return;
- const v=datos.comprobantes.find(c=>String(c.idVoucher)===id);if(v){enlaceProcesado.current=location.search;setFiltro(v.observacionPendiente?'OBSERVADA':v.estadoVoucher==='PENDIENTE'&&v.subsanado?'SUBSANADA':v.estadoVoucher);setDetalle(v.idVoucher);marcar([v]);historial.current?.scrollIntoView({behavior:'smooth'});}
+ const v=datos.comprobantes.find(c=>String(c.idVoucher)===id);if(v){enlaceProcesado.current=location.search;setVenta('TODAS');setFiltro(v.observacionPendiente?'OBSERVADA':v.estadoVoucher==='PENDIENTE'&&v.subsanado?'SUBSANADA':v.estadoVoucher);setDetalle(v.idVoucher);marcar([v]);historial.current?.scrollIntoView({behavior:'smooth'});}
  },[location.search,datos,bloqueado]);
  const enRevision=historialUnificado.filter(c=>c.estado==='PENDIENTE'||c.estado==='SUBSANADA').length,aprobados=historialUnificado.filter(c=>c.estado==='APROBADO').length,rechazados=historialUnificado.filter(c=>c.estado==='RECHAZADO').length;
  const tarjetas=[{t:'En revisión',n:enRevision,d:'Comprobantes en análisis',Icon:Hourglass,cl:'bg-warn-50 text-warn-700',f:'PENDIENTE'},{t:'Aprobados',n:aprobados,d:'Comprobantes aprobados',Icon:CheckCircle2,cl:'bg-success-50 text-success-700',f:'APROBADO'},{t:'Rechazados',n:rechazados,d:accionables.length+' requieren atención',Icon:XCircle,cl:'bg-danger-50 text-danger-700',f:'RECHAZADO'}] as const;
- const irHistorial=(f:Filtro)=>{setFiltro(f);historial.current?.scrollIntoView({behavior:'smooth',block:'start'});};
+ const irHistorial=(f:Filtro)=>{setVenta('TODAS');setDetalle(null);setDetalleAmortizacion(null);setFiltro(f);historial.current?.scrollIntoView({behavior:'smooth',block:'start'});};
  return <div className="space-y-5">
  <PageHeader eyebrow="Pagos y vouchers" title="Pagos y vouchers" description="Registra un pago y consulta el estado de tus comprobantes."/>
  {cargando&&!datos&&<Card className="p-5"><p role="status" className="text-sm">Consultando tus pagos…</p></Card>}
@@ -74,7 +85,19 @@ export function Pagos(){
  <div ref={formulario} className="space-y-2">{reintento&&<Button size="sm" variant="secondary" disabled={bloqueado} onClick={()=>{setReintento(undefined);setIntento(n=>n+1)}}>Volver a elegir tipo de pago</Button>}
  <SelectorNuevoPago inicioCuota={inicioCuota} onPagoRecibido={setRecibido} cuentas={datos.cuentas??[]} onPasoCambio={setRegistrando} key={intento} operaciones={datos.operaciones} metodos={datos.metodos} reintento={reintento} onBloqueoCambio={setBloqueado} actualizando={cargando||!!error} onRegistrado={()=>setVersion(v=>v+1)}/></div>
  {!registrando&&<section ref={historial} aria-label="Historial de pagos" className="scroll-mt-4"><Card as="section"><CardHeader title="Historial de pagos" description="Consulta todos tus pagos y el estado de tus comprobantes." icon={<ReceiptTextIcon className="h-5 w-5 text-brass-600"/>}
- action={datos.operaciones.length>1?<select aria-label="Filtrar por compra" value={venta} onChange={e=>setVenta(e.target.value)} className="rounded-field border border-slateux-300 bg-white p-2 text-xs"><option value="TODAS">Todas mis compras</option>{datos.operaciones.map(o=><option key={o.idVenta} value={o.idVenta}>{o.codigoVenta}</option>)}</select>:undefined}/>
+ />
+ <div className="space-y-2 border-b border-slateux-100 px-4 py-4">
+  <p className="text-xs font-semibold text-ink-700">Selecciona tu lote</p>
+  <div role="group" aria-label="Filtrar historial por compra" className="grid gap-2 sm:flex sm:flex-wrap">
+   {[{id:'TODAS',label:'Todas mis compras',Icon:LayersIcon},...Array.from(opcionesCompra,([id,label])=>({id,label,Icon:LandPlotIcon}))].map(({id,label,Icon})=>{
+    const seleccionado=venta===id;
+    return <button type="button" key={id} aria-pressed={seleccionado} onClick={()=>elegirCompra(id)} className={'inline-flex min-h-14 min-w-0 items-center gap-3 rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brass-400 sm:min-w-[180px] '+(seleccionado?'border-ink-800 bg-ink-800 text-white shadow-sm':'border-slateux-200 bg-white text-ink-700 hover:border-brass-400 hover:bg-brass-50')}>
+    <span className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg '+(seleccionado?'bg-white/10 text-brass-400':'bg-brass-50 text-brass-600')}><Icon className="h-5 w-5"/></span>
+    <span className="min-w-0 flex-1 break-words">{label}</span>{seleccionado&&<CheckCircle2 className="h-4 w-4 shrink-0 text-brass-400"/>}</button>;
+   })}
+  </div>
+  {errorCompras&&<p className="text-xs text-slateux-600">No se pudo consultar el listado completo de lotes. Se muestran las compras disponibles en el historial.</p>}
+ </div>
  <div className="space-y-3 p-4"><div className="flex flex-wrap gap-2" aria-label="Filtrar historial por estado">{([{id:'TODOS',t:'Todos'},{id:'PENDIENTE',t:'En revisión'},{id:'APROBADO',t:'Aprobados'},{id:'RECHAZADO',t:'Rechazados'},{id:'OBSERVADA',t:'Observados'},{id:'SUBSANADA',t:'Subsanados'}] as const).map(t=><button type="button" key={t.id} aria-pressed={filtro===t.id} onClick={()=>setFiltro(t.id)} className={'rounded-full border px-4 py-2 text-xs font-semibold transition '+(filtro===t.id?'border-ink-800 bg-ink-800 text-white':'border-slateux-200 bg-white text-ink-700 hover:bg-slateux-50')}>{t.t} ({porCompra.filter(v=>t.id==='TODOS'||v.estado===t.id||(t.id==='PENDIENTE'&&v.estado==='SUBSANADA')||(t.id==='SUBSANADA'&&v.tipo==='voucher'&&!!v.v.subsanado)).length})</button>)}</div>
  {!visibles.length?<p className="py-8 text-center text-sm text-slateux-600">No hay comprobantes en esta selección.</p>:<div className="overflow-x-auto rounded-lg border border-slateux-200"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-slateux-50 text-xs text-slateux-600"><tr>{['Fecha de registro','Tipo de pago','Comprobante','Importe','Estado','Acciones'].map(t=><th key={t} scope="col" className="px-3 py-3">{t}</th>)}</tr></thead><tbody className="divide-y divide-slateux-100">
  {visibles.map(item=>item.tipo==='voucher'?<Fila key={'voucher-'+item.v.idVoucher} v={item.v} cuentas={datos?.cuentas??[]} onSubsanado={()=>{setFiltro('TODOS');setVersion(n=>n+1)}} abierto={detalle===item.v.idVoucher} onDetalle={()=>verDetalle(item.v)} reintentar={!!destinoReintento(item.v)} bloqueado={bloqueado} onReintento={()=>abrirReintento(item.v)}/>:<FilaAmortizacion key={item.a.idCarga} a={item.a} abierto={detalleAmortizacion===item.a.idCarga||(item.a.idVoucher!=null&&detalle===item.a.idVoucher)} onDetalle={()=>{setDetalle(null);setDetalleAmortizacion(d=>d===item.a.idCarga?null:item.a.idCarga);}}/>)}</tbody></table></div>}

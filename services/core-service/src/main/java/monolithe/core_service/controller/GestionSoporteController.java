@@ -28,6 +28,10 @@ public class GestionSoporteController {
     public ResponseEntity<JsonNode> actualizar(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody ActualizarRequest r) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.actualizarTicket(PortalClienteController.obtenerActor(jwt),id,r.estado(),r.respuesta()));
     }
+    @GetMapping("/tickets/{id}/evidencia")
+    public ResponseEntity<JsonNode> evidencia(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.evidenciaGestion(PortalClienteController.obtenerActor(jwt),id));
+    }
     @GetMapping("/perfiles")
     public ResponseEntity<JsonNode> perfiles(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.perfilesAsesor(PortalClienteController.obtenerActor(jwt)));

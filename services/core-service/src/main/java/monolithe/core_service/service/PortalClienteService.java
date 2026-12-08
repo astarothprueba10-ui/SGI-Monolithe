@@ -164,8 +164,44 @@ public class PortalClienteService {
         return consultarPrivado(actor,"SELECT public.sp_portal_soporte_listar_v1(CAST(? AS bigint))::text");
     }
     @Transactional
-    public JsonNode crearTicket(Long actor, Long venta, java.util.UUID peticion, String categoria, String asunto, String descripcion) {
-        return consultarPrivado(actor,"SELECT public.sp_portal_soporte_crear_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",venta,peticion,categoria,asunto,descripcion);
+    public JsonNode crearTicket(Long actor, Long venta, java.util.UUID peticion, String categoria, String asunto, String descripcion, String evidencia) {
+        validarEvidenciaSoporte(evidencia);
+        return consultarPrivado(actor,"SELECT public.sp_portal_soporte_crear_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS uuid),CAST(? AS text),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",venta,peticion,categoria,asunto,descripcion,evidencia);
+    }
+    static void validarEvidenciaSoporte(String imagen) {
+        if(imagen==null)return;
+        try {
+            if(imagen.length()>1398130)throw new IllegalArgumentException();
+            int coma=imagen.indexOf(',');
+            if(coma<0)throw new IllegalArgumentException();
+            String cabecera=imagen.substring(0,coma);
+            if(!cabecera.equals("data:image/jpeg;base64")&&!cabecera.equals("data:image/png;base64"))throw new IllegalArgumentException();
+            byte[] bytes=java.util.Base64.getDecoder().decode(imagen.substring(coma+1));
+            if(bytes.length==0||bytes.length>1048576)throw new IllegalArgumentException();
+            try(var entrada=new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                var lectores=javax.imageio.ImageIO.getImageReaders(entrada);
+                if(!lectores.hasNext())throw new IllegalArgumentException();
+                var lector=lectores.next();
+                try {
+                    lector.setInput(entrada,true,true);
+                    String formato=lector.getFormatName().toLowerCase(java.util.Locale.ROOT);
+                    if(!(formato.equals("jpeg")&&cabecera.equals("data:image/jpeg;base64"))&&!(formato.equals("png")&&cabecera.equals("data:image/png;base64")))throw new IllegalArgumentException();
+                    int w=lector.getWidth(0),h=lector.getHeight(0);
+                    if(w<1||h<1||w>4096||h>4096||(long)w*h>12000000)throw new IllegalArgumentException();
+                    if(lector.read(0)==null)throw new IllegalArgumentException();
+                } finally {lector.dispose();}
+            }
+        } catch(java.io.IOException|RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Adjunta una imagen JPG o PNG válida de hasta 1 MB y 4096 píxeles por lado.");
+        }
+    }
+    @Transactional(readOnly=true)
+    public JsonNode evidenciaCliente(Long actor,Long ticket) {
+        return consultarPrivado(actor,"SELECT public.sp_portal_soporte_evidencia_v1(CAST(? AS bigint),CAST(? AS bigint))::text",ticket);
+    }
+    @Transactional(readOnly=true)
+    public JsonNode evidenciaGestion(Long actor,Long ticket) {
+        return consultarPrivado(actor,"SELECT public.sp_gestion_soporte_evidencia_v1(CAST(? AS bigint),CAST(? AS bigint))::text",ticket);
     }
     @Transactional(readOnly=true)
     public JsonNode gestionSoporte(Long actor) {
