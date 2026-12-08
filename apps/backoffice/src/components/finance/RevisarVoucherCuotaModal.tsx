@@ -21,10 +21,10 @@ export function RevisarVoucherCuotaModal({
   const [guardando,setGuardando]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [cuentas,setCuentas]=useState<CrmCuentasVenta|null>(null);
-  const [cuenta,setCuenta]=useState('');
+  const cuenta=item?.id_cuenta_declarada?String(item.id_cuenta_declarada):'';
   const [errorCuenta,setErrorCuenta]=useState('');
   useEffect(()=>{
-    setCuenta(item?.id_cuenta_declarada?String(item.id_cuenta_declarada):'');setCuentas(null);setErrorCuenta('');
+    setCuentas(null);setErrorCuenta('');
     if(!item||decision!=='APROBAR')return;
     let activo=true;
     void crmBackend.cuentasReceptorasVenta().then(r=>{if(activo)setCuentas(r);}).catch(e=>{if(activo)setErrorCuenta(e instanceof Error?e.message:'No se pudieron consultar cuentas.');});
@@ -102,10 +102,11 @@ export function RevisarVoucherCuotaModal({
         Puede rechazarlo justificando el motivo correspondiente.
       </p>}
       {aprobar&&<label className="block text-xs text-brand-700">Cuenta receptora verificada
-        <select required disabled={Boolean(item.id_cuenta_declarada)} value={cuenta} onChange={e=>setCuenta(e.target.value)} className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2">
-          <option value="">Seleccionar cuenta</option>
+        <select required disabled value={cuenta} className="mt-1 block w-full rounded-lg border border-brand-200 px-3 py-2">
+          <option value="">Sin cuenta declarada</option>
           {compatibles.map(c=><option key={c.idCuenta} value={c.idCuenta}>{c.nombre} · {c.moneda}</option>)}
         </select>
+        {!item.id_cuenta_declarada&&<span className="block text-rose-700">No se registró cuenta receptora. Solicita al cliente corregir el comprobante; no se puede elegir otra cuenta al aprobar.</span>}
         {errorCuenta&&<span role="alert" className="block text-rose-700">{errorCuenta}</span>}
         {item.id_cuenta_declarada&&cuentas&&!cuentaValida&&<span className="block text-rose-700">La cuenta declarada ya no está disponible. No se puede conciliar en otra cuenta.</span>}
         {cuentas&&compatibles.length===0&&<span className="block text-amber-800">No existe una cuenta real compatible. Configúrala en Financiamiento y pagos.</span>}
