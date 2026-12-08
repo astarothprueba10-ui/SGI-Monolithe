@@ -629,7 +629,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       description={seleccion ? `${seleccion.codigoVenta} · ${currency(seleccion.montoPendiente)}` : undefined}
       footer={<>
         <Button variant="secondary" disabled={procesando}
-          onClick={()=>setSeleccion(null)}>Cancelar</Button>
+          onClick={()=>{setDetalleVenta(seleccion);setSeleccion(null);}}>Volver</Button>
         <Button variant="primary" disabled={procesando||!confirmado||(accion==='OBSERVAR'&&motivo.trim().length<10)||(
           accion!=='OBSERVAR'&&(!seleccion?.idCuentaDeclarada||!seleccion?.fechaOperacionDeclarada||!cuentas?.cuentas.some(c=>c.idCuenta===Number(idCuenta)&&c.tipo===tipoCuentaVenta((seleccion??detalleDocumento?.venta)?.metodoPago??'')&&(!(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada||c.idCuenta===(seleccion??detalleDocumento?.venta)?.idCuentaDeclarada))||!fechaOperacion||(seleccion?.metodoPago!=='Efectivo'&&!referencia.trim()))
         )} onClick={()=>void enviar()}>
@@ -639,6 +639,7 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
       <div className="space-y-4">
         {accion!=='OBSERVAR'?<>
           {seleccion?.idComprobante&&<Button variant="secondary" icon={EyeIcon} disabled={abriendo===seleccion.idVenta} onClick={()=>void abrirArchivo(seleccion)}>Ver comprobante original</Button>}
+          {seleccion?.estadoRevision==='PENDIENTE'&&<Button variant="secondary" icon={AlertTriangleIcon} disabled={procesando} onClick={()=>empezar(seleccion,'OBSERVAR')}>Solicitar subsanación</Button>}
           <Alert tone="warning" title="Confirmación financiera">
             Solo continúa después de cotejar el abono en la cuenta receptora. Los datos originales no se editan. Si difieren, solicita subsanación.
             La operación registrará el movimiento y, para financiación, imputará la inicial.
