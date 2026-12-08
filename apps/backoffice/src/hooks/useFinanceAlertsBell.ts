@@ -4,7 +4,7 @@ import { anulacionesBackend, type SolicitudAnulacion } from '../services/anulaci
 import { crmBackend } from '../services/crmBackend';
 import { notificationFromFinancialAlert, type Notification } from '../data/notifications';
 
-const REFRESH_MS = 90_000;
+const REFRESH_MS = 30_000;
 const PAGINA_TAMANO = 100;
 const seenKey = (userId: string) => `sgi_financial_alerts_seen_v1:${userId}`;
 
@@ -13,7 +13,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
+          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
