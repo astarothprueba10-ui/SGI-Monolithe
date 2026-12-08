@@ -1,5 +1,6 @@
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {useLocation} from 'react-router-dom';
 import {CheckCircle2,Eye,FileWarning,Plus,XCircle} from 'lucide-react';
 import {Button,IconButton} from '../ui/Button';
 import {Modal} from '../ui/Modal';
@@ -42,6 +43,9 @@ export function VouchersCuotasPanel({destino='CUOTA',onCambio}:{destino?:'CUOTA'
   const [leyendo,setLeyendo]=useState<number|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [revision,setRevision]=useState(0);
+  const location=useLocation(),avisoAbierto=useRef('');
+  useEffect(()=>{const p=new URLSearchParams(location.search);const codigo=p.get('codigo');if(p.get('subtab')==='cuotas'&&codigo&&/^VOU-[A-Z0-9-]+$/.test(codigo)){setBusqueda(codigo);setTextoAplicado(codigo);setPagina(1);setEstado('TODOS');setDetalle(null);}},[location.key,location.search]);
+  useEffect(()=>{const id=Number(new URLSearchParams(location.search).get('voucher'));if(!id||avisoAbierto.current===location.key||cargando)return;const v=items.find(x=>x.id_voucher===id);if(v){avisoAbierto.current=location.key;setDetalle(v);}},[location.key,location.search,items,cargando]);
 
   useEffect(()=>{
     if(filtros.invalido){setItems([]);setTotal(0);setCargando(false);setError(null);return;}
