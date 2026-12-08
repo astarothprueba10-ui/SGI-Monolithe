@@ -16,11 +16,17 @@ function Comparacion({r,cuotas}:{r:ProyeccionPrepago;cuotas:CuotaReferenciaPrepa
  const original=r.cuotasOriginales.map(c=>{const reales=cuotas.filter(q=>q.vencimiento===c.vencimiento);return {...c,numero:reales.length===1?reales[0].numero:NaN,fecha:c.vencimiento};});
  const filas=original.every(c=>Number.isFinite(c.numero))&&compararPorVencimiento(original,r.cuotas.map(c=>({...c,fecha:c.vencimiento})),r.modalidad);
  if(!filas)return <Alert tone="info" title="Cronograma no comparable">Actualiza los datos para verificar la correspondencia de las cuotas por vencimiento.</Alert>;
- if(r.modalidad==='LIQUIDACION_TOTAL')return <Card className="p-4 space-y-2"><p className="font-semibold">Liquidación anticipada · importe referencial</p><p className="text-2xl font-bold">{dinero(r.montoReferencialDeposito,r.moneda)}</p><p>Capital pendiente: {dinero(r.capitalAntes,r.moneda)}</p><p>Interés futuro eliminado: {dinero(r.interesFuturoOriginal,r.moneda)}</p>{r.interesDevengadoCondonado!=null&&<p>Interés devengado condonado: {dinero(r.interesDevengadoCondonado,r.moneda)}</p>}<p>Ahorro total: {dinero(r.ahorroTotalIntereses??r.ahorroEstimado,r.moneda)}</p><p className="text-xs text-brand-500">{r.advertencia}</p></Card>;
+ if(r.modalidad==='LIQUIDACION_TOTAL') {
+ const capital=original.reduce((s,q)=>s+Math.round(q.capital*100),0);
+ const interes=original.reduce((s,q)=>s+Math.round(q.interes*100),0);
+ const actual=original.reduce((s,q)=>s+Math.round(q.importe*100),0);
+ if(r.politicaLiquidacion!=='SOLO_CAPITAL_V1'||capital+interes!==actual||capital!==Math.round(r.montoReferencialDeposito*100)||interes!==Math.round((r.ahorroTotalIntereses??-1)*100)||r.interesDevengado!==0)return <Alert tone="info" title="Liquidación no conciliada">Actualiza el cronograma y vuelve a calcular.</Alert>;
+ return <Card className="overflow-hidden"><div className="bg-brand-900 p-5 text-white"><p className="text-xs font-semibold uppercase tracking-wide">Liquidación anticipada</p><p className="mt-1 text-xl font-bold">Importe único de liquidación</p><p className="mt-2 text-3xl font-bold">{dinero(capital/100,r.moneda)}</p></div><div className="space-y-3 p-4"><h3 className="font-semibold">Cuotas restantes · {original.length}</h3><p className="text-sm text-brand-600">El cliente paga el capital pendiente en una sola operación y ahorra los intereses de estas cuotas.</p><Table head={<><TH>Cuota</TH><TH>Vencimiento</TH><TH align="right">Importe actual</TH><TH align="right">Importe a liquidar</TH></>}>{original.map(q=><TR key={q.fecha}><TD>{q.numero}</TD><TD>{q.fecha}</TD><TD align="right">{dinero(q.importe,r.moneda)}</TD><TD align="right">{dinero(q.capital,r.moneda)}</TD></TR>)}<TR><TD>Total</TD><TD>—</TD><TD align="right">{dinero(actual/100,r.moneda)}</TD><TD align="right">{dinero(capital/100,r.moneda)}</TD></TR></Table><p className="font-semibold text-emerald-700">Ahorro total en intereses: {dinero(interes/100,r.moneda)}</p><p className="text-xs text-brand-500">Sin penalidad. Al aprobarse el pago se conserva el historial y no quedan cuotas pendientes. {r.advertencia}</p></div></Card>;
+ }
  const valores=[['Capital anterior',r.capitalAntes],['Capital amortizado',r.capitalExtraordinario],['Capital restante',r.capitalDespues],
- ['Interés devengado',r.interesDevengado],['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroTotalIntereses??r.ahorroEstimado]] as const;
+ ...(r.interesDevengado>0?[['Interés generado hasta la fecha',r.interesDevengado] as const]:[]),['Importe referencial',r.montoReferencialDeposito],['Ahorro estimado',r.ahorroTotalIntereses??r.ahorroEstimado]] as const;
  return <div className="space-y-3">
- <Alert title={'Estimación al '+r.fechaCorte+' · V'+r.version}>{r.advertencia}</Alert>
+ <Alert title={'Estimación al '+r.fechaCorte}>{r.advertencia}</Alert>
  <div className="grid gap-3 sm:grid-cols-3">{valores.map(([label,n])=><Card key={label} className="p-3"><p className="text-xs text-brand-500">{label}</p>
  <p className="mt-1 font-bold text-brand-900">{dinero(n,r.moneda)}</p></Card>)}</div>
  <Card className="p-4"><Table head={<><TH>Concepto</TH><TH>Actual</TH><TH>Propuesto</TH></>}>
