@@ -13,11 +13,11 @@ export function RevisarOperacionPrepago({a,onCambio}:{a:OperacionPrepago;onCambi
  const aprobar=decision==='APROBAR';
  const valido=!!decision&&(aprobar?confirmado&&cuenta!=null&&a.montoDeclarado===a.montoCotizado&&!!fecha&&!!numero.trim()&&/^\d{1,12}(\.\d{1,2})?$/.test(monto)&&Number(monto)>0:!!mensaje.trim());
  async function guardar(){if(!valido||enCurso.current)return;enCurso.current=true;setOcupado(true);setError(null);try{
- await prepagoBackend.revisarOperacion({idCarga:a.idCarga,decision,mensaje:mensaje.trim()||null,idCuenta:aprobar?cuenta:null,fechaOperacion:aprobar?fecha:null,numeroOperacion:aprobar?numero.trim():null,monto:aprobar?Number(monto):null});onCambio();
+ await prepagoBackend.revisarOperacion({idCarga:a.idCarga,decision,mensaje:mensaje.trim()||null,idCuenta:aprobar?(cuenta??null):null,fechaOperacion:aprobar?fecha:null,numeroOperacion:aprobar?numero.trim():null,monto:aprobar?Number(monto):null});onCambio();
  }catch(e){setError(e instanceof Error?e.message:'No se confirmó la revisión.');}finally{setOcupado(false);enCurso.current=false;}}
  const campo='mt-1 block h-10 w-full rounded-md border border-brand-200 px-3 text-sm bg-slate-50';
  return <div className="space-y-3 border-t border-brand-100 pt-4"><FieldLabel>Decisión financiera</FieldLabel>
- <Select value={decision} disabled={ocupado} onChange={e=>{setDecision(e.target.value);setConfirmado(false);}}><option value="">Seleccionar decisión</option><option value="APROBAR">Aprobar y aplicar</option><option value="OBSERVAR">Observar</option><option value="RECHAZAR">Rechazar definitivamente</option></Select>
+ <Select value={decision} disabled={ocupado} onChange={e=>{setDecision(e.target.value);setConfirmado(false);}}><option value="">Seleccionar decisión</option><option value="APROBAR">Aprobar y aplicar</option><option value="OBSERVAR">Solicitar subsanación</option><option value="RECHAZAR">Rechazar definitivamente</option></Select>
  {aprobar&&<><Alert tone="info" title="Verificación bancaria">El importe cotizado es {importePrepago(a.montoCotizado)}. Verifica que el dinero ingresó a la cuenta declarada y que los datos coinciden. Si hay diferencias, solicita subsanación; no modifiques los datos.</Alert>
  <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Cuenta receptora<input className={campo} value={a.cuentaReceptora??'Sin cuenta declarada'} readOnly /></label>
  <label className="text-sm">Fecha real<input type="date" className={campo} value={fecha} readOnly/></label>
