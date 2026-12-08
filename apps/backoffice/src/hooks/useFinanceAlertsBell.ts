@@ -13,7 +13,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
+          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
@@ -76,7 +76,7 @@ export function useFinanceAlertsBell() {
       for(const aviso of avisos.items) unique.set(aviso.id,{
         id:aviso.id,title:aviso.titulo,description:aviso.mensaje,
         time:new Date(aviso.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'}),
-        module:'sales',to:aviso.ruta&&(/^(?:\/ventas(?:\?tab=cambios-reserva|\?tab=subsanaciones&operacion=(?:VENTA|SEPARACION)-\d+)?|\/finanzas|\/financiamiento|\/plano|\/anulaciones\?expediente=\d+)$/.test(aviso.ruta))?aviso.ruta:'/ventas',tone:(aviso.id.startsWith('lote-liberado:')||aviso.id.startsWith('lote-rechazo:'))?'info':'warning'
+        module:'sales',to:aviso.ruta&&(/^(?:\/ventas(?:\?tab=cambios-reserva|\?tab=subsanaciones&operacion=(?:VENTA|SEPARACION)-\d+)?|\/finanzas(?:\?tab=ingresos&subtab=(?:cuotas&voucher=\d+&codigo=[A-Z0-9-]+|ventas&venta=\d+&codigo=[A-Z0-9-]+|amortizaciones&solicitud=[0-9a-f-]{36}))?|\/crm\?comprador=[A-Z0-9-]+|\/financiamiento|\/plano|\/anulaciones\?expediente=\d+)$/.test(aviso.ruta))?aviso.ruta:'/ventas',tone:(aviso.id.startsWith('lote-liberado:')||aviso.id.startsWith('lote-rechazo:'))?'info':'warning'
       });
       // Solo expedientes autorizados por el backend y con acciones de este rol.
       const estados=[...(revisorFinanzas?['PENDIENTE_FINANZAS']:[]),...(revisorLegal?['PENDIENTE_LEGAL']:[]),...(gerente?['SOLICITADA','EN_REVISION','PENDIENTE_LEGAL']:[]),...((gerente||revisorFinanzas||revisorLegal)?['REGULARIZACION']:[]),...(solicitante?['EJECUTADA','RECHAZADA']:[])];
