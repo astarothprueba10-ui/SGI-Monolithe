@@ -1,6 +1,7 @@
 import { HistorialVentasRechazadas } from './HistorialVentasRechazadas';
 import { nombreVisibleComprobante } from '../../utils/constanciaEfectivo';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {useLocation} from 'react-router-dom';
 import { EyeIcon, CheckCircle2Icon, AlertTriangleIcon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardHeader } from '../ui/Card';
@@ -50,6 +51,9 @@ export function CobrosVentasPendientesPanel({onCambio}:{onCambio?:()=>void}={}) 
   const [abriendo,setAbriendo] = useState<number|null>(null);
   const [evidenciaObservacion,setEvidenciaObservacion]=useState<File|null>(null);
   const [detalleVenta,setDetalleVenta]=useState<CrmCobroVentaPendiente|null>(null);
+  const location=useLocation(),avisoAbierto=useRef('');
+  useEffect(()=>{const p=new URLSearchParams(location.search),codigo=p.get('codigo');if(p.get('subtab')==='ventas'&&codigo&&/^VTA-[A-Z0-9-]+$/.test(codigo)){setBusqueda(codigo);setConsulta(codigo);setPagina(1);setTipoAbono('TODOS');setDetalleVenta(null);}},[location.key,location.search]);
+  useEffect(()=>{const id=Number(new URLSearchParams(location.search).get('venta'));if(!id||avisoAbierto.current===location.key||cargando||!datos)return;const venta=datos.items.find(x=>x.idVenta===id);if(venta){avisoAbierto.current=location.key;setDetalleVenta(venta);}},[location.key,location.search,datos,cargando]);
   const [historialObservaciones,setHistorialObservaciones]=useState<CrmObservacionCobroVenta[]>([]);
   const [errorObservaciones,setErrorObservaciones]=useState('');
   const [cargandoObservaciones,setCargandoObservaciones]=useState(false);
