@@ -1,0 +1,53 @@
+package monolithe.core_service.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@RequiredArgsConstructor
+public class AsesoresFundamentosService {
+    private final JdbcTemplate jdbc;
+    private final JsonMapper jsonMapper;
+    @Transactional(readOnly=true)
+    public JsonNode listar(long actor) {
+        return consultar("SELECT public.sp_asesores_fundamentos_listar_v1(CAST(? AS bigint))::text",actor);
+    }
+    @Transactional
+    public JsonNode politica(long actor,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
+        return consultar("SELECT public.sp_asesores_politica_version_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,desde,contado,financiada,motivo);
+    }
+    @Transactional
+    public JsonNode laboral(long actor,Long id,LocalDate desde,BigDecimal sueldo,Integer moneda,Long horario,String motivo) {
+        return consultar("SELECT public.sp_asesores_laboral_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS integer),CAST(? AS bigint),CAST(? AS text))::text",actor,id,desde,sueldo,moneda,horario,motivo);
+    }
+    @Transactional
+    public JsonNode altaExterna(long actor,Long persona,String nombre,String motivo) {
+        return consultar("SELECT public.sp_asesores_externo_alta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,persona,nombre,motivo);
+    }
+    @Transactional
+    public JsonNode externo(long actor,Long id,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
+        return consultar("SELECT public.sp_asesores_externo_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,contado,financiada,motivo);
+    }
+    private JsonNode consultar(String sql,Object... args) {
+        try {
+            String resultado=jdbc.queryForObject(sql,String.class,args);
+            if(resultado==null)throw new IllegalStateException("Respuesta nula");
+            return jsonMapper.readTree(resultado);
+        } catch(DataAccessException ex) {
+            String mensaje=ex.getMostSpecificCause().getMessage();
+            if(mensaje!=null&&mensaje.contains("ASESOR_DENEGADO|"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No tiene autorización para esta operación.",ex);
+            if(mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|"))throw new ResponseStatusException(HttpStatus.CONFLICT,"Ya existe una versión posterior o un expediente asociado. Revise la información.",ex);
+            if(mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise la identidad, condiciones, fecha y motivo.",ex);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No fue posible consultar o guardar las condiciones económicas.",ex);
+        }
+    }
+}

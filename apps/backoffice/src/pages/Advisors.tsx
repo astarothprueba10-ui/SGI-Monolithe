@@ -10,13 +10,16 @@ import { StatusBadge, Badge } from '../components/ui/Badge';
 import { Tabs } from '../components/ui/Tabs';
 import { EmptyState } from '../components/ui/Feedback';
 import { Gate } from '../components/auth/PermissionRoute';
+import { useAuth } from '../contexts/AuthContext';
+import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
 import { crmBackend, type CrmAdvisor } from '../services/crmBackend';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones';
 
 export function Advisors() {
+  const {can}=useAuth();
   const [tab, setTab] = useState<AdvisorsTab>('asesores');
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
@@ -107,14 +110,15 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones') setTab(value); }}
+        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view'))) setTab(value); }}
         items={[
           { id: 'asesores', label: 'Asesores comerciales', count: advisors.length },
-          { id: 'liquidaciones', label: 'Liquidación de comisiones', count: settlements.length }
+          { id: 'liquidaciones', label: 'Liquidación de comisiones', count: settlements.length },
+          ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[])
         ]}
       />
 
-      <Card>
+      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
@@ -225,7 +229,7 @@ export function Advisors() {
             </Table>
           )
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }

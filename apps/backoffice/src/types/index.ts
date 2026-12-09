@@ -53,7 +53,10 @@ export type Permission = `${ModuleKey}.${Action}` | 'sales.legal.review'
   | 'crm.operate_advisor'
   | 'hr.manage_all'
   | 'hr.approve_reincorporation'
-  | 'hr.approve_documents';
+  | 'hr.approve_documents'
+  | 'advisors.conditions_view'
+  | 'advisors.labor_configure'
+  | 'advisors.commercial_configure';
 
 export type RoleName =
   | 'Administrador'
