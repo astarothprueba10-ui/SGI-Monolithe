@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ReportesAsesoresPanel } from '../components/advisors/ReportesAsesoresPanel';
 import { toast } from 'sonner';
-import { CheckIcon, FileTextIcon, RefreshCw, Users, ReceiptText, CircleCheck, Lock } from 'lucide-react';
+import { CheckIcon, FileTextIcon, EyeIcon, ArrowLeft, RefreshCw, Users, ReceiptText, CircleCheck, Lock } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { SearchInput } from '../components/ui/Field';
+import { Modal } from '../components/ui/Modal';
+import { Button, IconButton } from '../components/ui/Button';
+import { SearchInput, Select } from '../components/ui/Field';
 import { Table, TD, TH, TR } from '../components/ui/Table';
 import { StatusBadge, Badge } from '../components/ui/Badge';
 import { Tabs } from '../components/ui/Tabs';
@@ -29,13 +30,16 @@ export function Advisors() {
   const [historial,setHistorial]=useState<string|null>(null);
   const [aprobando,setAprobando]=useState<string|null>(null);
   const [tab, setTab] = useState<AdvisorsTab>('reportes');
-  const [expediente,setExpediente]=useState<number|null>(null);
-  const location=useLocation();
+  const [detalleId,setDetalleId]=useState<string|null>(null);
+  const [proyecto,setProyecto]=useState('');const [lote,setLote]=useState('');const [estado,setEstado]=useState('');
+  const location=useLocation();const navigate=useNavigate();
+  const parametros=new URLSearchParams(location.search);
+  const idExpediente=parametros.get('tab')==='expediente'&&/^\d+$/.test(parametros.get('asesor')??'')?Number(parametros.get('asesor')):null;
   const puedeCondiciones=can('advisors.conditions_view'),puedeLaboral=can('advisors.labor_configure'),puedeComercial=can('advisors.commercial_configure');
   useEffect(()=>{
     const p=new URLSearchParams(location.search).get('tab');
-    const destino:AdvisorsTab=p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='condiciones'&&puedeCondiciones)||((p==='asistencia'||p==='quincenas')&&puedeLaboral)||((p==='motor'||p==='recuperaciones')&&puedeComercial)?p:'reportes';
-    setTab(destino);setHistorial(null);setExpediente(null);
+    const destino:AdvisorsTab=p==='expediente'?'asesores':p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='condiciones'&&puedeCondiciones)||((p==='asistencia'||p==='quincenas')&&puedeLaboral)||((p==='motor'||p==='recuperaciones')&&puedeComercial)?p:'reportes';
+    setTab(destino);setHistorial(null);setDetalleId(null);
   },[location.key,location.search,puedeCondiciones,puedeLaboral,puedeComercial]);
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
@@ -78,10 +82,14 @@ export function Advisors() {
     !search || [advisor.nombre_completo, advisor.codigo, advisor.email, advisor.telefono]
       .some((value) => String(value??'').toLowerCase().includes(search))
   ), [advisors, search]);
-  const filteredSettlements = useMemo(() => settlements.filter((item) =>
-    !search || [item.advisorName, item.code, item.saleCode, item.lotCode]
-      .some((value) => String(value??'').toLowerCase().includes(search))
-  ), [settlements, search]);
+  const situacion=(item:CommissionSettlement)=>item.blocked?'Bloqueada':item.status==='Aprobada'&&item.settlementId?'Reservada':item.status;
+  const proyectos=useMemo(()=>[...new Map(settlements.filter(x=>x.projectId!=null).map(x=>[String(x.projectId),x.projectName??'Proyecto '+x.projectId])).entries()].sort((a,b)=>a[1].localeCompare(b[1])),[settlements]);
+  const lotes=useMemo(()=>[...new Map(settlements.filter(x=>!proyecto||String(x.projectId)===proyecto).map(x=>[String(x.lotId??x.lotCode),x.lotCode])).entries()].sort((a,b)=>a[1].localeCompare(b[1])),[settlements,proyecto]);
+  const filteredSettlements = useMemo(() => settlements.filter(item=>
+    (!proyecto||String(item.projectId)===proyecto)&&(!lote||String(item.lotId??item.lotCode)===lote)&&(!estado||situacion(item)===estado)&&
+    (!search || [item.advisorName,item.code,item.saleCode,item.lotCode,item.projectName].some(value=>String(value??'').toLowerCase().includes(search)))
+  ),[settlements,search,proyecto,lote,estado]);
+  const detalle=settlements.find(x=>x.id===detalleId);
 
   const formatMonto=(monto:number,codigo?:string)=>codigo&&codigo!=='PEN'?new Intl.NumberFormat('es-PE',{style:'currency',currency:codigo}).format(monto):currency(monto);
   const totalPorMoneda=(items:CommissionSettlement[])=>{
@@ -92,6 +100,7 @@ export function Advisors() {
   const totalCommissions=totalPorMoneda(settlements.filter(x=>x.status!=='Anulada'));
   const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'&&!x.blocked&&!x.settlementId));
 
+  if(idExpediente!==null&&Number.isSafeInteger(idExpediente)&&idExpediente>0){const ficha=advisors.find(x=>Number(x.id_asesor)===idExpediente);return <div className="space-y-4"><PageHeader title="Expediente del asesor" description="Historial individual comercial y económico según tus permisos."/><Button icon={ArrowLeft} onClick={()=>navigate('/asesores?tab=asesores')}>Volver a asesores comerciales</Button>{ficha&&<Card className="p-5"><p className="text-xs text-brand-500">{ficha.codigo}</p><h2 className="text-lg font-semibold">{ficha.nombre_completo}</h2><div className="mt-2 flex flex-wrap gap-4 text-sm text-brand-600"><span>{ficha.email}</span><span>{ficha.telefono}</span><span>Cartera actual: {ficha.leads_activos}</span></div></Card>}<ReportesAsesoresPanel key={idExpediente} inicial={idExpediente} modoExpediente/></div>;}
   return (
     <div>
       <PageHeader
@@ -117,7 +126,7 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='quincenas')&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='reportes')setExpediente(null);if(value==='liquidaciones')void fetchResumen();} }}
+        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='quincenas')&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);setDetalleId(null);setQuery('');if(value==='liquidaciones')void fetchResumen();} }}
         items={[
           { id:'reportes',label:'Reportes de asesoría comercial' },
           { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
@@ -128,7 +137,7 @@ export function Advisors() {
         ]}
       />
 
-      {tab==='reportes'?<ReportesAsesoresPanel key={expediente??'general'} inicial={expediente}/>:tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel/>:<Card>
+      {tab==='reportes'?<ReportesAsesoresPanel/>:tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
@@ -141,6 +150,7 @@ export function Advisors() {
           </Button>
         </div>
 
+        {tab==='liquidaciones'&&<div className="grid gap-3 border-b border-brand-100 px-5 py-3 sm:grid-cols-2 xl:grid-cols-4"><label className="text-xs font-medium text-brand-600">Proyecto<Select aria-label="Proyecto" className="mt-1" value={proyecto} onChange={e=>{setProyecto(e.target.value);setLote('');}}><option value="">Todos los proyectos</option>{proyectos.map(([id,n])=><option key={id} value={id}>{n}</option>)}</Select></label><label className="text-xs font-medium text-brand-600">Lote<Select aria-label="Lote" className="mt-1" value={lote} onChange={e=>setLote(e.target.value)}><option value="">Todos los lotes</option>{lotes.map(([id,n])=><option key={id} value={id}>{n}</option>)}</Select></label><label className="text-xs font-medium text-brand-600">Estado<Select aria-label="Estado de comisión" className="mt-1" value={estado} onChange={e=>setEstado(e.target.value)}><option value="">Todos los estados</option>{['Pendiente','Aprobada','Reservada','Bloqueada','Pagada','Anulada'].map(n=><option key={n}>{n}</option>)}</Select></label><div className="flex items-end"><Button onClick={()=>{setProyecto('');setLote('');setEstado('');setQuery('');}}>Limpiar filtros</Button></div></div>}
         {tab === 'asesores' && (
           advisorsLoading ? (
             <p className="p-6 text-sm text-brand-500">Cargando asesores desde el Core Service...</p>
@@ -169,7 +179,7 @@ export function Advisors() {
                   <TD className="text-brand-600">{advisor.email}</TD>
                   <TD className="text-brand-600">{advisor.telefono}</TD>
                   <TD><StatusBadge status={advisor.activo ? 'Activo' : 'Inactivo'} /></TD>
-                  <TD align="right" className="font-semibold">{number(Number(advisor.leads_activos) || 0)}</TD><TD><Button size="sm" icon={FileTextIcon} onClick={()=>{setExpediente(Number(advisor.id_asesor));setTab('reportes');}}>Ver expediente</Button></TD>
+                  <TD align="right" className="font-semibold">{number(Number(advisor.leads_activos) || 0)}</TD><TD><Button size="sm" icon={FileTextIcon} onClick={()=>navigate('/asesores?tab=expediente&asesor='+encodeURIComponent(String(advisor.id_asesor)))}>Ver expediente</Button></TD>
                 </TR>
               ))}
             </Table>
@@ -186,67 +196,20 @@ export function Advisors() {
           ) : filteredSettlements.length === 0 ? (
             <EmptyState
               icon={FileTextIcon}
-              title="Sin liquidaciones"
-              description="No existen liquidaciones para la búsqueda seleccionada."
+              title="Sin comisiones"
+              description="No existen comisiones que coincidan con los filtros seleccionados."
             />
           ) : (
-            <Table head={<>
-              <TH>Código</TH>
-              <TH>Asesor</TH>
-              <TH>Venta / Lote</TH>
-              <TH>Modalidad</TH>
-              <TH align="right">Precio venta</TH>
-              <TH align="right">Tasa / participación</TH>
-              <TH align="right">Comisión</TH>
-              <TH>Contrato</TH>
-              <TH>Estado</TH>
-              <TH align="right">Acciones</TH>
-            </>}>
-              {filteredSettlements.map((item) => (
-                <TR key={item.id}>
-                  <TD className="font-mono text-[12px] font-semibold text-brand-900">{item.code}</TD>
-                  <TD className="font-medium">{item.advisorName}</TD>
-                  <TD>
-                    <div className="font-mono text-[12px] text-brand-800">{item.saleCode}</div>
-                    <div className="text-[11px] text-brand-400">{item.lotCode}</div>
-                  </TD>
-                  <TD className="text-brand-600">{item.modality}</TD>
-                  <TD align="right" className="font-mono">{formatMonto(item.salePrice,item.currencyCode)}</TD>
-                  <TD align="right" className="font-mono font-medium text-brand-700">{item.rate}% · {item.participation??100}%</TD>
-                  <TD align="right" className="font-mono font-semibold text-brand-900">{formatMonto(item.amount,item.currencyCode)}</TD>
-                  <TD>
-                    <Badge tone={item.contractStatus.toUpperCase() === 'VIGENTE' ? 'accent' : 'neutral'}>
-                      {item.contractStatus}
-                    </Badge>
-                  </TD>
-                  <TD>
-                    <Badge tone={item.status === 'Aprobada' && !item.blocked ? 'brand' : 'neutral'}>{item.blocked?'Bloqueada':item.status}</Badge>
-                    {item.settlementId&&<p className="mt-1 text-xs text-brand-600">LIQ-{item.settlementId} · {item.settlementStatus==='PAGADA'?'Pagada':'Reservada en liquidación'}</p>}
-                    {item.blocked&&<p className="mt-1 text-xs text-amber-800">{item.status} · Anulación #{item.cancellationId}</p>}
-                    {item.recoveryStatus&&<p className="mt-1 text-xs text-brand-600">{({PENDIENTE_EVALUACION:'Recuperación por evaluar',REQUIERE_CONCILIACION:'Requiere conciliación',SIN_RECUPERACION:'Sin recuperación',RECUPERACION_AUTORIZADA:'Recuperación autorizada'} as Record<string,string>)[item.recoveryStatus]??item.recoveryStatus}</p>}
-                    {item.cancelledBy&&<p className="mt-1 text-xs text-brand-500">Anulada por {item.cancelledBy}</p>}
-                    {item.cancellationReason&&<p className="mt-1 max-w-56 text-xs text-brand-500">{item.cancellationReason}</p>}
-                  </TD>
-                  <TD align="right">
-                    {item.status === 'Pendiente' && !item.blocked && item.origin && can('advisors.commercial_configure') ? (
-                      <Gate permission="advisors.approve">
-                        <Button size="sm" variant="primary" icon={CheckIcon}
-                          disabled={aprobando!==null} onClick={() => void handleApproveDevengo(item.id)}>
-                          {aprobando===item.id?'Confirmando…':'Aprobar con MFA'}
-                        </Button>
-                      </Gate>
-                    ) : (
-                      <span className="text-[12px] text-brand-500">{item.blocked?'No disponible':item.approvedBy?`Por ${item.approvedBy}`:item.status}</span>
-                    )}
-                    {can('advisors.commercial_configure')&&<div className="mt-2"><Button size="sm" onClick={()=>setHistorial(item.id)}>Historial</Button></div>}
-                  </TD>
-                </TR>
-              ))}
+            <Table columnWidths={[100,210,235,135,120,70]} head={<><TH>Código</TH><TH>Asesor</TH><TH>Proyecto / lote</TH><TH align="right">Comisión</TH><TH>Estado</TH><TH align="center">Ver</TH></>}>
+              {filteredSettlements.map(item=><TR key={item.id}><TD className="font-mono font-semibold text-brand-900">{item.code}</TD><TD className="font-medium">{item.advisorName}</TD><TD><p className="font-medium">{item.projectName??'Proyecto no identificado'} · {item.lotCode}</p><p className="text-xs text-brand-500">{item.saleCode}</p></TD><TD align="right" className="font-semibold text-brand-900">{formatMonto(item.amount,item.currencyCode)}</TD><TD><Badge tone={situacion(item)==='Aprobada'||situacion(item)==='Pagada'?'accent':'neutral'}>{situacion(item)}</Badge></TD><TD align="center"><IconButton icon={EyeIcon} label={'Ver comisión '+item.code} onClick={()=>{setDetalleId(item.id);setHistorial(null);}}/></TD></TR>)}
             </Table>
           )
         )}
       </Card>}
-      {tab==='liquidaciones'&&historial&&can('advisors.commercial_configure')&&<HistorialAnulacionComision key={historial} id={historial} onCerrar={()=>setHistorial(null)}/>}
+      {tab==='liquidaciones'&&detalle&&<Modal open title={'Comisión '+detalle.code} description={detalle.advisorName} width="max-w-xl" onClose={()=>{if(aprobando===null){setDetalleId(null);setHistorial(null);}}} footer={<><Button disabled={aprobando!==null} onClick={()=>{setDetalleId(null);setHistorial(null);}}>Cerrar</Button>{can('advisors.commercial_configure')&&<Button disabled={aprobando!==null} onClick={()=>setHistorial(historial===detalle.id?null:detalle.id)}>{historial===detalle.id?'Ocultar historial':'Ver historial'}</Button>}{detalle.status==='Pendiente'&&!detalle.blocked&&detalle.origin&&can('advisors.commercial_configure')&&<Gate permission="advisors.approve"><Button variant="primary" icon={CheckIcon} disabled={aprobando!==null} onClick={()=>void handleApproveDevengo(detalle.id)}>{aprobando===detalle.id?'Confirmando…':'Aprobar con MFA'}</Button></Gate>}</>}>
+      <div className="space-y-4"><div className="flex items-center justify-between rounded-xl bg-brand-50 p-4"><div><p className="text-xs text-brand-500">Comisión calculada</p><p className="text-2xl font-semibold">{formatMonto(detalle.amount,detalle.currencyCode)}</p></div><Badge tone="neutral">{situacion(detalle)}</Badge></div>
+      <dl className="grid grid-cols-2 gap-3 text-sm">{[['Proyecto',detalle.projectName??'No identificado'],['Lote',detalle.lotCode],['Venta',detalle.saleCode],['Modalidad',detalle.modality],['Precio de venta',formatMonto(detalle.salePrice,detalle.currencyCode)],['Tasa / participación',detalle.rate+'% · '+(detalle.participation??100)+'%'],['Contrato',detalle.contractCode+' · '+detalle.contractStatus],['Generación',detalle.generatedAt],['Liquidación',detalle.settlementId?'LIQ-'+detalle.settlementId+' · '+(detalle.settlementStatus??''):'Sin liquidación'],['Aprobación',detalle.approvedBy??'Pendiente']].map(([k,v])=><div key={k} className="min-w-0"><dt className="text-xs text-brand-500">{k}</dt><dd className="break-words font-medium">{v}</dd></div>)}</dl>
+      {detalle.blocked&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Bloqueada por solicitud de anulación #{detalle.cancellationId}. Estado económico: {detalle.status}.</p>}{detalle.recoveryStatus&&<p className="text-sm">Recuperación: {detalle.recoveryStatus.replaceAll('_',' ').toLowerCase()}</p>}{detalle.cancellationReason&&<p className="text-sm text-brand-600">{detalle.cancellationReason}</p>}{detalle.cancelledBy&&<p className="text-sm">Anulada por {detalle.cancelledBy}</p>}{historial===detalle.id&&can('advisors.commercial_configure')&&<HistorialAnulacionComision key={historial} id={historial} onCerrar={()=>setHistorial(null)}/>}</div></Modal>}
     </div>
   );
 }

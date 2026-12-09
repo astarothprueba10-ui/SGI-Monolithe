@@ -8,6 +8,9 @@ export interface CommissionSettlement {
   code: string;
   saleCode: string;
   lotCode: string;
+  lotId?:number;
+  projectId?:number;
+  projectName?:string;
   advisorName: string;
   modality: string;
   salePrice: number;
@@ -49,6 +52,9 @@ type CommissionRow = {
   codigo_comision: string;
   codigo_venta: string;
   lote_codigo: string;
+  id_lote?:number;
+  id_proyecto?:number;
+  proyecto_nombre?:string;
   asesor_nombre: string;
   modalidad: string;
   precio_venta: number | string;
@@ -80,6 +86,7 @@ function mapSettlements(data:CommissionRow[]):CommissionSettlement[] {
       code: row.codigo_comision,
       saleCode: row.codigo_venta,
       lotCode: row.lote_codigo,
+      lotId:row.id_lote,projectId:row.id_proyecto,projectName:row.proyecto_nombre,
       advisorName: row.asesor_nombre,
       modality: row.modalidad,
       salePrice: Number(row.precio_venta) || 0,
