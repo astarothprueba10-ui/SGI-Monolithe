@@ -93,6 +93,10 @@ public class AsesoresFundamentosController {
         @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
     public record DecisionFin(@NotNull @Positive Long id,@NotBlank @Pattern(regexp="CONFIRMAR|RECHAZAR") String accion,@NotBlank @Size(min=20,max=500) String motivo){}
     public record SedeAsistencia(@Positive Long id,@NotBlank @Size(min=3,max=120) String nombre,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @Min(30) @Max(200) Integer radio,@NotNull @Min(10) @Max(80) Integer precision,@NotNull Boolean activa,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record TerminalAlta(@NotBlank @Pattern(regexp="TERMINAL_ALTA") String operacion,@NotNull @Positive Long idSede,@NotBlank @Size(min=3,max=120) String nombre,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record TerminalRevocar(@NotBlank @Pattern(regexp="TERMINAL_REVOCAR") String operacion,@NotNull @Positive Long idTerminal,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record SedesAsignar(@NotBlank @Pattern(regexp="SEDES_ASIGNAR") String operacion,@NotNull @Positive Long idAsesor,@NotBlank @Pattern(regexp="TODAS|FIJA|MULTIPLE") String modo,@NotNull @Size(max=500) List<@NotNull @Positive Long> sedes,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record QrTerminal(@NotNull @Positive Long idTerminal,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String credencial){}
     public record QrAsistencia(@NotNull @Positive Long idSede,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @DecimalMin("1") @DecimalMax("80") BigDecimal precision){}
     public record Marcacion(@NotBlank @Pattern(regexp="[a-f0-9]{64}") String codigo,@NotBlank @Pattern(regexp="ENTRADA|SALIDA") String tipo,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @DecimalMin("1") @DecimalMax("80") BigDecimal precision){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
@@ -108,7 +112,13 @@ public class AsesoresFundamentosController {
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
-                case "ASESOR_SEDE" -> mapper.treeToValue(r.datos(),SedeAsistencia.class);
+                case "ASESOR_SEDE" -> switch(r.datos().path("operacion").asText("")){
+                    case "TERMINAL_ALTA" -> mapper.treeToValue(r.datos(),TerminalAlta.class);
+                    case "TERMINAL_REVOCAR" -> mapper.treeToValue(r.datos(),TerminalRevocar.class);
+                    case "SEDES_ASIGNAR" -> mapper.treeToValue(r.datos(),SedesAsignar.class);
+                    case "" -> mapper.treeToValue(r.datos(),SedeAsistencia.class);
+                    default -> throw new IllegalArgumentException();
+                };
                 case "ASESOR_RECUPERAR" -> mapper.treeToValue(r.datos(),DecisionRecuperacion.class);
                 case "ASESOR_JORNADA" -> r.datos().has("idsAsesores")?mapper.treeToValue(r.datos(),JornadaGlobal.class):mapper.treeToValue(r.datos(),Jornada.class);
                 case "ASESOR_ASISTENCIA" -> mapper.treeToValue(r.datos(),Asistencia.class);
@@ -305,6 +315,27 @@ public class AsesoresFundamentosController {
         mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);
         return privada(servicio.sede(actor(jwt),r.id(),r.nombre(),r.lat(),r.lon(),r.radio(),r.precision(),r.activa(),r.motivo()));
     }
+    @GetMapping("/marcaciones/terminales")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> terminales(@AuthenticationPrincipal Jwt jwt){return privada(servicio.terminales(actor(jwt)));}
+    @PostMapping("/marcaciones/terminales/alta")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> terminalAlta(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TerminalAlta r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);return privada(servicio.terminalAlta(actor(jwt),r.idSede(),r.nombre(),r.huella(),r.motivo()));
+    }
+    @PostMapping("/marcaciones/terminales/revocar")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> terminalRevocar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TerminalRevocar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);return privada(servicio.terminalRevocar(actor(jwt),r.idTerminal(),r.motivo()));
+    }
+    @PostMapping("/marcaciones/sedes-asignar")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> sedesAsignar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SedesAsignar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);return privada(servicio.sedesAsignar(actor(jwt),r.idAsesor(),r.modo(),r.sedes(),r.motivo()));
+    }
+    @PostMapping("/marcaciones/qr-terminal")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> qrTerminal(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody QrTerminal r){return privada(servicio.qrTerminal(actor(jwt),r.idTerminal(),r.credencial()));}
     @PostMapping("/marcaciones/qr")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
     public ResponseEntity<JsonNode> qr(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody QrAsistencia r){return privada(servicio.qr(actor(jwt),r.idSede(),r.lat(),r.lon(),r.precision()));}

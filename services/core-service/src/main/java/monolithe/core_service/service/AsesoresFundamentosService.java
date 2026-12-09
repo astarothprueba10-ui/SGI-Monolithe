@@ -115,6 +115,19 @@ public class AsesoresFundamentosService {
     public JsonNode controlMarcaciones(long actor,LocalDate fecha){return consultar("SELECT public.sp_asesores_control_marcaciones_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,fecha);}
     @Transactional
     public JsonNode sede(long actor,Long id,String nombre,BigDecimal lat,BigDecimal lon,int radio,int precision,boolean activa,String motivo){return consultar("SELECT public.sp_asesores_sede_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS integer),CAST(? AS integer),CAST(? AS boolean),CAST(? AS text))::text",actor,id,nombre,lat,lon,radio,precision,activa,motivo);}
+    @Transactional(readOnly=true)
+    public JsonNode terminales(long actor){return consultar("SELECT public.sp_asesores_terminales_listar_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional
+    public JsonNode terminalAlta(long actor,long sede,String nombre,String huella,String motivo){return consultar("SELECT public.sp_asesores_terminal_alta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,sede,nombre,huella,motivo);}
+    @Transactional
+    public JsonNode terminalRevocar(long actor,long terminal,String motivo){return consultar("SELECT public.sp_asesores_terminal_revocar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,terminal,motivo);}
+    @Transactional
+    public JsonNode sedesAsignar(long actor,long asesor,String modo,java.util.List<Long> sedes,String motivo){
+        String ids="{"+sedes.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_asesores_sedes_asignar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint[]),CAST(? AS text))::text",actor,asesor,modo,ids,motivo);
+    }
+    @Transactional
+    public JsonNode qrTerminal(long actor,long terminal,String credencial){return consultar("SELECT public.sp_asesores_qr_terminal_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,terminal,credencial);}
     @Transactional
     public JsonNode qr(long actor,long sede,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_qr_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,sede,lat,lon,precision);}
     @Transactional

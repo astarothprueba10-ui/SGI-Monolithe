@@ -48,14 +48,12 @@ test('horario global AM/PM, cálculo, excepciones y payload MFA sin operaciones 
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
 });
 
-test('reapertura de horarios guardados, sede sin GPS administrativo y QR con lectura precisa',async({page})=>{
+test('reapertura de horarios guardados y QR de terminal autorizado sin GPS administrativo',async({page})=>{
  await prepareContext(page.context(),'backoffice');
  await page.context().addInitScript(()=>{
   localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.labor_configure','advisors.commercial_configure']}));
-  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
-   watchPosition(success:PositionCallback){const make=(accuracy:number)=>({coords:{latitude:-6.79,longitude:-79.84,accuracy,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()});window.setTimeout(()=>success(make(98074)),0);return window.setTimeout(()=>success(make(12)),250);},
-   clearWatch(id:number){window.clearTimeout(id);}
-  }});
+  localStorage.setItem('monolithe_asistencia_terminal_v1:10','b'.repeat(64));
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(){throw new Error('El terminal no debe solicitar GPS');}}});
  });
  const j={id:10,desde:'2020-01-01',idCondicion:1,origen:'GLOBAL',divisor:30,motivo:'Horario inicial',responsable:'Gerencia',minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0]};
  const asesores=[{id:1,nombre:'Asesor uno',codigo:'ASE-001',condicionDesde:'2020-01-01',idCondicion:1,horario:'Tiempo completo',jornadas:[j]},{id:2,nombre:'Asesor dos',codigo:'ASE-002',condicionDesde:'2020-01-01',idCondicion:2,horario:'Medio tiempo',jornadas:[{...j,id:20,idCondicion:2,origen:'INDIVIDUAL',minutos:[240,240,240,240,240,0,0],entradas:[840,840,840,840,840,-1,-1],salidas:[1080,1080,1080,1080,1080,-1,-1],pausas:[0,0,0,0,0,0,0]}]}];
@@ -63,7 +61,8 @@ test('reapertura de horarios guardados, sede sin GPS administrativo y QR con lec
  const requests:unknown[]=[];
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes,marcaciones:[]}}));
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/qr'),route=>{requests.push(route.request().postDataJSON());return route.fulfill({json:{codigo:'a'.repeat(64),vence:new Date(Date.now()+30000).toISOString(),sede:'Sede de prueba'}});});
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/terminales'),route=>route.fulfill({json:{terminales:[{id:10,idSede:1,nombre:'Recepción',activo:true,creado:'2020-01-01',revocadoEn:null,ultimaEmision:null}],asesores:[]}}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/qr-terminal'),route=>{requests.push(route.request().postDataJSON());return route.fulfill({json:{codigo:'a'.repeat(64),vence:new Date(Date.now()+30000).toISOString(),sede:'Sede de prueba'}});});
  await page.goto(origins.backoffice+'/asesores?tab=asistencia');
  await page.getByRole('button',{name:'Configurar horario general',exact:true}).click();
  await expect(page.getByText('Horario guardado cargado',{exact:true})).toBeVisible();
@@ -85,7 +84,7 @@ test('reapertura de horarios guardados, sede sin GPS administrativo y QR con lec
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
  await page.getByRole('button',{name:'Iniciar pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toBeVisible();
- expect(requests).toEqual([{idSede:1,lat:-6.79,lon:-79.84,precision:12}]);
+ expect(requests).toEqual([{idTerminal:10,credencial:'b'.repeat(64)}]);
  await page.getByRole('button',{name:'Detener pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });
