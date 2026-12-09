@@ -16,7 +16,7 @@ CREATE FUNCTION public.fn_crm_resumen_financiero_anulacion_v1(varchar,bigint) RE
 CREATE FUNCTION public.sp_crm_enviar_evaluacion_financiera_anulacion_v1(bigint,bigint,integer,varchar,numeric,numeric,text) RETURNS jsonb LANGUAGE plpgsql AS $$
 BEGIN
  IF $1<>3 OR $4<>'CONFORME' OR NOT EXISTS(SELECT 1 FROM public.crm_solicitudes_anulacion WHERE id_solicitud=$2 AND version=$3 AND estado='PENDIENTE_FINANZAS') THEN RAISE EXCEPTION 'DENEGADO|Fixture invalid'; END IF;
- INSERT INTO public.crm_anulaciones_liquidaciones(id_solicitud,recibido,devolucion,retencion,moneda,sustento,huella,id_revisor,version_expediente) VALUES($2,$5+$6,$5,$6,'PEN',$7,md5(($5+$6)::text),$1,$3+1);
+ INSERT INTO public.crm_anulaciones_liquidaciones(id_solicitud,recibido,devolucion,retencion,moneda,sustento,huella,id_revisor,version_expediente) VALUES($2,$5+$6,$5,$6,'PEN',$7,public.fn_crm_resumen_financiero_anulacion_v1('VENTA',100)->>'huella',$1,$3+1);
  UPDATE public.crm_solicitudes_anulacion SET version=version+1 WHERE id_solicitud=$2;
  INSERT INTO public.crm_anulaciones_revisiones(id_solicitud,tipo_revision,resultado,version_solicitud,id_usuario_revisor) VALUES($2,'FINANCIERA','CONFORME',$3+1,$1);
  UPDATE public.crm_solicitudes_anulacion SET estado='PENDIENTE_LEGAL',version=version+1 WHERE id_solicitud=$2;
