@@ -19,7 +19,7 @@ const tiposCuenta=[
 ] as const;
 const inicio={tipo:'BANCO' as TipoCuenta,nombre:'',banco:'',titular:'',numeroCuenta:'',cci:'',moneda:'PEN' as Moneda};
 const digitos=(v:string)=>v.replace(/[^0-9]/g,'');
-export function CuentasReceptorasPanel(){
+export function CuentasReceptorasPanel({onCambio}:{onCambio?:()=>void}={}){
   const {can}=useAuth();
   const [datos,setDatos]=useState<CrmCuentasVenta|null>(null);
   const [form,setForm]=useState(inicio);
@@ -88,7 +88,7 @@ export function CuentasReceptorasPanel(){
         toast.success(r.activa?'Cuenta receptora activada':'Cuenta receptora desactivada',{description:r.nombre});
         if(edicion?.idCuenta===c.idCuenta)cancelarEdicion();
       }
-      setOperacion(null);cargar();
+      setOperacion(null);cargar();onCambio?.();
     }catch(e){
       setErrorMfa(e instanceof Error?e.message:'No se pudo confirmar el cambio. Consulta las cuentas antes de reintentar.');
       cargar();

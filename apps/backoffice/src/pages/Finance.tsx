@@ -148,7 +148,7 @@ export function Finance() {
         <div><h2 className="text-sm font-semibold text-brand-900">{tab==='ingresos'?'Resumen de ingresos':tab==='egresos'?'Resumen de egresos':'Resumen financiero'}</h2><p className="mt-1 text-xs text-brand-400">Indicadores en soles (PEN) del período seleccionado. Movimientos confirmados por fecha de confirmación.</p></div>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{periodoModo==='RANGO'?fechaDesde+' — '+fechaHasta:({HOY:'Día',SEMANA:'Semana',MES:'Mes',ANIO:'Año'}[periodoModo])+' · '+fechaReferencia}</span>
-          <Button icon={Download} disabled={exportando||!rango||cargandoGlobal||Boolean(errorGlobal)} onClick={()=>void exportar()}>{exportando?progresoExport:'Exportar Excel'}</Button>
+          <Button icon={Download} disabled={exportando||!rango||cargandoGlobal||Boolean(errorGlobal)} onClick={()=>void exportar()}>{exportando?progresoExport:tab==='egresos'?'Exportar todos los egresos':'Exportar Excel'}</Button>
         </div>
       </div>
       {!rango&&<p role="alert" className="mb-3 text-xs text-rose-700">Selecciona un período global válido.</p>}

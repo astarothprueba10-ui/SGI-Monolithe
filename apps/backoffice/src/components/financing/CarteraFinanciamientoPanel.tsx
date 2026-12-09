@@ -74,6 +74,7 @@ export function CarteraFinanciamientoPanel() {
   const [catalogos, setCatalogos] = useState<CrmCarteraReal['filtros']>({ proyectos: [], lotes: [] });
   const [pagina, setPagina] = useState(1);
   const [revision, setRevision] = useState(0);
+  const [revisionCuentas,setRevisionCuentas]=useState(0);
   const [datos, setDatos] = useState<CrmCarteraReal | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +303,7 @@ export function CarteraFinanciamientoPanel() {
         </div>}
       </div>
 
-      {vista === 'CUENTAS' && can('finance.view') && <div className="space-y-4 p-4"><CuentasReceptorasPanel /><CuentasEgresosPanel /></div>}
+      {vista === 'CUENTAS' && can('finance.view') && <div className="space-y-4 p-4"><CuentasReceptorasPanel onCambio={()=>setRevisionCuentas(n=>n+1)}/><CuentasEgresosPanel revision={revisionCuentas}/></div>}
       {vista === 'ALERTAS' && <div className="space-y-4 p-3 sm:p-4">
         <AlertasCuotasPanel />
         <RevisionClausulaPanel />

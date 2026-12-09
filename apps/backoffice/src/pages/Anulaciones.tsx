@@ -456,7 +456,7 @@ export function Anulaciones() {
     <Tabs active={tab} className="mb-4" items={pestañas}
       onChange={(id) => { setTab(id as Pestaña); setPagina(1); setSeleccion(null); }} />
 
-    {tab==='retenciones'&&puedeConfigurarRetencion?<PoliticaRetencionesPanel/>:<><Card className="overflow-hidden">
+    {tab==='retenciones'&&puedeConfigurarRetencion?<PoliticaRetencionesPanel onCambio={()=>setRevision(x=>x+1)}/>:<><Card className="overflow-hidden">
       <div className="space-y-3 border-b border-brand-100 p-4">
         {<>
           <div className="flex flex-wrap items-center gap-2">

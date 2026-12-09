@@ -74,5 +74,9 @@ def main():
     setup_incidencias = [(ROOT/"tests/fixtures/asesores_incidencias_305_fixture.sql").read_text(), function(289,"public.sp_asesores_asistencia_registrar_v1"),function(289,"public.sp_asesores_asistencia_decidir_v1"), source(305),source(306)]
     subprocess.run(["psql","-v","ON_ERROR_STOP=1"],input="\n".join(setup_incidencias),text=True,check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_incidencias_306_pg_test.sql")],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1"],input="ALTER TABLE public.fin_cuentas_financieras ADD COLUMN codigo text,ADD COLUMN nombre text;\nINSERT INTO public.fin_cuentas_financieras(id_cuenta_financiera,id_moneda,activo,permite_egresos,permite_ingresos,codigo,nombre) VALUES(99,1,true,false,true,'DEMO-BANCO-PEN-01','SGI-Monolithe - Banco DEMO');\nINSERT INTO public.fin_movimientos(id_cuenta_financiera,id_estado_movimiento_financiero,codigo,monto) VALUES(99,2,'CI-DEMO',500);\n",text=True,check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("307_*.sql")))],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("308_*.sql")))],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_configuracion_308_pg_test.sql")],check=True)
 if __name__ == "__main__":
     main()
