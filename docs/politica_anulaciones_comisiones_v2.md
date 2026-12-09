@@ -19,3 +19,10 @@ Estado: cálculo preparatorio; no habilitado en operaciones. Rama feature/asesor
 
 ## Preparación
 301 incorpora un calculador privado puro que no consulta ni modifica tablas. Recibe abono conciliado, comisión confirmada en misma moneda, tasa explícita y procedencia evaluada. No debe usarse como autorización automática. Su salida NO_PROCEDE_POLITICA representa ausencia de retenciones bajo esta política, no determina otras obligaciones contractuales.
+
+## Etapa 302 — implementada en rama, no desplegada
+- Registro append-only de borradores de tasa, vigencia propuesta, autor y sustento. No existe operación de activación ni tasa inicial.
+- Gerencia puede registrar versiones; Finanzas puede consultar y simular expedientes dentro de su alcance. El backend exige permisos actuales y versión del expediente.
+- Panel de Anulaciones con consulta de abonos conciliados y comisiones confirmadas, incluido el desembolso consolidado. Si existe discrepancia, moneda distinta en una comisión pagada o desembolso pendiente, se muestra conciliación requerida. No se imputa comisión no pagada.
+- El cálculo es de solo lectura. Aún no sustituye la propuesta operativa ni cambia el cierre, el trigger de recuperaciones ni los registros del cliente. La política requiere aprobación expresa, sustento legal y revisión de vigencia contractual antes de activar cualquier retención.
+- Las pruebas usan datos sintéticos y adaptadores de alcance/cobro de cliente; las funciones de desembolso y liquidación de asesores son las reales. Mantener las migraciones 301 y 302 fuera de Supabase compartido hasta aprobar la integración final.
