@@ -133,7 +133,7 @@ export function Advisors() {
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
           ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'},{id:'quincenas',label:'Bonos y liquidaciones'}]:[]),
           ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
-          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor de comisiones'},{id:'recuperaciones',label:'Recuperaciones'}]:[])
+          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor de comisiones'},{id:'recuperaciones',label:'Histórico de recuperaciones'}]:[])
         ]}
       />
 

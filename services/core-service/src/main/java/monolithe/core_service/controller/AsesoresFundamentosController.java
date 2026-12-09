@@ -106,6 +106,7 @@ public class AsesoresFundamentosController {
         Object datos;
         try {
             datos=switch(r.accion()){
+                case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
                 case "ASESOR_LABORAL" -> mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
