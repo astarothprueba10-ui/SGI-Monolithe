@@ -30,6 +30,11 @@ public class PortalClienteService {
                 "SELECT public.sp_portal_cliente_resumen_v1(CAST(? AS bigint))::text");
     }
 
+    @Transactional(readOnly = true)
+    public JsonNode liquidacionesAnulacionPrivadas(Long actor) {
+        return consultarPrivado(actor,"SELECT public.sp_portal_cliente_retenciones_cerradas_v1(CAST(? AS bigint))::text");
+    }
+
     /**
      * 5.4.2: proyectos, lotes y metadatos contractuales de las operaciones
      * vinculadas al JWT. No permite pasar una venta o cliente externo.

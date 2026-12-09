@@ -1,4 +1,5 @@
 import {AvanceFinanciamientoLote} from '../../components/portal/AvanceFinanciamientoLote';
+import {LiquidacionAnulacionCliente} from '../../components/portal/LiquidacionAnulacionCliente';
 import {useEffect,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {
@@ -217,6 +218,7 @@ export function MiLote() {
             {actual.contratos.map(c=><Contrato key={c.idContrato} c={c}/>)}
           </ul>}
       </Card>
+      {actual.estadoVenta==='ANULADA'&&actual.esTitular&&<LiquidacionAnulacionCliente key={actual.idVenta} idVenta={actual.idVenta}/>}
       <AvanceFinanciamientoLote key={actual.idVenta} idVenta={actual.idVenta}/>
       <VisorPlanoLote idProyecto={actual.proyecto.idProyecto} lote={actual.lote}/>
       </>}

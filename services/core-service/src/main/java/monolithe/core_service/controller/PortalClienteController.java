@@ -35,6 +35,12 @@ public class PortalClienteController {
     private final CrmSeparacionStorageService storageService;
     private final PortalDocumentoStorageService documentosStorage;
 
+    @GetMapping("/liquidaciones-anulacion")
+    @PreAuthorize("hasAuthority('ROLE_CLIENTE')")
+    public ResponseEntity<JsonNode> liquidacionesAnulacion(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.liquidacionesAnulacionPrivadas(obtenerActor(jwt)));
+    }
+
     /** 5.4.5: lista publicada, sin claves de archivos ni enlaces firmados. */
     @GetMapping("/documentos")
     @PreAuthorize("hasAuthority('ROLE_CLIENTE')")

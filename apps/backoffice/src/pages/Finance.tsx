@@ -20,6 +20,7 @@ import { calcularRangoCrm } from '../utils/crmPeriodo';
 import { FinanzasGraficos } from '../components/finance/FinanzasGraficos';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { anulacionesBackend } from '../services/anulacionesBackend';
+import {RetencionesAnulacionesFinanzas} from '../components/finance/RetencionesAnulacionesFinanzas';
 import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
@@ -177,6 +178,7 @@ export function Finance() {
       {grafico&&rango&&!cargandoGlobal&&global&&<FinanzasGraficos datos={global} tab={tab} moneda={moneda}/>}
     </div>
     </>}
+    {tab==='egresos'&&rango&&can('finance.view')&&can('annulments.view')&&<RetencionesAnulacionesFinanzas desde={rango.desde.slice(0,10)} hasta={diaAnterior(rango.hastaExclusivo)} revision={revision}/>}
     {tab==='asesores'&&<AsesoresFinanzasPanel onCambio={actualizarResumen}/>}
     {(tab==='movimientos'||tab==='egresos')&&<>
       <Card>

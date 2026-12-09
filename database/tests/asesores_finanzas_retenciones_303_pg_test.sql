@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 DO $test$
-DECLARE p bigint; futuro bigint; r jsonb; x jsonb; e jsonb; h text; l bigint; op bigint; mov bigint; hoy date:=(now() AT TIME ZONE 'America/Lima')::date; periodo date:='2025-01-01'; motivo text:='Sustento sintético de prueba de retenciones y contrato aplicable';
+DECLARE p bigint; futuro bigint; devolucion bigint; r jsonb; x jsonb; e jsonb; h text; l bigint; op bigint; mov bigint; hoy date:=(now() AT TIME ZONE 'America/Lima')::date; periodo date:='2025-01-01'; motivo text:='Sustento sintético de prueba de retenciones y contrato aplicable';
 BEGIN
  IF current_database()<>'monolithe_asesores_ci' THEN RAISE EXCEPTION 'Solo base desechable'; END IF;
  futuro:=(public.sp_crm_politica_retencion_borrador_crear_v1(1,hoy+10,10,motivo)->>'id')::bigint;
@@ -44,6 +44,17 @@ BEGIN
  UPDATE public.ven_ventas SET id_estado_venta=2 WHERE id_venta=100;
  UPDATE public.crm_solicitudes_anulacion SET estado='EJECUTADA',id_usuario_ejecucion=1 WHERE id_solicitud=21;
  IF EXISTS(SELECT 1 FROM sgi_asesores_privado.recuperaciones) OR NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.anulaciones_eventos WHERE id_solicitud=21 AND evento='COMISION_CONSERVADA') OR (SELECT id_estado_comision FROM public.com_comisiones WHERE id_comision=1000)<>3 OR (SELECT count(*) FROM public.fin_movimientos)<>1 OR (SELECT monto FROM public.fin_movimientos WHERE id_movimiento=mov)<>1356.67 THEN RAISE EXCEPTION 'Comisión o egreso original no conservado'; END IF;
- RAISE NOTICE 'OK: política futura, desglose, control legal, cierre obsoleto y comisión conservada.';
+ IF public.sp_finanzas_retenciones_anulaciones_v1(3,hoy,hoy)->'items'<>'[]'::jsonb OR public.sp_portal_cliente_retenciones_cerradas_v1(4)->'items'<>'[]'::jsonb THEN RAISE EXCEPTION 'Se publicó sin cierre acreditado'; END IF;
+ -- Simula el registro de devolución ya acreditada por el flujo comercial existente.
+ INSERT INTO public.fin_movimientos(id_categoria,id_cuenta_financiera,id_estado_movimiento_financiero,codigo,monto,fecha_movimiento,numero_operacion,id_usuario_registro,id_usuario_confirmacion,fecha_confirmacion) VALUES(4,1,2,'DEV-ANU-21',8400,now(),'CI-DEV-21',3,1,now()) RETURNING id_movimiento INTO devolucion;
+ INSERT INTO public.crm_anulaciones_regularizacion(id_solicitud,fecha_cierre,id_movimiento) VALUES(21,now(),devolucion);
+ r:=public.sp_finanzas_retenciones_anulaciones_v1(3,hoy,hoy);
+ IF (r->'items'->0->>'retencionTotal')::numeric IS DISTINCT FROM 1600 OR (r->'items'->0->>'devolucion')::numeric IS DISTINCT FROM 8400 THEN RAISE EXCEPTION 'Indicadores incorrectos: %',r; END IF;
+ r:=public.sp_portal_cliente_retenciones_cerradas_v1(4);
+ IF (r->'items'->0->>'comisionRetenida')::numeric IS DISTINCT FROM 600 OR (r->'items'->0->>'administrativosRetenidos')::numeric IS DISTINCT FROM 1000 OR (r->'items'->0->>'devolucion')::numeric IS DISTINCT FROM 8400 OR r->'items'->0 ? 'comisiones' THEN RAISE EXCEPTION 'Desglose cliente incorrecto: %',r; END IF;
+ IF public.sp_portal_cliente_retenciones_cerradas_v1(2)->'items'<>'[]'::jsonb OR public.sp_finanzas_retenciones_anulaciones_v1(3,hoy-1,hoy-1)->'items'<>'[]'::jsonb THEN RAISE EXCEPTION 'Fuga de alcance o periodo'; END IF;
+ BEGIN PERFORM public.sp_finanzas_retenciones_anulaciones_v1(2,hoy,hoy); RAISE EXCEPTION 'Usuario ajeno accedió a Finanzas'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'DENEGADO|%' THEN RAISE; END IF; END;
+ IF (SELECT count(*) FROM public.fin_movimientos)<>2 THEN RAISE EXCEPTION 'Consulta duplicó movimientos'; END IF;
+ RAISE NOTICE 'OK: política futura, desglose, control legal, cierre obsoleto, comisión conservada, reporte por moneda y portal privado.';
 END $test$;
 ROLLBACK;

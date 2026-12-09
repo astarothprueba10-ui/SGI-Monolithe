@@ -5,7 +5,8 @@ ALTER TABLE sgi_asesores_privado.anulaciones_eventos ADD CONSTRAINT anulaciones_
 CREATE TABLE public.ven_contratos(id_contrato bigint PRIMARY KEY,id_venta bigint NOT NULL,fecha_firma date);
 CREATE TABLE public.crm_anulaciones_liquidaciones(id_solicitud bigint PRIMARY KEY,recibido numeric,devolucion numeric,retencion numeric,moneda text,sustento text,huella text,id_revisor bigint,fecha timestamptz DEFAULT now(),version_expediente integer);
 CREATE TABLE public.crm_anulaciones_revisiones(id_revision bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,id_solicitud bigint,tipo_revision text,resultado text,referencia_evidencia text,version_solicitud integer,id_usuario_revisor bigint,fecha_revision timestamptz DEFAULT now());
-CREATE TABLE public.crm_anulaciones_regularizacion(id_solicitud bigint PRIMARY KEY,fecha_cierre timestamptz,id_movimiento bigint);
+ALTER TABLE public.crm_anulaciones_regularizacion ADD COLUMN id_solicitud bigint UNIQUE,ADD COLUMN fecha_cierre timestamptz,ADD COLUMN id_movimiento bigint;
+INSERT INTO public.fin_categorias VALUES(4,1,'DEVOLUCION_ANULACION',true);
 CREATE TABLE sgi_asesores_privado.retenciones_ci_cobros(importe numeric NOT NULL);
 INSERT INTO sgi_asesores_privado.retenciones_ci_cobros VALUES(10000);
 CREATE FUNCTION public.fn_usuario_tiene_permiso_seguridad(bigint,varchar) RETURNS boolean LANGUAGE sql AS $$ SELECT ($1=1 AND $2 IN ('annulments.view','annulments.approve','finance.view')) OR ($1=3 AND $2 IN ('annulments.view','annulments.review_finance','finance.view')) OR ($1=4 AND $2 IN ('annulments.view','annulments.review_legal')) $$;

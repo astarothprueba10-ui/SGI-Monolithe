@@ -36,6 +36,11 @@ public class PoliticaRetencionesController {
  public ResponseEntity<JsonNode> crear(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Borrador r){
   return ejecutar("SELECT public.sp_crm_politica_retencion_borrador_crear_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS text))::text",AsesoresFundamentosController.actor(jwt),r.desde(),r.tasa(),r.sustento());
  }
+ @GetMapping("/resumen-finanzas")
+ @PreAuthorize("hasAuthority('finance.view') and hasAuthority('annulments.view')")
+ public ResponseEntity<JsonNode> resumenFinanzas(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta){
+  return ejecutar("SELECT public.sp_finanzas_retenciones_anulaciones_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS date))::text",AsesoresFundamentosController.actor(jwt),desde,hasta);
+ }
  @PostMapping("/aprobar")
  @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('annulments.view') and hasAuthority('annulments.approve')")
  public ResponseEntity<JsonNode> aprobar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Aprobar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
