@@ -15,7 +15,7 @@ import java.util.*;
 
 @Service
 public class CommercialMfaService {
-    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS");
+    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS","ASESOR_POLITICA","ASESOR_LABORAL","ASESOR_ALTA","ASESOR_TASAS","ASESOR_APROBAR","ASESOR_REGULARIZAR","ASESOR_ACTIVAR","ASESOR_RECUPERAR","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_REVISAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR","ASESOR_FIN_REGISTRAR","ASESOR_FIN_CONFIRMAR","ASESOR_FIN_RECHAZAR","ASESOR_FIN_CUENTA","ASESOR_SEDE");
     private final JdbcTemplate db;
     private final PasswordEncoder passwords;
     private final EmailService correo;
@@ -24,11 +24,26 @@ public class CommercialMfaService {
         this.db=db;this.passwords=passwords;this.correo=correo;
     }
     private ResponseStatusException fallo(HttpStatus status,String mensaje){return new monolithe.auth_service.exception.MfaFlowException(status,mensaje);}
-    private long actor(Jwt jwt){
+    private long identidad(Jwt jwt){
         if(jwt==null||jwt.getId()==null||jwt.getId().length()>128||!(jwt.getClaim("session_version") instanceof Number version)||Boolean.TRUE.equals(jwt.getClaim("password_change_required")))
             throw fallo(HttpStatus.FORBIDDEN,"Sesión no válida para la confirmación comercial.");
         long id;
         try{id=Long.parseLong(jwt.getSubject());}catch(RuntimeException e){throw fallo(HttpStatus.FORBIDDEN,"Identidad inválida.");}
+        return id;
+    }
+    private long actor(Jwt jwt,String accion){
+        long id=identidad(jwt); Number version=jwt.getClaim("session_version");
+        if(accion!=null&&accion.startsWith("ASESOR_")){
+            String permiso=switch(accion){case "ASESOR_FIN_REGISTRAR"->"finance.create";case "ASESOR_FIN_CONFIRMAR","ASESOR_FIN_RECHAZAR"->"finance.edit";case "ASESOR_SEDE","ASESOR_FIN_CUENTA"->"advisors.commercial_configure";case "ASESOR_LABORAL","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_LIQ_REVISAR"->"advisors.labor_configure";case "ASESOR_APROBAR"->"advisors.approve";case "ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR","ASESOR_RECUPERAR","ASESOR_ACTIVAR","ASESOR_REGULARIZAR","ASESOR_POLITICA","ASESOR_ALTA","ASESOR_TASAS"->"advisors.commercial_configure";default->throw fallo(HttpStatus.BAD_REQUEST,"Acción inválida.");};
+            Boolean ok=db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM public.seg_usuarios u JOIN public.seg_usuarios_roles ur USING(id_usuario)
+                JOIN public.seg_roles r USING(id_rol) WHERE u.id_usuario=? AND u.version_sesiones=? AND NOT u.requiere_cambio_password
+                AND ur.activo AND ur.fecha_revocacion IS NULL AND r.activo AND (r.codigo='GERENCIA' OR (r.codigo='RRHH' AND ?='advisors.labor_configure') OR (r.codigo='FINANZAS' AND ? IN ('finance.create','finance.edit')))
+                AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,?::varchar))
+                """,Boolean.class,id,version.longValue(),permiso,permiso,permiso);
+            if(!Boolean.TRUE.equals(ok))throw fallo(HttpStatus.FORBIDDEN,"No tienes autorización económica vigente.");
+            return id;
+        }
         Boolean ok=db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM public.seg_usuarios u
               JOIN public.cfg_estados_usuario eu ON eu.id_estado_usuario=u.id_estado_usuario
@@ -75,9 +90,10 @@ public class CommercialMfaService {
     @Transactional
     public Map<String,Object> iniciar(Jwt jwt,long proyecto,String accion,String huella){
         long inicio=System.nanoTime();
-        long actor=actor(jwt);
-        if(proyecto<=0||!ACCIONES.contains(accion)||huella==null||!huella.matches("[a-f0-9]{64}"))throw fallo(HttpStatus.BAD_REQUEST,"Operación inválida.");
-        String nombreProyecto=db.query("SELECT nombre FROM public.inm_proyectos WHERE id_proyecto=?",(rs,n)->rs.getString(1),proyecto)
+        boolean asesor=accion!=null&&accion.startsWith("ASESOR_");
+        if((asesor?proyecto!=0:proyecto<=0)||!ACCIONES.contains(accion)||huella==null||!huella.matches("[a-f0-9]{64}"))throw fallo(HttpStatus.BAD_REQUEST,"Operación inválida.");
+        long actor=actor(jwt,accion);
+        String nombreProyecto=asesor?"Asesores y comisiones":db.query("SELECT nombre FROM public.inm_proyectos WHERE id_proyecto=?",(rs,n)->rs.getString(1),proyecto)
             .stream().findFirst().filter(n->!n.isBlank()).orElseThrow(()->fallo(HttpStatus.NOT_FOUND,"Proyecto no encontrado."));
         db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended('mfa-comercial:'||CAST(? AS text),0))",(r,n)->Boolean.TRUE,actor);
         Boolean limitado=db.queryForObject("""
@@ -107,7 +123,7 @@ public class CommercialMfaService {
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public Map<String,String> verificar(Jwt jwt,UUID id,String codigo){
-        long actor=actor(jwt);Fila f=fila(id,actor);validarContexto(f,jwt,actor);
+        long actor=identidad(jwt);Fila f=fila(id,actor);actor(jwt,f.accion());validarContexto(f,jwt,actor);
         if(!f.vigente()||f.intentos()>=5||f.aprobado()!=null)throw fallo(HttpStatus.BAD_REQUEST,"El código expiró, fue utilizado o superó los intentos permitidos.");
         if(codigo==null||!codigo.matches("[0-9]{6}")||!passwords.matches(codigo,f.codigo())){
             db.update("UPDATE public.seg_mfa_comercial SET intentos=intentos+1 WHERE id=?",id);
@@ -120,7 +136,7 @@ public class CommercialMfaService {
     }
     @Transactional
     public void consumir(Jwt jwt,long proyecto,String accion,String huella,String token){
-        long actor=actor(jwt);
+        long actor=actor(jwt,accion);
         if(token==null||!token.matches("[0-9a-f-]{36}\\.[A-Za-z0-9_-]{43}"))throw fallo(HttpStatus.PRECONDITION_REQUIRED,"Confirma primero la operación mediante el código enviado a tu correo.");
         String[] partes=token.split("\\.",2);
         UUID id;

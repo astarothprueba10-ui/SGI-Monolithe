@@ -7,7 +7,7 @@ export interface Notification {
   title: string;
   description: string;
   time: string;
-  module: 'financing' | 'sales' | 'annulments';
+  module: 'financing' | 'sales' | 'annulments' | 'advisors';
   importance?: 'Evaluación' | 'Acción requerida' | 'Urgente';
   to: string;
   tone: 'warning' | 'danger' | 'info';

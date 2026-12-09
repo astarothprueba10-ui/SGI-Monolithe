@@ -189,7 +189,7 @@ export function Header({
               ))}
               {notifications.length>30 && <button type="button"
                 className="w-full px-3 py-3 text-center text-xs font-semibold text-brand-700 hover:bg-brand-50"
-                onClick={()=>{navigate(notifications.some(n=>n.module==='annulments')?'/anulaciones':notifications.some(n=>n.module==='sales')?'/ventas':'/financiamiento?tab=alertas');close();}}>
+                onClick={()=>{navigate(notifications.some(n=>n.module==='annulments')?'/anulaciones':notifications.some(n=>n.module==='sales')?'/ventas':notifications.some(n=>n.module==='advisors')?notifications.find(n=>n.module==='advisors')!.to:'/financiamiento?tab=alertas');close();}}>
                 Ver todas las alertas ({notifications.length})
               </button>}
             </div>

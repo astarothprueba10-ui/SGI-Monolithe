@@ -94,6 +94,7 @@ services:
     ports:
       - "5174:5174"
     environment:
+      BACKOFFICE_ALLOWED_HOST: ${BACKOFFICE_ALLOWED_HOST:-}
       VITE_AUTH_API_URL: /api/auth
       VITE_CMS_API_URL: /cms-api
       VITE_CORE_API_URL: /api/core

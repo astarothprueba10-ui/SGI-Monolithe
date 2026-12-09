@@ -23,7 +23,7 @@ public class CrmComisionesService {
         validarPermiso(actor, "advisors.view");
         final String json;
         try {
-            json = repository.listarOperativas();
+            json = repository.listarOperativas(actor);
         } catch (DataAccessException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "No fue posible consultar las liquidaciones.", ex);
@@ -38,15 +38,12 @@ public class CrmComisionesService {
     @Transactional
     public JsonNode aprobarDevengo(Long actor, Long idComision) {
         validarPermiso(actor, "advisors.approve");
+        validarPermiso(actor, "advisors.commercial_configure");
         if (idComision == null || idComision <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Comision invalida.");
         }
         try {
-            // Bloqueo transaccional: evita aprobar dos veces o una comision de prueba.
-            if (!repository.bloquearPendienteElegible(idComision)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "La comision no esta pendiente o no pertenece a un asesor con expediente laboral.");
-            }
+            // PostgreSQL bloquea primero la venta y luego la comisión, y revalida la elegibilidad.
             return json(repository.aprobarDevengo(idComision, actor));
         } catch (DataAccessException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

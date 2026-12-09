@@ -1,6 +1,6 @@
 import { coreApi } from '../lib/apiClient';
 
-export type CommercialAction='MATRIZ'|'TARIFA'|'DISPONIBILIDAD'|'IMPORTACION'|'PUBLICACION'|'ETAPAS';
+export type CommercialAction='MATRIZ'|'TARIFA'|'DISPONIBILIDAD'|'IMPORTACION'|'PUBLICACION'|'ETAPAS'|'ASESOR_POLITICA'|'ASESOR_LABORAL'|'ASESOR_ALTA'|'ASESOR_TASAS'|'ASESOR_APROBAR'|'ASESOR_REGULARIZAR'|'ASESOR_ACTIVAR'|'ASESOR_RECUPERAR'|'ASESOR_JORNADA'|'ASESOR_ASISTENCIA'|'ASESOR_JUSTIFICAR'|'ASESOR_BONO'|'ASESOR_BONO_ANULAR'|'ASESOR_LIQ_REVISAR'|'ASESOR_LIQ_APROBAR'|'ASESOR_LIQ_ANULAR'|'ASESOR_FIN_REGISTRAR'|'ASESOR_FIN_CONFIRMAR'|'ASESOR_FIN_RECHAZAR'|'ASESOR_FIN_CUENTA'|'ASESOR_SEDE';
 export interface CommercialChallenge {challengeId:string;correo:string;proyectoNombre:string;expiraEn:number;reenviarEn:number}
 export interface CommercialPrompt {project:number;action:CommercialAction;body:Record<string,unknown>;resolve:(token:string)=>void;reject:(error:Error)=>void}
 let listener:((prompt:CommercialPrompt)=>void)|null=null;
@@ -12,10 +12,10 @@ export function registerCommercialPrompt(fn:(prompt:CommercialPrompt)=>void) {
 export const commercialMfaService={
  iniciar:async(p:CommercialPrompt)=>{
   const inicio=performance.now();
-  try{return await coreApi.post<CommercialChallenge>(`/proyectos/${p.project}/mfa-comercial/iniciar`,{accion:p.action,datos:p.body});}
+  try{return await coreApi.post<CommercialChallenge>(p.project===0?'/crm/asesores-fundamentos/mfa/iniciar':`/proyectos/${p.project}/mfa-comercial/iniciar`,{accion:p.action,datos:p.body});}
   finally{console.info('[MFA comercial]',p.action,'solicitudMs:',Math.round(performance.now()-inicio));}
  },
- verificar:(project:number,challengeId:string,codigo:string)=>coreApi.post<{approvalToken:string}>(`/proyectos/${project}/mfa-comercial/verificar`,{challengeId,codigo})
+ verificar:(project:number,challengeId:string,codigo:string)=>coreApi.post<{approvalToken:string}>(project===0?'/crm/asesores-fundamentos/mfa/verificar':`/proyectos/${project}/mfa-comercial/verificar`,{challengeId,codigo})
 };
 export async function commercialMutation<T>(project:number,action:CommercialAction,path:string,method:'POST'|'PUT',body:Record<string,unknown>):Promise<T>{
  if(!listener||pending)throw new Error('No se puede iniciar otra confirmación comercial en este momento.');

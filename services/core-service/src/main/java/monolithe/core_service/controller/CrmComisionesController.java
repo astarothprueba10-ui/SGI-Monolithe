@@ -1,6 +1,10 @@
 package monolithe.core_service.controller;
 
 import lombok.RequiredArgsConstructor;
+import jakarta.validation.Valid;
+import monolithe.core_service.service.CommercialMfaClient;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import monolithe.core_service.service.CrmComisionesService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +24,7 @@ import tools.jackson.databind.JsonNode;
 public class CrmComisionesController {
 
     private final CrmComisionesService servicio;
+    private final CommercialMfaClient mfa;
 
     @GetMapping
     @PreAuthorize("hasAuthority('advisors.view')")
@@ -28,8 +33,12 @@ public class CrmComisionesController {
     }
 
     @PostMapping("/{idComision}/aprobar")
-    @PreAuthorize("hasAuthority('advisors.approve')")
-    public JsonNode aprobar(@PathVariable Long idComision, @AuthenticationPrincipal Jwt jwt) {
+    @PreAuthorize("hasAuthority('advisors.approve') and hasAuthority('advisors.commercial_configure')")
+    public JsonNode aprobar(@PathVariable Long idComision, @AuthenticationPrincipal Jwt jwt,
+                            @Valid @RequestBody AsesoresFundamentosController.Comision r,
+                            @RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        if(!idComision.equals(r.idComision()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Comisión no coincide.");
+        mfa.exigir(jwt,0,"ASESOR_APROBAR",r,token);
         return servicio.aprobarDevengo(idActor(jwt), idComision);
     }
 

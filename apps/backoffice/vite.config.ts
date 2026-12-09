@@ -119,6 +119,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5174,
       host: true,
+      // Solo el hostname HTTPS privado explícitamente autorizado para pruebas móviles.
+      allowedHosts: (process.env.BACKOFFICE_ALLOWED_HOST || '').split(',').map(h=>h.trim()).filter(Boolean),
       hmr: {
         overlay: false
       },
