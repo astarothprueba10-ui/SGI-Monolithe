@@ -59,6 +59,11 @@ public class AsesoresFundamentosService {
     public JsonNode jornada(long actor,long asesor,LocalDate desde,java.util.List<Integer> minutos,java.util.List<Integer> entradas,java.util.List<Integer> salidas,java.util.List<Integer> pausas,int divisor,String motivo){
         return consultar("SELECT public.sp_asesores_jornada_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,asesor,desde,arregloJornada(minutos),arregloJornada(entradas),arregloJornada(salidas),arregloJornada(pausas),divisor,motivo);
     }
+    @Transactional
+    public JsonNode jornadaGlobal(long actor,java.util.List<Long> asesores,LocalDate desde,java.util.List<Integer> minutos,java.util.List<Integer> entradas,java.util.List<Integer> salidas,java.util.List<Integer> pausas,int divisor,String motivo){
+        String ids="{"+asesores.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_asesores_jornada_global_v1(CAST(? AS bigint),CAST(? AS bigint[]),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,ids,desde,arregloJornada(minutos),arregloJornada(entradas),arregloJornada(salidas),arregloJornada(pausas),divisor,motivo);
+    }
     private static String arregloJornada(java.util.List<Integer> valores){return "{"+valores.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";}
     @Transactional
     public JsonNode registrarAsistencia(long actor,long asesor,LocalDate fecha,String estado,String motivo){

@@ -37,3 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 database/tests/asesores_finanzas_ci.py
+      - name: Jornadas globales y excepciones (base desechable)
+        run: |
+          createdb monolithe_horarios_ci
+          PGDATABASE=monolithe_horarios_ci python3 database/tests/asesores_horarios_ci.py

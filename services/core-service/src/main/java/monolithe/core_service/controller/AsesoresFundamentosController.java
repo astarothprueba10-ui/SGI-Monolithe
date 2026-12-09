@@ -58,6 +58,13 @@ public class AsesoresFundamentosController {
         @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(719) Integer> pausas,
         @NotNull @Min(1) @Max(31) Integer divisor,
         @NotBlank @Size(min=10,max=500) String motivo){}
+    public record JornadaGlobal(@NotNull @Size(min=1,max=500) List<@NotNull @Positive Long> idsAsesores,@NotNull LocalDate desde,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(720) Integer> minutos,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(-1) @Max(1439) Integer> entradas,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(-1) @Max(1439) Integer> salidas,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(719) Integer> pausas,
+        @NotNull @Min(1) @Max(31) Integer divisor,
+        @NotBlank @Size(min=10,max=500) String motivo){}
     public record Asistencia(@NotNull @Positive Long idAsesor,@NotNull LocalDate fecha,
         @NotBlank @Pattern(regexp="PRESENTE|FALTA_PENDIENTE|EXCLUIDA") String estado,
         @NotBlank @Size(min=5,max=500) String motivo){}
@@ -103,7 +110,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
                 case "ASESOR_SEDE" -> mapper.treeToValue(r.datos(),SedeAsistencia.class);
                 case "ASESOR_RECUPERAR" -> mapper.treeToValue(r.datos(),DecisionRecuperacion.class);
-                case "ASESOR_JORNADA" -> mapper.treeToValue(r.datos(),Jornada.class);
+                case "ASESOR_JORNADA" -> r.datos().has("idsAsesores")?mapper.treeToValue(r.datos(),JornadaGlobal.class):mapper.treeToValue(r.datos(),Jornada.class);
                 case "ASESOR_ASISTENCIA" -> mapper.treeToValue(r.datos(),Asistencia.class);
                 case "ASESOR_JUSTIFICAR" -> mapper.treeToValue(r.datos(),DecisionAsistencia.class);
                 case "ASESOR_BONO" -> mapper.treeToValue(r.datos(),Bono.class);
@@ -193,6 +200,12 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> jornada(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Jornada r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_JORNADA",r,token);
         return privada(servicio.jornada(actor(jwt),r.idAsesor(),r.desde(),r.minutos(),r.entradas(),r.salidas(),r.pausas(),r.divisor(),r.motivo()));
+    }
+    @PostMapping("/asistencia/jornada-global")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> jornadaGlobal(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody JornadaGlobal r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_JORNADA",r,token);
+        return privada(servicio.jornadaGlobal(actor(jwt),r.idsAsesores(),r.desde(),r.minutos(),r.entradas(),r.salidas(),r.pausas(),r.divisor(),r.motivo()));
     }
     @PostMapping("/asistencia/registrar")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
