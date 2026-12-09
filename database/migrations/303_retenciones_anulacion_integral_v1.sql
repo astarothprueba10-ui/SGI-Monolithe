@@ -87,7 +87,7 @@ BEGIN
  PERFORM 1 FROM public.ven_ventas WHERE id_venta=s.id_venta FOR UPDATE;
  PERFORM 1 FROM public.ven_contratos WHERE id_venta=s.id_venta ORDER BY id_contrato FOR UPDATE;
  SELECT * INTO s FROM public.crm_solicitudes_anulacion WHERE id_solicitud=p_solicitud FOR UPDATE;
- IF s.version IS DISTINCT FROM p_version OR s.estado<>'PENDIENTE_FINANZAS' THEN RAISE EXCEPTION 'VERSION_DESACTUALIZADA|Actualice el expediente.'; END IF;
+ IF s.version IS DISTINCT FROM p_version OR s.estado<>'PENDIENTE_FINANZAS' OR s.tipo_operacion<>'VENTA' OR s.categoria_motivo<>'DESISTIMIENTO_CLIENTE' THEN RAISE EXCEPTION 'VERSION_DESACTUALIZADA|Actualice el expediente.'; END IF;
  p:=sgi_asesores_privado.politica_retencion_contrato_v1(s.id_venta);
  IF p IS NULL THEN RAISE EXCEPTION 'DATOS_INVALIDOS|No existe política aprobada aplicable al contrato.'; END IF;
  r:=public.sp_crm_previsualizar_retencion_v1(p_actor,p_solicitud,p_version,(p->>'idPolitica')::bigint);
@@ -107,10 +107,17 @@ CREATE FUNCTION sgi_asesores_privado.guard_cierre_retencion_v1() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $$
 DECLARE p jsonb; r jsonb; d sgi_asesores_privado.anulaciones_retenciones_desglose%ROWTYPE; li public.crm_anulaciones_liquidaciones%ROWTYPE; legal public.crm_anulaciones_revisiones%ROWTYPE;
 BEGIN
- IF NEW.estado<>'EJECUTADA' OR NEW.tipo_operacion<>'VENTA' OR NEW.categoria_motivo<>'DESISTIMIENTO_CLIENTE' OR NEW.id_venta IS NULL THEN RETURN NEW; END IF;
+ IF NEW.estado<>'EJECUTADA' THEN RETURN NEW; END IF;
  IF TG_OP='UPDATE' AND OLD.estado='EJECUTADA' THEN RETURN NEW; END IF;
+ IF NEW.tipo_operacion<>'VENTA' OR NEW.categoria_motivo<>'DESISTIMIENTO_CLIENTE' OR NEW.id_venta IS NULL THEN
+   IF EXISTS(SELECT 1 FROM sgi_asesores_privado.anulaciones_retenciones_desglose x JOIN public.crm_anulaciones_liquidaciones l ON l.id_solicitud=x.id_solicitud AND l.version_expediente=x.version_propuesta WHERE x.id_solicitud=NEW.id_solicitud AND x.huella_cobros=l.huella) THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió la causal del expediente desglosado.'; END IF;
+   RETURN NEW;
+ END IF;
  p:=sgi_asesores_privado.politica_retencion_contrato_v1(NEW.id_venta);
- IF p IS NULL THEN RETURN NEW; END IF;
+ IF p IS NULL THEN
+   IF EXISTS(SELECT 1 FROM sgi_asesores_privado.anulaciones_retenciones_desglose x JOIN public.crm_anulaciones_liquidaciones l ON l.id_solicitud=x.id_solicitud AND l.version_expediente=x.version_propuesta WHERE x.id_solicitud=NEW.id_solicitud AND x.huella_cobros=l.huella) THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió el contrato de la propuesta desglosada.'; END IF;
+   RETURN NEW;
+ END IF;
  IF TG_OP='INSERT' THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Debe tramitar expediente y propuesta desglosada.'; END IF;
  SELECT * INTO li FROM public.crm_anulaciones_liquidaciones WHERE id_solicitud=NEW.id_solicitud FOR UPDATE;
  SELECT * INTO d FROM sgi_asesores_privado.anulaciones_retenciones_desglose WHERE id_solicitud=NEW.id_solicitud AND version_propuesta=li.version_expediente;
@@ -118,7 +125,7 @@ BEGIN
  r:=public.sp_crm_previsualizar_retencion_v1(NEW.id_usuario_ejecucion,NEW.id_solicitud,OLD.version,d.id_politica);
  IF r->>'estado' IS DISTINCT FROM 'CALCULADA' OR (r-'versionExpediente'-'habilitada'-'nota') IS DISTINCT FROM d.calculo OR li.devolucion IS DISTINCT FROM (r->>'devolucionPropuesta')::numeric OR li.retencion IS DISTINCT FROM (r->>'retencionTotal')::numeric OR li.recibido IS DISTINCT FROM (r->>'abonado')::numeric OR li.moneda IS DISTINCT FROM r->>'moneda' THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió el cálculo de retenciones; devuelva a Finanzas.'; END IF;
  SELECT * INTO legal FROM public.crm_anulaciones_revisiones WHERE id_solicitud=NEW.id_solicitud AND tipo_revision='LEGAL' ORDER BY fecha_revision DESC,id_revision DESC LIMIT 1;
- IF legal.resultado IS DISTINCT FROM 'CONFORME' OR legal.referencia_evidencia IS NULL OR legal.version_solicitud<li.version_expediente OR legal.fecha_revision<li.fecha OR legal.id_usuario_revisor IN (li.id_revisor,NEW.id_usuario_ejecucion) THEN RAISE EXCEPTION 'REVISION_LEGAL_OBLIGATORIA|Legal debe revisar la propuesta desglosada y su procedencia contractual.'; END IF;
+ IF legal.resultado IS DISTINCT FROM 'CONFORME' OR legal.referencia_evidencia IS NULL OR legal.version_solicitud IS NULL OR legal.version_solicitud<li.version_expediente OR legal.fecha_revision IS NULL OR legal.fecha_revision<li.fecha OR legal.id_usuario_revisor IS NULL OR legal.id_usuario_revisor IN (li.id_revisor,NEW.id_usuario_ejecucion) THEN RAISE EXCEPTION 'REVISION_LEGAL_OBLIGATORIA|Legal debe revisar la propuesta desglosada y su procedencia contractual.'; END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER trg_guard_cierre_retencion BEFORE INSERT OR UPDATE OF estado ON public.crm_solicitudes_anulacion FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.guard_cierre_retencion_v1();

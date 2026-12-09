@@ -10,9 +10,9 @@ type Politicas={habilitada:boolean;versiones:Version[]};
 type Vista={estado:string;habilitada:boolean;politicaAplicable?:{idPolitica:number;desde:string;tasa:number;idContrato:number;fechaFirma:string}|null;desgloseGuardado?:Vista|null;desgloseVigente?:boolean;moneda?:string;abonado?:number;comisionPagada?:number;tasaAdministrativa?:number|null;administrativosCalculados?:number;comisionRetenida?:number;administrativosRetenidos?:number;retencionTotal?:number;devolucionPropuesta?:number;limitada?:boolean;comisionNoCubierta?:number;administrativosNoCubiertos?:number;motivo?:string;comisiones?:{id:number;codigo:string;estado:string;moneda:string;confirmado:number}[]};
 const ruta='/crm/anulaciones/politica-retenciones';
 const fechaLima=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-function useBorradores(rev:number){
+function useBorradores(rev:number,habilitado=true){
  const [datos,setDatos]=useState<Politicas|null>(null),[error,setError]=useState('');
- useEffect(()=>{const a=new AbortController();setError('');setDatos(null);void coreApi.get<Politicas>(ruta,{signal:a.signal,cache:'no-store'}).then(x=>{if(!a.signal.aborted)setDatos(x);}).catch(e=>{if(!a.signal.aborted)setError(e instanceof Error?e.message:'Consulta no disponible.');});return()=>a.abort();},[rev]);
+ useEffect(()=>{const a=new AbortController();setError('');setDatos(null);if(!habilitado)return()=>a.abort();void coreApi.get<Politicas>(ruta,{signal:a.signal,cache:'no-store'}).then(x=>{if(!a.signal.aborted)setDatos(x);}).catch(e=>{if(!a.signal.aborted)setError(e instanceof Error?e.message:'Consulta no disponible.');});return()=>a.abort();},[rev,habilitado]);
  return {datos,error};
 }
 export function PoliticaRetencionesPanel(){
@@ -29,12 +29,12 @@ export function PoliticaRetencionesPanel(){
  </div></Card>;
 }
 export function VistaRetencionesPanel({id,version,soloHistorial=false,puedeEnviar=false,onDone,onBusy}:{id:number;version:number;soloHistorial?:boolean;puedeEnviar?:boolean;onDone?:()=>void;onBusy?:(busy:boolean)=>void}){
- const {datos,error}=useBorradores(0);
+ const {datos,error}=useBorradores(0,!soloHistorial);
  const [sustento,setSustento]=useState(''),[acepta,setAcepta]=useState(false),[busy,setBusy]=useState(false),[errorEnvio,setErrorEnvio]=useState('');
  const [politica,setPolitica]=useState(''),[rev,setRev]=useState(0),[vista,setVista]=useState<Vista|null>(null),[fallo,setFallo]=useState('');
  useEffect(()=>{const a=new AbortController();setVista(null);setFallo('');void coreApi.get<Vista>(ruta+'/expedientes/'+id+'?version='+version+(politica?'&politica='+encodeURIComponent(politica):''),{cache:'no-store',signal:a.signal}).then(x=>{if(!a.signal.aborted)setVista(x);}).catch(e=>{if(!a.signal.aborted)setFallo(e instanceof Error?e.message:'Vista previa no disponible.');});return()=>a.abort();},[id,version,politica,rev]);
  async function enviar(){if(busy||!vista?.habilitada||vista.estado!=='CALCULADA'||!acepta||sustento.trim().length<40)return;setBusy(true);onBusy?.(true);setErrorEnvio('');try{await coreApi.post(ruta+'/expedientes/'+id+'/enviar',{version,sustento:sustento.trim()});onDone?.();}catch(e){setErrorEnvio(e instanceof Error?e.message:'No se pudo enviar la propuesta.');}finally{setBusy(false);onBusy?.(false);}}
- const dinero=(n:number|undefined)=>n==null?'—':new Intl.NumberFormat('es-PE',{style:'currency',currency:vista?.moneda??'PEN'}).format(n);
+ const dinero=(n:number|undefined)=>n==null?'—':new Intl.NumberFormat('es-PE',{style:'currency',currency:vista?.moneda??vista?.desgloseGuardado?.moneda??'PEN'}).format(n);
  return <Card className="overflow-hidden p-0"><header className="flex items-center gap-3 border-b-4 border-accent-400 bg-brand-900 p-4 text-white"><Calculator className="h-6 w-6 text-accent-300"/><div><h3 className="font-semibold">Vista previa de liquidación por desistimiento</h3><p className="text-xs text-brand-200">Importes consultados del expediente, sin movimientos financieros</p></div></header><div className="space-y-3 p-4">
  <div className="flex gap-2 rounded-lg bg-accent-100/70 p-3 text-xs text-brand-900"><ShieldCheck className="h-5 w-5 shrink-0"/><p>{vista?.habilitada?'Política aprobada aplicable al contrato. Finanzas propone; Legal valida la cláusula y Gerencia autoriza el cierre.':'Consulta informativa; una simulación no autoriza retenciones.'}</p></div>
  {!soloHistorial&&<label className="block text-xs font-medium">Versión de tasa para simulación<Select aria-label="Versión de tasa para simulación" value={politica} disabled={!datos} onChange={e=>setPolitica(e.target.value)}><option value="">Política aplicable al contrato (si existe)</option>{datos?.versiones.map(v=><option key={v.id} value={v.id}>{v.estado==='APROBADA'?'Aprobada':'Borrador'} {v.id} · {v.tasa}% · {v.desde}</option>)}</Select></label>}

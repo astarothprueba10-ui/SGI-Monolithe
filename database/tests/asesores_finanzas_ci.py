@@ -67,5 +67,8 @@ def main():
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_retenciones_301_pg_test.sql")],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("302_*.sql")))],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_retenciones_302_pg_test.sql")],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/fixtures/asesores_retenciones_303_fixture.sql")],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("303_*.sql")))],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_retenciones_303_pg_test.sql")],check=True)
 if __name__ == "__main__":
     main()
