@@ -1,12 +1,12 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {CalendarDays,Clock,RefreshCw} from 'lucide-react';
+import {CalendarDays,Clock,RefreshCw,Search} from 'lucide-react';
 import {ControlMarcacionesPanel} from './ControlMarcacionesPanel';
 import {Card} from '../ui/Card';
 import {Button} from '../ui/Button';
 import {coreApi} from '../../lib/apiClient';
 import {commercialMutation,type CommercialAction} from '../../services/commercialMfaService';
 
-type Jornada={id:number;desde:string;minutos:number[];divisor:number;idCondicion:number;motivo:string;responsable:string|null};
+type Jornada={id:number;desde:string;minutos:number[];entradas?:number[]|null;salidas?:number[]|null;pausas?:number[]|null;divisor:number;idCondicion:number;motivo:string;responsable:string|null};
 type Asesor={id:number;nombre:string;codigo:string;condicionDesde:string|null;idCondicion:number|null;horario:string|null;jornadas:Jornada[]};
 type Estado='PRESENTE'|'FALTA_PENDIENTE'|'JUSTIFICADA'|'INJUSTIFICADA'|'EXCLUIDA';
 type Evento={version:number;evento:string;estado:Estado;motivo:string;descuento:number;responsable:string|null;fecha:string};
@@ -14,6 +14,11 @@ type Registro={id:number;idAsesor:number;asesor:string;fecha:string;estado:Estad
 type Datos={asesores:Asesor[];registros:Registro[]};
 const estados:Record<Estado,string>={PRESENTE:'Presente',FALTA_PENDIENTE:'Falta por evaluar',JUSTIFICADA:'Justificada',INJUSTIFICADA:'No justificada',EXCLUIDA:'Día excluido'};
 const dias=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+const aHora=(n:number)=>n<0?'':String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const aMin=(s:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):-1;
+type Dia={activo:boolean;entrada:string;salida:string;pausa:string};
+const duracion=(d:Dia)=>d.activo?aMin(d.salida)-aMin(d.entrada)-Number(d.pausa):0;
+const valido=(d:Dia)=>!d.activo||(aMin(d.entrada)>=0&&aMin(d.salida)>aMin(d.entrada)&&d.pausa!==''&&Number.isInteger(Number(d.pausa))&&Number(d.pausa)>=0&&duracion(d)>0&&duracion(d)<=720);
 const ruta='/crm/asesores-fundamentos/asistencia';
 const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const campo='mt-1 w-full rounded-lg border border-brand-200 bg-white px-3 py-2 text-sm text-brand-900';
@@ -21,16 +26,20 @@ const moneda=(n:number,c:string)=>new Intl.NumberFormat('es-PE',{style:'currency
 const fecha=(s:string)=>s.split('-').reverse().join('/');
 const horas=(n:number)=>Math.floor(n/60)+' h '+n%60+' min';
 function Editor({tipo,asesor,registro,onCancelar,onGuardado}:{tipo:'jornada'|'registrar'|'decidir';asesor?:Asesor;registro?:Registro;onCancelar:()=>void;onGuardado:()=>void}){
- const [dia,setDia]=useState(hoy),[mins,setMins]=useState<string[]>(()=>asesor?.jornadas[0]?.minutos.map(String)??Array(7).fill('')),[divisor,setDivisor]=useState(asesor?.jornadas[0]?String(asesor.jornadas[0].divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const total=mins.reduce((n,v)=>n+(Number(v)||0),0);
+ const [dia,setDia]=useState(hoy),[semana,setSemana]=useState<Dia[]>(()=>{const j=asesor?.jornadas[0];return dias.map((_,i)=>({activo:j?j.minutos[i]>0:i<5,entrada:j?.entradas?aHora(j.entradas[i]):'',salida:j?.salidas?aHora(j.salidas[i]):'',pausa:String(j?.pausas?.[i]??0)}));}),[entrada,setEntrada]=useState(''),[salida,setSalida]=useState(''),[pausa,setPausa]=useState('0'),[divisor,setDivisor]=useState(asesor?.jornadas[0]?String(asesor.jornadas[0].divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const mins=semana.map(d=>valido(d)?duracion(d):0);
+ const total=mins.reduce((n,v)=>n+v,0),semanaValida=semana.every(valido)&&total>0&&total<=2880;
+ const editarDia=(i:number,cambio:Partial<Dia>)=>setSemana(prev=>prev.map((d,k)=>k===i?{...d,...cambio}:d));
+ const patron={activo:true,entrada,salida,pausa};
+ function aplicar(){if(valido(patron))setSemana(prev=>prev.map(d=>d.activo?{...patron}:d));}
  const jornada=asesor?.jornadas.find(j=>j.desde<=dia);
  const disponible=jornada&&jornada.minutos[(new Date(dia+'T12:00:00Z').getUTCDay()+6)%7]>0;
  const opciones:Estado[]=tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?['JUSTIFICADA','INJUSTIFICADA','PRESENTE','EXCLUIDA']:['PRESENTE','FALTA_PENDIENTE','EXCLUIDA'];
  async function guardar(e:FormEvent){
-  e.preventDefault();if(busy)return;setBusy(true);setError('');
+  e.preventDefault();if(busy||(tipo==='jornada'&&!semanaValida))return;setBusy(true);setError('');
   try{
    let action:CommercialAction,body:Record<string,unknown>;
-   if(tipo==='jornada'){action='ASESOR_JORNADA';body={idAsesor:asesor?.id,desde:dia,minutos:mins.map(Number),divisor:Number(divisor),motivo:motivo.trim()};}
+   if(tipo==='jornada'){action='ASESOR_JORNADA';body={idAsesor:asesor?.id,desde:dia,minutos:mins,entradas:semana.map(d=>d.activo?aMin(d.entrada):-1),salidas:semana.map(d=>d.activo?aMin(d.salida):-1),pausas:semana.map(d=>d.activo?Number(d.pausa):0),divisor:Number(divisor),motivo:motivo.trim()};}
    else if(tipo==='registrar'){action='ASESOR_ASISTENCIA';body={idAsesor:asesor?.id,fecha:dia,estado,motivo:motivo.trim()};}
    else{action='ASESOR_JUSTIFICAR';body={idAsistencia:registro?.id,version:registro?.version,estado,motivo:motivo.trim()};}
    await commercialMutation(0,action,ruta+'/'+tipo,'POST',body);onGuardado();
@@ -41,9 +50,24 @@ function Editor({tipo,asesor,registro,onCancelar,onGuardado}:{tipo:'jornada'|'re
   <fieldset disabled={busy} className="space-y-3">
   {tipo!=='decidir'&&<label className="block text-xs font-medium">Fecha {tipo==='jornada'?'de vigencia':'de asistencia'}<input type="date" className={campo} required value={dia} min={tipo==='jornada'?hoy():undefined} max={tipo==='registrar'?hoy():undefined} onChange={e=>setDia(e.target.value)}/></label>}
   {tipo==='jornada'?<>
-   <p className="text-sm text-brand-600">Modalidad del expediente: {asesor?.horario??'Sin condición vigente'}. Registra minutos efectivos de trabajo por día, sin descansos. Escribe 0 para días de descanso.</p>
-   <div className="grid gap-2 sm:grid-cols-4 lg:grid-cols-7">{dias.map((d,i)=><label key={d} className="text-xs font-medium">{d}<input type="number" className={campo} required min="0" max="720" step="1" value={mins[i]} onChange={e=>setMins(prev=>prev.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
-   <p className="text-sm font-semibold">Jornada semanal: {horas(total)}</p>
+   <div className="rounded-xl border border-brand-100 bg-white p-4">
+    <p className="text-xs font-semibold uppercase tracking-wide text-brand-500">Horario base · {asesor?.horario??'Sin condición vigente'}</p>
+    <p className="mt-1 text-sm text-brand-600">Define la entrada y salida, aplica el horario a los días laborables y personaliza cualquier día. Ambas marcaciones son necesarias para la validación presencial.</p>
+    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <label className="text-xs font-medium">Hora de entrada<input type="time" className={campo} value={entrada} onChange={e=>setEntrada(e.target.value)}/></label>
+      <label className="text-xs font-medium">Hora de salida<input type="time" className={campo} value={salida} onChange={e=>setSalida(e.target.value)}/></label>
+      <label className="text-xs font-medium">Descanso no laborado (min)<input type="number" min="0" max="719" className={campo} value={pausa} onChange={e=>setPausa(e.target.value)}/></label>
+    </div>
+    <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={!valido(patron)} onClick={aplicar}>Aplicar a días laborables</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map((d,i)=>({...d,activo:i<5})))}>Lunes a viernes</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map((d,i)=>({...d,activo:i<6})))}>Lunes a sábado</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map(d=>({...d,activo:true})))}>Todos los días</Button></div>
+   </div>
+   <div className="overflow-hidden rounded-xl border border-brand-100 bg-white">
+    {dias.map((d,i)=>{const x=semana[i];return <div key={d} className="grid items-center gap-2 border-b border-brand-100 p-3 last:border-b-0 sm:grid-cols-[140px_1fr_1fr_1fr_100px]">
+      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={x.activo} onChange={e=>editarDia(i,{activo:e.target.checked,...(e.target.checked&&valido(patron)&&!x.entrada?{entrada,salida,pausa}:{})})}/>{d}</label>
+      {x.activo?<><label className="text-xs text-brand-600">Entrada<input aria-label={d+' entrada'} type="time" required className={campo} value={x.entrada} onChange={e=>editarDia(i,{entrada:e.target.value})}/></label><label className="text-xs text-brand-600">Salida<input aria-label={d+' salida'} type="time" required className={campo} value={x.salida} onChange={e=>editarDia(i,{salida:e.target.value})}/></label><label className="text-xs text-brand-600">Descanso (min)<input aria-label={d+' descanso'} type="number" required min="0" max="719" className={campo} value={x.pausa} onChange={e=>editarDia(i,{pausa:e.target.value})}/></label><span className={'text-sm font-semibold '+(valido(x)?'text-brand-900':'text-rose-700')}>{valido(x)?horas(mins[i]):'Revisar horario'}</span></>:<p className="text-sm text-brand-500 sm:col-span-4">Día de descanso</p>}
+    </div>})}
+   </div>
+   <div className="rounded-xl bg-brand-900 p-4 text-white"><p className="text-xs text-brand-200">Jornada semanal efectiva</p><p className="text-2xl font-semibold">{horas(total)}</p><p className="text-xs text-brand-200">{semana.filter(d=>d.activo).length} días laborables · máximo 48 h semanales</p></div>
+   {!semanaValida&&<p className="text-sm text-amber-800">Completa horarios válidos de entrada y salida el mismo día, con máximo 12 h efectivas por día y 48 h por semana.</p>}
    <label className="block text-xs font-medium">Divisor diario de sueldo autorizado<input type="number" className={campo} min="1" max="31" step="1" required value={divisor} onChange={e=>setDivisor(e.target.value)}/></label>
    <p className="text-xs text-brand-600">Debe corresponder al régimen laboral y al criterio aprobado por RRHH/Gerencia. No se impone un divisor por defecto. El cálculo es una propuesta, no una retención.</p>
   </>:<>
@@ -56,13 +80,15 @@ function Editor({tipo,asesor,registro,onCancelar,onGuardado}:{tipo:'jornada'|'re
   <label className="block text-xs font-medium">Motivo / sustento<textarea className={campo} required minLength={tipo==='registrar'?5:10} maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)}/></label>
   </fieldset>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-  <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy||(tipo==='registrar'&&!disponible)||(tipo==='jornada'&&(total<=0||total>2880))||(tipo==='decidir'&&estado===registro?.estado)}>{busy?'Confirmando…':'Confirmar con MFA'}</Button><Button type="button" onClick={onCancelar} disabled={busy}>Cancelar</Button></div>
+  <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy||(tipo==='registrar'&&!disponible)||(tipo==='jornada'&&!semanaValida)||(tipo==='decidir'&&estado===registro?.estado)}>{busy?'Confirmando…':'Confirmar con MFA'}</Button><Button type="button" onClick={onCancelar} disabled={busy}>Cancelar</Button></div>
  </form>;
 }
 export function AsistenciaAsesoresPanel(){
- const [datos,setDatos]=useState<Datos|null>(null),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[rev,setRev]=useState(0),[desde,setDesde]=useState(()=>hoy().slice(0,7)+'-01'),[hasta,setHasta]=useState(hoy),[asesor,setAsesor]=useState<number|null>(null),[filtro,setFiltro]=useState('TODOS'),[editor,setEditor]=useState<'jornada'|'registrar'|'decidir'|null>(null),[registro,setRegistro]=useState<Registro|undefined>();
+ const [datos,setDatos]=useState<Datos|null>(null),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[rev,setRev]=useState(0),[desde,setDesde]=useState(()=>hoy().slice(0,7)+'-01'),[hasta,setHasta]=useState(hoy),[asesor,setAsesor]=useState<number|null>(null),[filtro,setFiltro]=useState('TODOS'),[editor,setEditor]=useState<'jornada'|'registrar'|'decidir'|null>(null),[registro,setRegistro]=useState<Registro|undefined>(),[busqueda,setBusqueda]=useState('');
  useEffect(()=>{const abort=new AbortController();setDatos(null);setError('');void coreApi.get<Datos>(ruta+'?desde='+encodeURIComponent(desde)+'&hasta='+encodeURIComponent(hasta),{cache:'no-store',signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setDatos(r);}).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar asistencia.');});return()=>abort.abort();},[desde,hasta,rev]);
  const a=datos?.asesores.find(x=>x.id===asesor);
+ const normalizar=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const encontrados=(datos?.asesores??[]).filter(x=>normalizar(x.nombre+' '+x.codigo+' '+(x.horario??'')).includes(normalizar(busqueda.trim())));
  const registros=(datos?.registros??[]).filter(r=>asesor===null||r.idAsesor===asesor);
  const visibles=registros.filter(r=>filtro==='TODOS'||r.estado===filtro);
  const descuentos=new Map<string,number>();for(const r of registros)if(r.estado==='INJUSTIFICADA')descuentos.set(r.moneda,(descuentos.get(r.moneda)??0)+r.descuento);
@@ -71,10 +97,14 @@ export function AsistenciaAsesoresPanel(){
  return <div className="space-y-4">
  {mensaje&&<p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{mensaje}</p>}
  <Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 font-semibold text-brand-900"><Clock className="h-5 w-5"/>Jornadas y asistencia</h2><p className="mt-1 text-sm text-brand-600">Control administrativo de asistencia interna. RRHH configura la jornada y registra o evalúa incidencias.</p></div><Button icon={RefreshCw} disabled={editor!==null} onClick={()=>setRev(v=>v+1)}>Actualizar</Button></div>
- {error?<p role="alert" className="mt-4 text-sm text-rose-700">{error}</p>:datos===null?<p role="status" className="mt-4 text-sm text-brand-500">Consultando asistencia…</p>:<div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{datos.asesores.map(x=><button type="button" key={x.id} disabled={editor!==null} aria-pressed={asesor===x.id} onClick={()=>setAsesor(x.id)} className={'rounded-xl border p-4 text-left '+(asesor===x.id?'border-brand-700 bg-brand-50':'border-brand-100')}><p className="text-xs text-brand-500">{x.codigo} · {x.horario??'Sin condición'}</p><p className="font-semibold text-brand-900">{x.nombre}</p><p className="text-xs text-brand-600">{x.jornadas.some(j=>j.desde<=hoy()&&j.idCondicion===x.idCondicion)?'Jornada configurada':'Jornada pendiente de configurar'}</p></button>)}</div>}
+ {error?<p role="alert" className="mt-4 text-sm text-rose-700">{error}</p>:datos===null?<p role="status" className="mt-4 text-sm text-brand-500">Consultando asistencia…</p>:<div className="mt-4 space-y-2">
+ <label className="block text-xs font-medium text-brand-700">Buscar asesor interno<div className="relative mt-1"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-500"/><input className="w-full rounded-xl border border-brand-200 bg-white py-2.5 pl-10 pr-3 text-sm" placeholder="Nombre, código o modalidad…" value={busqueda} onChange={e=>setBusqueda(e.target.value)} disabled={editor!==null}/></div></label>
+ <div className="flex justify-between text-xs text-brand-500"><span>{encontrados.length} de {datos.asesores.length} asesores</span>{a&&<span>Seleccionado: {a.codigo}</span>}</div>
+ <div className="max-h-60 divide-y divide-brand-100 overflow-y-auto rounded-xl border border-brand-100 bg-white">{encontrados.map(x=>{const vigente=x.jornadas.find(j=>j.desde<=hoy()&&j.idCondicion===x.idCondicion);return <button type="button" key={x.id} disabled={editor!==null} aria-pressed={asesor===x.id} onClick={()=>setAsesor(x.id)} className={'flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left transition-colors hover:bg-brand-50 '+(asesor===x.id?'bg-brand-50 ring-1 ring-inset ring-brand-700':'')}><div><p className="font-semibold text-sm text-brand-900">{x.nombre}</p><p className="text-xs text-brand-500">{x.codigo} · {x.horario??'Sin condición'}</p></div><span className={'rounded-full px-2 py-1 text-xs '+(vigente?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-800')}>{vigente?'Jornada configurada':'Pendiente de configurar'}</span></button>})}{!encontrados.length&&<p className="p-4 text-sm text-brand-500">No se encontraron asesores.</p>}</div>
+ </div>}
  {a&&<div className="mt-4 border-t border-brand-100 pt-4"><h3 className="font-semibold">{a.nombre}</h3><div className="mt-2 flex flex-wrap gap-2"><Button disabled={editor!==null||a.idCondicion===null} onClick={()=>setEditor('jornada')}>Nueva jornada</Button><Button disabled={editor!==null||!a.jornadas.length} onClick={()=>setEditor('registrar')}>Registrar asistencia manual</Button><Button disabled={editor!==null} onClick={()=>setAsesor(null)}>Todos los asesores</Button></div>
- {!a.jornadas.length&&<p className="mt-3 text-sm text-amber-800">Primero configura y autoriza una jornada semanal para habilitar el registro manual. La marcación por el propio asesor aún no está disponible.</p>}
- <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Historial de jornadas</summary>{a.jornadas.map(j=><div key={j.id} className="mt-2 rounded-lg border border-brand-100 p-3"><p className="text-sm font-semibold">Desde {fecha(j.desde)} · {horas(j.minutos.reduce((n,v)=>n+v,0))} semanales</p><p className="text-xs">{j.minutos.map((v,i)=>dias[i]+': '+horas(v)).join(' · ')}</p><p className="text-xs text-brand-500">Divisor {j.divisor} · {j.motivo} · {j.responsable??'Responsable no disponible'}</p></div>)}{!a.jornadas.length&&<p className="mt-2 text-sm text-brand-500">Sin jornadas registradas.</p>}</details></div>}
+ {!a.jornadas.length&&<p className="mt-3 text-sm text-amber-800">Configura y autoriza una jornada semanal para habilitar las marcaciones presenciales y el registro administrativo.</p>}
+ <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Historial de jornadas</summary>{a.jornadas.map(j=><div key={j.id} className="mt-2 rounded-lg border border-brand-100 p-3"><p className="text-sm font-semibold">Desde {fecha(j.desde)} · {horas(j.minutos.reduce((n,v)=>n+v,0))} semanales</p><p className="text-xs">{j.minutos.map((v,i)=>dias[i]+': '+(v===0?'Descanso':j.entradas&&j.salidas?aHora(j.entradas[i])+'–'+aHora(j.salidas[i])+' ('+horas(v)+')':horas(v)+' · sin horario histórico')).join(' · ')}</p><p className="text-xs text-brand-500">Divisor {j.divisor} · {j.motivo} · {j.responsable??'Responsable no disponible'}</p></div>)}{!a.jornadas.length&&<p className="mt-2 text-sm text-brand-500">Sin jornadas registradas.</p>}</details></div>}
  {editor&&<Editor key={editor+'-'+(registro?.id??a?.id)} tipo={editor} asesor={a} registro={registro} onCancelar={cerrar} onGuardado={guardado}/>}
  </Card>
  <Card className="p-5"><h2 className="flex items-center gap-2 font-semibold"><CalendarDays className="h-5 w-5"/>Historial de asistencia</h2>

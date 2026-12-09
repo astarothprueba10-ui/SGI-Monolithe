@@ -53,6 +53,9 @@ public class AsesoresFundamentosController {
         @NotBlank @Size(min=20,max=500) String motivo){}
     public record Jornada(@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,
         @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(720) Integer> minutos,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(-1) @Max(1439) Integer> entradas,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(-1) @Max(1439) Integer> salidas,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(719) Integer> pausas,
         @NotNull @Min(1) @Max(31) Integer divisor,
         @NotBlank @Size(min=10,max=500) String motivo){}
     public record Asistencia(@NotNull @Positive Long idAsesor,@NotNull LocalDate fecha,
@@ -189,7 +192,7 @@ public class AsesoresFundamentosController {
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
     public ResponseEntity<JsonNode> jornada(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Jornada r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_JORNADA",r,token);
-        return privada(servicio.jornada(actor(jwt),r.idAsesor(),r.desde(),r.minutos(),r.divisor(),r.motivo()));
+        return privada(servicio.jornada(actor(jwt),r.idAsesor(),r.desde(),r.minutos(),r.entradas(),r.salidas(),r.pausas(),r.divisor(),r.motivo()));
     }
     @PostMapping("/asistencia/registrar")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
