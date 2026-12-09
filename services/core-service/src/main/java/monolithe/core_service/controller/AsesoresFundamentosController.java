@@ -109,6 +109,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_INCIDENCIA_POLITICA" -> mapper.treeToValue(r.datos(),IncidenciasController.Politica.class);
                 case "ASESOR_INCIDENCIA_DECIDIR" -> mapper.treeToValue(r.datos(),IncidenciasController.Decision.class);
                 case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
+                case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
                 case "ASESOR_LABORAL" -> mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
@@ -180,14 +181,14 @@ public class AsesoresFundamentosController {
     @PostMapping("/motor/configurar")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> configurarMotor(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ControlMotor r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        if(!Boolean.TRUE.equals(r.habilitar()))throw new ResponseStatusException(HttpStatus.CONFLICT,"El motor debe permanecer activo.");
         mfa.exigir(jwt,0,"ASESOR_ACTIVAR",r,token);
         return privada(servicio.configurarMotor(actor(jwt),r.habilitar(),r.motivo()));
     }
     @PostMapping("/motor/regularizar")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> regularizar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Regularizar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
-        mfa.exigir(jwt,0,"ASESOR_REGULARIZAR",r,token);
-        return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio(),r.huella()));
+        throw new ResponseStatusException(HttpStatus.GONE,"La regularización histórica está cerrada.");
     }
     @GetMapping("/recuperaciones")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
