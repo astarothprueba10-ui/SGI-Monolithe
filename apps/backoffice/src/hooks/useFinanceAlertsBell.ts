@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { anulacionesBackend, type SolicitudAnulacion } from '../services/anulacionesBackend';
+import { coreApi } from '../lib/apiClient';
 import { crmBackend } from '../services/crmBackend';
 import { notificationFromFinancialAlert, type Notification } from '../data/notifications';
 
@@ -13,7 +14,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+)$/.test(x)
+          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+|asesor:[a-z]+:\d+:[A-Z_0-9]+)$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
@@ -38,7 +39,8 @@ export function useFinanceAlertsBell() {
   const revisorFinanzas=can('annulments.view')&&can('annulments.review_finance')&&!can('annulments.approve')&&!can('annulments.reject');
   const revisorLegal=can('annulments.view')&&can('annulments.review_legal')&&!can('annulments.approve')&&!can('annulments.reject');
   const solicitante=can('annulments.view');
-  const autorizado=puedeFinanzas || puedeComercial || gerente || revisorFinanzas || revisorLegal || solicitante;
+  const puedeAsesores=can('advisors.labor_configure')||can('advisors.commercial_configure')||(can('finance.view')&&can('finance.edit'));
+  const autorizado=puedeAsesores||puedeFinanzas || puedeComercial || gerente || revisorFinanzas || revisorLegal || solicitante;
   const [notifications,setNotifications]=useState<Notification[]>([]);
   const [seen,setSeen]=useState<string[]>(()=>readSeen(user.id));
   const [loading,setLoading]=useState(false);
@@ -119,6 +121,13 @@ export function useFinanceAlertsBell() {
           importance:urgente?'Urgente':importance,tone:urgente?'danger':importance==='Acción requerida'?'warning':'info'
         });
       }
+      if(puedeAsesores){
+        try {
+          const avisosAsesores=await coreApi.get<Notification[]>('/crm/asesores-fundamentos/avisos',{cache:'no-store'});
+          if(current!==requestId.current)return;
+          for(const aviso of avisosAsesores)if(/^asesor:[a-z]+:\d+:[A-Z_0-9]+$/.test(aviso.id)&&/^\/(?:asesores\?tab=(?:liquidaciones|recuperaciones|asistencia|quincenas)|finanzas\?tab=asesores)$/.test(aviso.to))unique.set(aviso.id,aviso);
+        } catch(cause){if(current!==requestId.current)return;setError(cause instanceof Error?cause.message:'No se pudieron consultar los avisos de asesores.');}
+      }
       const active=[...unique.values()].sort((a,b)=>Number(b.module==='annulments')-Number(a.module==='annulments')||Number(b.tone==='danger')-Number(a.tone==='danger'));
       setNotifications(active);
       // Si una cuota fue pagada o dejó de estar en alerta, eliminar el acuse
@@ -136,7 +145,7 @@ export function useFinanceAlertsBell() {
     }finally{
       if(current===requestId.current)setLoading(false);
     }
-  },[autorizado,puedeFinanzas,puedeComercial,gerente,revisorFinanzas,revisorLegal,solicitante,user.id]);
+  },[autorizado,puedeAsesores,puedeFinanzas,puedeComercial,gerente,revisorFinanzas,revisorLegal,solicitante,user.id]);
 
   useEffect(()=>{
     if(!autorizado)return;

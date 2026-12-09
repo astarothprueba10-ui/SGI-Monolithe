@@ -100,6 +100,10 @@ public class AsesoresFundamentosService {
     }
     @Transactional
     public JsonNode decidirFin(long actor,long id,String accion,String motivo){return consultar("SELECT public.sp_asesores_fin_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,motivo);}
+    @Transactional(readOnly=true)
+    public JsonNode reportes(long actor,LocalDate desde,LocalDate hasta,Long asesor){return consultar("SELECT public.sp_asesores_reportes_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text",actor,desde,hasta,asesor);}
+    @Transactional(readOnly=true)
+    public JsonNode avisos(long actor){return consultar("SELECT public.sp_asesores_avisos_v1(CAST(? AS bigint))::text",actor);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

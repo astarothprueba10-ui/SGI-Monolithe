@@ -265,6 +265,14 @@ public class AsesoresFundamentosController {
         mfa.exigir(jwt,0,"CONFIRMAR".equals(r.accion())?"ASESOR_FIN_CONFIRMAR":"ASESOR_FIN_RECHAZAR",r,token);
         return privada(servicio.decidirFin(actor(jwt),r.id(),r.accion(),r.motivo()));
     }
+    @GetMapping("/reportes")
+    @PreAuthorize("hasAuthority('advisors.view')")
+    public ResponseEntity<JsonNode> reportes(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta,@RequestParam(required=false) Long idAsesor){
+        return privada(servicio.reportes(actor(jwt),desde,hasta,idAsesor));
+    }
+    @GetMapping("/avisos")
+    @PreAuthorize("hasAuthority('advisors.labor_configure') or hasAuthority('advisors.commercial_configure') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
+    public ResponseEntity<JsonNode> avisos(@AuthenticationPrincipal Jwt jwt){return privada(servicio.avisos(actor(jwt)));}
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);
     }

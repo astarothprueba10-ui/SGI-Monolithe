@@ -52,7 +52,7 @@ export function Finance() {
   const [tab,setTab]=useState('movimientos');
   const [subtab,setSubtab]=useState('separaciones');
   const location=useLocation();
-  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
+  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if(p.get('tab')==='asesores'&&can('finance.view')){setTab('asesores');return;}if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
   const [direccion,setDireccion]=useState('TODOS');
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
