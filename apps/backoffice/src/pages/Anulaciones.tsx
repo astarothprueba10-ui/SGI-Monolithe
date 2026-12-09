@@ -13,6 +13,7 @@ import { Table, TD, TH, TR } from '../components/ui/Table';
 import { crmBackend, type CrmOperacionItem } from '../services/crmBackend';
 import { RegularizacionPanel } from '../components/anulaciones/RegularizacionPanel';
 import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalPanel';
+import {PoliticaRetencionesPanel,VistaRetencionesPanel} from '../components/anulaciones/PoliticaRetencionesPanel';
 import {
   anulacionesBackend, evidenciasValidas, type EvidenciaLegal, type AccionGerencia, type RegularizacionAnulacion,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
@@ -447,6 +448,7 @@ export function Anulaciones() {
 
     </div>
 
+    {puedeVer&&can('annulments.approve')&&<div className="mb-4"><PoliticaRetencionesPanel/></div>}
     <Tabs active={tab} className="mb-4" items={pestañas}
       onChange={(id) => { setTab(id as Pestaña); setPagina(1); setSeleccion(null); }} />
 
@@ -650,6 +652,8 @@ export function Anulaciones() {
       description={seleccion ? `${seleccion.codigoOperacion} · ${etiquetaEstado(seleccion.estado)}` : ''}
       onClose={() => { if (!guardando) setSeleccion(null); }}>
       {seleccion && <div className="space-y-4">
+        {(finanzas||can('annulments.approve'))&&seleccion.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&!["EJECUTADA","RECHAZADA","CANCELADA"].includes(seleccion.estado)&&<VistaRetencionesPanel key={seleccion.idSolicitud} id={seleccion.idSolicitud} version={seleccion.version}/>}
+
         <Card className="p-4">
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-brand-500">Cliente</p><p className="font-medium text-brand-900">{seleccion.comprador ?? '—'}</p></div><div><p className="text-xs text-brand-500">Proyecto / lote</p><p className="font-medium text-brand-900">{seleccion.proyecto ?? '—'} · {seleccion.codigoLote ?? '—'}</p></div></div>
           <p className="mt-4 text-xs font-semibold text-brand-500">Motivo comercial</p>
