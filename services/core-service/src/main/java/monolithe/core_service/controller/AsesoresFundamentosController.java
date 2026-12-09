@@ -61,6 +61,18 @@ public class AsesoresFundamentosController {
     public record DecisionAsistencia(@NotNull @Positive Long idAsistencia,@NotNull @Positive Integer version,
         @NotBlank @Pattern(regexp="PRESENTE|FALTA_PENDIENTE|JUSTIFICADA|INJUSTIFICADA|EXCLUIDA") String estado,
         @NotBlank @Size(min=10,max=500) String motivo){}
+    public record Bono(@NotNull @Positive Long idAsesor,@NotNull LocalDate periodo,
+        @NotBlank @Pattern(regexp="FIJO|EXTRAORDINARIO|META_VENTAS|META_IMPORTE") String tipo,
+        @NotBlank @Size(min=3,max=120) String nombre,@NotNull @Positive Integer idMoneda,
+        @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal monto,
+        @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal meta,
+        @NotBlank @Size(min=10,max=500) String motivo){}
+    public record AnularBono(@NotNull @Positive Long idBono,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record RevisarLiquidacion(@NotNull @Positive Long idAsesor,@NotNull LocalDate periodo,
+        @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record DecisionLiquidacion(@NotNull @Positive Long idLiquidacion,
+        @NotBlank @Pattern(regexp="APROBAR|ANULAR") String accion,
+        @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
@@ -78,6 +90,10 @@ public class AsesoresFundamentosController {
                 case "ASESOR_JORNADA" -> mapper.treeToValue(r.datos(),Jornada.class);
                 case "ASESOR_ASISTENCIA" -> mapper.treeToValue(r.datos(),Asistencia.class);
                 case "ASESOR_JUSTIFICAR" -> mapper.treeToValue(r.datos(),DecisionAsistencia.class);
+                case "ASESOR_BONO" -> mapper.treeToValue(r.datos(),Bono.class);
+                case "ASESOR_BONO_ANULAR" -> mapper.treeToValue(r.datos(),AnularBono.class);
+                case "ASESOR_LIQ_REVISAR" -> mapper.treeToValue(r.datos(),RevisarLiquidacion.class);
+                case "ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR" -> mapper.treeToValue(r.datos(),DecisionLiquidacion.class);
                 default -> throw new IllegalArgumentException();
             };
         }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
@@ -170,6 +186,36 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> decidirAsistencia(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionAsistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_JUSTIFICAR",r,token);
         return privada(servicio.decidirAsistencia(actor(jwt),r.idAsistencia(),r.version(),r.estado(),r.motivo()));
+    }
+    @GetMapping("/liquidaciones")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> liquidaciones(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate periodo){return privada(servicio.liquidaciones(actor(jwt),periodo));}
+    @GetMapping("/liquidaciones/previsualizar")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> preliquidar(@AuthenticationPrincipal Jwt jwt,@RequestParam Long idAsesor,@RequestParam LocalDate periodo){return privada(servicio.preliquidar(actor(jwt),idAsesor,periodo));}
+    @PostMapping("/liquidaciones/bono")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> bono(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Bono r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_BONO",r,token);
+        return privada(servicio.bono(actor(jwt),r.idAsesor(),r.periodo(),r.tipo(),r.nombre(),r.idMoneda(),r.monto(),r.meta(),r.motivo()));
+    }
+    @PostMapping("/liquidaciones/bono/anular")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> anularBono(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody AnularBono r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_BONO_ANULAR",r,token);
+        return privada(servicio.anularBono(actor(jwt),r.idBono(),r.motivo()));
+    }
+    @PostMapping("/liquidaciones/revisar")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> revisarLiquidacion(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody RevisarLiquidacion r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_LIQ_REVISAR",r,token);
+        return privada(servicio.revisarLiquidacion(actor(jwt),r.idAsesor(),r.periodo(),r.huella(),r.motivo()));
+    }
+    @PostMapping("/liquidaciones/decidir")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> decidirLiquidacion(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionLiquidacion r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"APROBAR".equals(r.accion())?"ASESOR_LIQ_APROBAR":"ASESOR_LIQ_ANULAR",r,token);
+        return privada(servicio.decidirLiquidacion(actor(jwt),r.idLiquidacion(),r.accion(),r.huella(),r.motivo()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

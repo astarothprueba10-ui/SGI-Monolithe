@@ -68,6 +68,24 @@ public class AsesoresFundamentosService {
     public JsonNode decidirAsistencia(long actor,long id,int version,String estado,String motivo){
         return consultar("SELECT public.sp_asesores_asistencia_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS text))::text",actor,id,version,estado,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode liquidaciones(long actor,LocalDate periodo){return consultar("SELECT public.sp_asesores_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
+    @Transactional(readOnly=true)
+    public JsonNode preliquidar(long actor,long asesor,LocalDate periodo){return consultar("SELECT public.sp_asesores_preliquidar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date))::text",actor,asesor,periodo);}
+    @Transactional
+    public JsonNode bono(long actor,long asesor,LocalDate periodo,String tipo,String nombre,int moneda,BigDecimal monto,BigDecimal meta,String motivo){
+        return consultar("SELECT public.sp_asesores_bono_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,asesor,periodo,tipo,nombre,moneda,monto,meta,motivo);
+    }
+    @Transactional
+    public JsonNode anularBono(long actor,long id,String motivo){return consultar("SELECT public.sp_asesores_bono_anular_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,id,motivo);}
+    @Transactional
+    public JsonNode revisarLiquidacion(long actor,long asesor,LocalDate periodo,String huella,String motivo){
+        return consultar("SELECT public.sp_asesores_liquidacion_revisar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,asesor,periodo,huella,motivo);
+    }
+    @Transactional
+    public JsonNode decidirLiquidacion(long actor,long id,String accion,String huella,String motivo){
+        return consultar("SELECT public.sp_asesores_liquidacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,huella,motivo);
+    }
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

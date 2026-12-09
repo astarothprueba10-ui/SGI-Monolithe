@@ -16,10 +16,11 @@ import { MotorComisionesPanel } from '../components/advisors/MotorComisionesPane
 import { RecuperacionesComisionesPanel, HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
 import type { CrmAdvisor } from '../services/crmBackend';
 import { AsistenciaAsesoresPanel } from '../components/advisors/AsistenciaAsesoresPanel';
+import { LiquidacionesAsesoresPanel } from '../components/advisors/LiquidacionesAsesoresPanel';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones' | 'asistencia';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones' | 'asistencia' | 'quincenas';
 
 export function Advisors() {
   const {can}=useAuth();
@@ -105,17 +106,17 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || (value==='asistencia'&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='liquidaciones')void fetchResumen();} }}
+        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='quincenas')&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='liquidaciones')void fetchResumen();} }}
         items={[
           { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
-          ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'}]:[]),
+          ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'},{id:'quincenas',label:'Bonos y liquidaciones'}]:[]),
           ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
           ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor y regularización'},{id:'recuperaciones',label:'Recuperaciones'}]:[])
         ]}
       />
 
-      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:<Card>
+      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}

@@ -248,6 +248,11 @@ public class EmailService {
         case "ASESOR_JORNADA" -> "Configurar jornada del asesor";
         case "ASESOR_ASISTENCIA" -> "Registrar asistencia";
         case "ASESOR_JUSTIFICAR" -> "Evaluar o rectificar asistencia";
+        case "ASESOR_BONO" -> "Autorizar bono";
+        case "ASESOR_BONO_ANULAR" -> "Anular bono";
+        case "ASESOR_LIQ_REVISAR" -> "Revisar preliquidación";
+        case "ASESOR_LIQ_APROBAR" -> "Aprobar liquidación";
+        case "ASESOR_LIQ_ANULAR" -> "Anular liquidación";
         default -> "Confirmación comercial";
       };
       if(!codigo.matches("[0-9]{6}"))throw new IllegalArgumentException("Código inválido");
