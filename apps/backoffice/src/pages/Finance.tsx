@@ -189,7 +189,7 @@ export function Finance() {
             <Select className="w-full sm:w-[220px]" aria-label="Tipo de movimiento" value={direccion} onChange={e=>{setDireccion(e.target.value);setConcepto('TODOS');setMetodo('TODOS');setEstado('TODOS');setPagina(1);}}><option value="TODOS">Todos los movimientos</option><option value="INGRESO">Ingresos</option><option value="EGRESO">Egresos</option></Select>
           </div>}
           <div className="flex flex-wrap gap-1.5">
-            {tab!=='egresos'&&Object.entries({...((direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((tab==='egresos'||direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
+            {tab!=='egresos'&&Object.entries({...((direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
               onClick={()=>{setConcepto(key);setPagina(1);}}
               className={'rounded-md border px-3 py-1.5 text-xs font-medium '+(concepto===key?'border-brand-800 bg-brand-800 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{label}</button>)}
           </div>
