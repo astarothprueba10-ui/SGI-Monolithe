@@ -375,6 +375,7 @@ export function Sales() {
     codigoProspecto: string;
     codigoLote: string;
     idAsesor?: number | null;
+    nombreAsesor?: string;
     resumen: ResumenVentaCalculado;
     tasaAnualPct: number;
     idPolitica: number;
@@ -3387,12 +3388,13 @@ export function Sales() {
             setDatosVentaValidados(null);
           }
         }}
-        onGuardar={(datosComprador: CrmDatosCompradorVenta) => {
+        onGuardar={(datosComprador: CrmDatosCompradorVenta, nombreAsesor?: string) => {
           if (!datosVentaValidados) return;
           setConfirmacionVenta({
             ...datosVentaValidados,
             datos: { ...datosVentaValidados.datos, datosComprador },
-            idAsesor: datosComprador.idAsesor ?? datosVentaValidados.idAsesor
+            idAsesor: datosComprador.idAsesor,
+            nombreAsesor: nombreAsesor || asesoresOperacion.find(a=>a.id_asesor===datosComprador.idAsesor)?.nombre_completo || (datosComprador.idAsesor===prospectsList.find(p=>p.id_prospecto===selectedProspectId)?.id_asesor ? prospectsList.find(p=>p.id_prospecto===selectedProspectId)?.asesor_nombre : undefined)
           });
           setEditandoComprador(false);
           setDatosVentaValidados(null);
@@ -3458,7 +3460,7 @@ export function Sales() {
                   {confirmacionVenta.idAsesor && confirmacionVenta.idAsesor > 0 ? (
                     <span className="inline-flex items-center gap-1 text-emerald-800">
                       <UserCheckIcon className="h-3.5 w-3.5 text-emerald-600" />
-                      Asesor #{confirmacionVenta.idAsesor}
+                      {confirmacionVenta.nombreAsesor || 'Nombre del asesor no disponible'}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-amber-800 text-xs font-semibold">
