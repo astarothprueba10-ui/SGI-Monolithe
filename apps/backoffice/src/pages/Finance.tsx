@@ -20,7 +20,6 @@ import { calcularRangoCrm } from '../utils/crmPeriodo';
 import { FinanzasGraficos } from '../components/finance/FinanzasGraficos';
 import { TrendChart } from '../components/dashboard/TrendChart';
 import { anulacionesBackend } from '../services/anulacionesBackend';
-import {RetencionesAnulacionesFinanzas} from '../components/finance/RetencionesAnulacionesFinanzas';
 import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from '../services/crmBackend';
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
@@ -52,8 +51,9 @@ export function Finance() {
   const {can}=useAuth();
   const [tab,setTab]=useState('movimientos');
   const [subtab,setSubtab]=useState('separaciones');
+  const [egreso,setEgreso]=useState<'anulaciones'|'asesores'>('anulaciones');
   const location=useLocation();
-  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if(p.get('tab')==='asesores'&&can('finance.view')){setTab('asesores');return;}if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
+  useEffect(()=>{const p=new URLSearchParams(location.search);const s=p.get('subtab');if((p.get('tab')==='asesores'||p.get('tab')==='egresos')&&can('finance.view')){setTab('egresos');setEgreso(p.get('tab')==='asesores'||s==='asesores'?'asesores':'anulaciones');return;}if(p.get('tab')==='ingresos'&&s&&opcionesIngresos.some(x=>x.id===s)){setTab('ingresos');setSubtab(s);}},[location.key,location.search]);
   const [direccion,setDireccion]=useState('TODOS');
   const [buscar,setBuscar]=useState('');
   const [consulta,setConsulta]=useState('');
@@ -101,15 +101,15 @@ export function Finance() {
     return ()=>window.clearTimeout(timer);
   },[buscar]);
   useEffect(()=>{
-    if((tab!=='movimientos'&&tab!=='egresos')||invalido)return;
+    if((tab!=='movimientos'&&tab!=='egresos')||(tab==='egresos'&&egreso==='asesores')||invalido)return;
     let vigente=true;
     setCargando(true);setError(null);
-    void crmBackend.listarHistorialFinanciero({busqueda:consulta,concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda:'TODAS',pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined,direccion:tab==='egresos'?'EGRESO':direccion})
+    void crmBackend.listarHistorialFinanciero({busqueda:consulta,concepto:tab==='egresos'?'DEVOLUCION_ANULACION':concepto,estado,desde:desde||undefined,hasta:hasta||undefined,proyecto,moneda:'TODAS',pagina,tamano:TAMANO_PAGINA,metodo,idCuenta:cuenta||undefined,direccion:tab==='egresos'?'EGRESO':direccion})
       .then(r=>{if(vigente){setCatalogo({proyectos:r.proyectos,monedas:r.monedas,cuentas:r.cuentasFiltro??[],egresos:r.conceptosEgreso??[]});if(pagina>r.paginas){setPagina(Math.max(1,r.paginas));return;}setDatos(r);}})
       .catch(e=>{if(vigente){setDatos(null);setError(e instanceof Error?e.message:'No se pudo cargar Finanzas.');}})
       .finally(()=>{if(vigente)setCargando(false);});
     return ()=>{vigente=false;};
-  },[tab,consulta,concepto,estado,desde,hasta,proyecto,pagina,revision,invalido,metodo,cuenta,direccion]);
+  },[tab,egreso,consulta,concepto,estado,desde,hasta,proyecto,pagina,revision,invalido,metodo,cuenta,direccion]);
   const resumen=!cargandoGlobal&&rango?global?.resumen:null;
   const limpiar=()=>{setDireccion('TODOS');setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
@@ -134,7 +134,7 @@ export function Finance() {
   };
   const items=[
     {id:'movimientos',label:'Historial financiero'},
-    ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'},{id:'asesores',label:'Pagos a asesores'}]:[])
+    ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'}]:[])
   ];
   return <div>
     <PageHeader title="Finanzas" description="Historial financiero, gestión de ingresos y egresos. Los saldos por cobrar se consultan en Financiamiento y pagos."/>
@@ -142,7 +142,7 @@ export function Finance() {
       <CrmPeriodoGlobal descripcion="Actualiza indicadores y gráficos; las tablas conservan sus fechas propias." modo={periodoModo} onModoChange={setPeriodoModo} fechaReferencia={fechaReferencia} onFechaReferenciaChange={setFechaReferencia} fechaDesde={fechaDesde} onFechaDesdeChange={setFechaDesde} fechaHasta={fechaHasta} onFechaHastaChange={setFechaHasta}/>
     </div>
     <Tabs className="mb-5" active={tab} onChange={id=>{setTab(id);setDireccion('TODOS');limpiar();}} items={items}/>
-    {tab!=='asesores'&&<>
+    {<>
     <section className="mb-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-sm font-semibold text-brand-900">{tab==='ingresos'?'Resumen de ingresos':tab==='egresos'?'Resumen de egresos':'Resumen financiero'}</h2><p className="mt-1 text-xs text-brand-400">Indicadores en soles (PEN) del período seleccionado. Movimientos confirmados por fecha de confirmación.</p></div>
@@ -178,18 +178,18 @@ export function Finance() {
       {grafico&&rango&&!cargandoGlobal&&global&&<FinanzasGraficos datos={global} tab={tab} moneda={moneda}/>}
     </div>
     </>}
-    {tab==='egresos'&&rango&&can('finance.view')&&can('annulments.view')&&<RetencionesAnulacionesFinanzas desde={rango.desde.slice(0,10)} hasta={diaAnterior(rango.hastaExclusivo)} revision={revision}/>}
-    {tab==='asesores'&&<AsesoresFinanzasPanel onCambio={actualizarResumen}/>}
-    {(tab==='movimientos'||tab==='egresos')&&<>
+    {tab==='egresos'&&<div className="mb-4"><h2 className="mb-3 text-sm font-semibold text-brand-900">Gestión de egresos</h2><div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="group" aria-label="Gestión de egresos">{([{id:'anulaciones',label:'Egresos por anulaciones contractuales',description:'Devoluciones y comprobantes',icon:Receipt},{id:'asesores',label:'Pago a asesores',description:'Liquidaciones y desembolsos',icon:Wallet}] as const).map(o=>{const activa=egreso===o.id;const Icon=o.icon;return <button key={o.id} type="button" aria-pressed={activa} onClick={()=>{setEgreso(o.id);limpiar();}} className={'flex items-center gap-3 rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 '+(activa?'border-brand-900 bg-brand-900 text-white':'border-brand-100 bg-white text-brand-900 hover:border-brand-300')}><span className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg '+(activa?'bg-white/10 text-white':'bg-blue-50 text-blue-700')}><Icon className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{o.label}</span><span className={'mt-1 block text-xs '+(activa?'text-brand-200':'text-brand-400')}>{o.description}</span></span>{activa?<CheckCircle className="h-5 w-5 shrink-0 text-green-400"/>:<ChevronRight className="h-4 w-4 shrink-0 text-brand-400"/>}</button>})}</div></div>}
+    {tab==='egresos'&&egreso==='asesores'&&<AsesoresFinanzasPanel onCambio={actualizarResumen}/>}
+    {(tab==='movimientos'||(tab==='egresos'&&egreso==='anulaciones'))&&<>
       <Card>
-        <CardHeader title={tab==='egresos'?'Historial de egresos':'Historial de movimientos'} description="Orden cronológico descendente por fecha de operación, confirmación o rechazo. Las tablas muestran todas las monedas y tienen sus propios filtros."
+        <CardHeader title={tab==='egresos'?'Egresos por anulaciones contractuales':'Historial de movimientos'} description="Orden cronológico descendente por fecha de operación, confirmación o rechazo. Las tablas muestran todas las monedas y tienen sus propios filtros."
           />
         <div className="space-y-3 border-b border-brand-100 px-4 py-3">
           {tab==='movimientos'&&<div className="flex flex-wrap items-center gap-2">
             <Select className="w-full sm:w-[220px]" aria-label="Tipo de movimiento" value={direccion} onChange={e=>{setDireccion(e.target.value);setConcepto('TODOS');setMetodo('TODOS');setEstado('TODOS');setPagina(1);}}><option value="TODOS">Todos los movimientos</option><option value="INGRESO">Ingresos</option><option value="EGRESO">Egresos</option></Select>
           </div>}
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries({...((tab==='egresos'||direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((tab==='egresos'||direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
+            {tab!=='egresos'&&Object.entries({...((direccion==='EGRESO')?{TODOS:'Todos'}:conceptos),...((tab==='egresos'||direccion!=='INGRESO')?Object.fromEntries(catalogo.egresos.map(c=>[c.codigo,c.nombre])):{})}).map(([key,label])=><button key={key} type="button" aria-pressed={concepto===key}
               onClick={()=>{setConcepto(key);setPagina(1);}}
               className={'rounded-md border px-3 py-1.5 text-xs font-medium '+(concepto===key?'border-brand-800 bg-brand-800 text-white':'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}>{label}</button>)}
           </div>
