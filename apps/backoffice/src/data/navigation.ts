@@ -9,6 +9,7 @@ import {
   ScrollTextIcon,
   ShieldCheckIcon,
   UsersIcon,
+  ClockIcon,
   UserSquareIcon,
   WalletIcon } from
 'lucide-react';
@@ -119,6 +120,9 @@ export const NAV_GROUPS: NavGroup[] = [
 {
   label: 'Personas',
   items: [
+  {
+    label: 'Marcar asistencia', to: '/mi-asistencia', icon: ClockIcon, module: 'advisors', permission: 'advisors.attendance_self'
+  },
   {
     label: 'Asesores',
     to: '/asesores',

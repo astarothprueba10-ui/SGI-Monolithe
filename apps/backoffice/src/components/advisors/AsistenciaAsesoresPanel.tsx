@@ -1,5 +1,6 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {CalendarDays,Clock,RefreshCw} from 'lucide-react';
+import {ControlMarcacionesPanel} from './ControlMarcacionesPanel';
 import {Card} from '../ui/Card';
 import {Button} from '../ui/Button';
 import {coreApi} from '../../lib/apiClient';
@@ -81,5 +82,5 @@ export function AsistenciaAsesoresPanel(){
  <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{[['Presentes','PRESENTE'],['Faltas por evaluar','FALTA_PENDIENTE'],['Justificadas','JUSTIFICADA'],['No justificadas','INJUSTIFICADA']].map(([label,k])=><div key={k} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-600">{label}</p><p className="text-xl font-semibold">{datos?registros.filter(r=>r.estado===k).length:'—'}</p></div>)}</div>
  <p className="mt-3 text-sm font-semibold">Descuentos propuestos: {datos?(descuentos.size?[...descuentos].map(([m,n])=>moneda(n,m)).join(' · '):'Sin descuentos'):'—'}</p>
  {error?<p role="alert" className="mt-4 text-sm text-rose-700">{error}</p>:datos===null?<p className="mt-4 text-sm text-brand-500">Cargando…</p>:visibles.length===0?<p className="mt-4 rounded-lg border border-brand-100 p-6 text-center text-sm text-brand-500">No hay registros en este periodo.</p>:<div className="mt-4 space-y-2">{visibles.map(r=><div key={r.id} className="rounded-lg border border-brand-100 p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-semibold">{r.asesor} · {fecha(r.fecha)}</p><p className="text-xs text-brand-600">{estados[r.estado]} · {horas(r.minutos)} · {r.responsable??'Responsable no disponible'}</p></div><p className="font-semibold">{moneda(r.descuento,r.moneda)}</p></div><p className="mt-1 text-sm">{r.justificacion??r.motivo}</p><details className="mt-2"><summary className="cursor-pointer text-xs">Historial de cambios</summary>{r.historial.map(e=><p key={e.version} className="mt-1 text-xs text-brand-600">{e.evento} · {estados[e.estado]} · {e.motivo} · {e.responsable??'Sistema'} · {new Date(e.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'})}</p>)}</details><Button className="mt-2" size="sm" disabled={editor!==null} onClick={()=>{setRegistro(r);setEditor('decidir');}}>{r.estado==='FALTA_PENDIENTE'?'Evaluar falta':'Rectificar registro'}</Button></div>)}</div>}
- </Card></div>;
+ </Card><ControlMarcacionesPanel/></div>;
 }

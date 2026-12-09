@@ -82,6 +82,9 @@ public class AsesoresFundamentosController {
         @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal monto,@NotNull UUID idEvidencia,
         @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
     public record DecisionFin(@NotNull @Positive Long id,@NotBlank @Pattern(regexp="CONFIRMAR|RECHAZAR") String accion,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record SedeAsistencia(@Positive Long id,@NotBlank @Size(min=3,max=120) String nombre,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @Min(30) @Max(200) Integer radio,@NotNull @Min(10) @Max(80) Integer precision,@NotNull Boolean activa,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record QrAsistencia(@NotNull @Positive Long idSede,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @DecimalMin("1") @DecimalMax("80") BigDecimal precision){}
+    public record Marcacion(@NotBlank @Pattern(regexp="[a-f0-9]{64}") String codigo,@NotBlank @Pattern(regexp="ENTRADA|SALIDA") String tipo,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @DecimalMin("1") @DecimalMax("80") BigDecimal precision){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_FINANZAS')")
@@ -95,6 +98,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
+                case "ASESOR_SEDE" -> mapper.treeToValue(r.datos(),SedeAsistencia.class);
                 case "ASESOR_RECUPERAR" -> mapper.treeToValue(r.datos(),DecisionRecuperacion.class);
                 case "ASESOR_JORNADA" -> mapper.treeToValue(r.datos(),Jornada.class);
                 case "ASESOR_ASISTENCIA" -> mapper.treeToValue(r.datos(),Asistencia.class);
@@ -273,6 +277,24 @@ public class AsesoresFundamentosController {
     @GetMapping("/avisos")
     @PreAuthorize("hasAuthority('advisors.labor_configure') or hasAuthority('advisors.commercial_configure') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
     public ResponseEntity<JsonNode> avisos(@AuthenticationPrincipal Jwt jwt){return privada(servicio.avisos(actor(jwt)));}
+    @GetMapping("/marcaciones/mias")
+    @PreAuthorize("hasAuthority('advisors.attendance_self')")
+    public ResponseEntity<JsonNode> miAsistencia(@AuthenticationPrincipal Jwt jwt){return privada(servicio.miAsistencia(actor(jwt)));}
+    @GetMapping("/marcaciones/control")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> controlMarcaciones(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate fecha){return privada(servicio.controlMarcaciones(actor(jwt),fecha));}
+    @PostMapping("/marcaciones/sede")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> sede(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SedeAsistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);
+        return privada(servicio.sede(actor(jwt),r.id(),r.nombre(),r.lat(),r.lon(),r.radio(),r.precision(),r.activa(),r.motivo()));
+    }
+    @PostMapping("/marcaciones/qr")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> qr(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody QrAsistencia r){return privada(servicio.qr(actor(jwt),r.idSede(),r.lat(),r.lon(),r.precision()));}
+    @PostMapping("/marcaciones/marcar")
+    @PreAuthorize("hasAuthority('advisors.attendance_self')")
+    public ResponseEntity<JsonNode> marcar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Marcacion r){return privada(servicio.marcar(actor(jwt),r.codigo(),r.tipo(),r.lat(),r.lon(),r.precision()));}
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);
     }

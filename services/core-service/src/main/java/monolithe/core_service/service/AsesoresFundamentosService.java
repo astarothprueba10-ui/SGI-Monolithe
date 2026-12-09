@@ -104,6 +104,16 @@ public class AsesoresFundamentosService {
     public JsonNode reportes(long actor,LocalDate desde,LocalDate hasta,Long asesor){return consultar("SELECT public.sp_asesores_reportes_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS date),CAST(? AS bigint))::text",actor,desde,hasta,asesor);}
     @Transactional(readOnly=true)
     public JsonNode avisos(long actor){return consultar("SELECT public.sp_asesores_avisos_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional(readOnly=true)
+    public JsonNode miAsistencia(long actor){return consultar("SELECT public.sp_asesores_mi_asistencia_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional(readOnly=true)
+    public JsonNode controlMarcaciones(long actor,LocalDate fecha){return consultar("SELECT public.sp_asesores_control_marcaciones_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,fecha);}
+    @Transactional
+    public JsonNode sede(long actor,Long id,String nombre,BigDecimal lat,BigDecimal lon,int radio,int precision,boolean activa,String motivo){return consultar("SELECT public.sp_asesores_sede_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS integer),CAST(? AS integer),CAST(? AS boolean),CAST(? AS text))::text",actor,id,nombre,lat,lon,radio,precision,activa,motivo);}
+    @Transactional
+    public JsonNode qr(long actor,long sede,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_qr_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,sede,lat,lon,precision);}
+    @Transactional
+    public JsonNode marcar(long actor,String codigo,String tipo,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_marcar_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,codigo,tipo,lat,lon,precision);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

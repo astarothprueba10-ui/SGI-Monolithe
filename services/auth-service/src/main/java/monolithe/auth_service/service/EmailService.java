@@ -256,6 +256,7 @@ public class EmailService {
         case "ASESOR_FIN_REGISTRAR" -> "Registrar operación financiera de asesor";
         case "ASESOR_FIN_CONFIRMAR" -> "Confirmar operación financiera de asesor";
         case "ASESOR_FIN_RECHAZAR" -> "Rechazar operación financiera de asesor";
+        case "ASESOR_SEDE" -> "Configurar sede de asistencia";
         case "ASESOR_FIN_CUENTA" -> "Autorizar cuenta para egresos";
         default -> "Confirmación comercial";
       };
