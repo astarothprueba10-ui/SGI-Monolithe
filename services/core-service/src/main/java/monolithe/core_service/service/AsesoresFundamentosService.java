@@ -134,6 +134,32 @@ public class AsesoresFundamentosService {
     public JsonNode marcar(long actor,String codigo,String tipo,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_marcar_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,codigo,tipo,lat,lon,precision);}
     @Transactional
     public JsonNode validarMarcaciones(long actor,long asesor,LocalDate fecha,String estado,String motivo){return consultar("SELECT public.sp_asesores_validar_marcaciones_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,asesor,fecha,estado,motivo);}
+    // Mensajes públicos acotados al módulo: nunca devolver el SQL ni detalles internos.
+    static String errorAsistencia(String sql,String mensaje){
+        String operacion;
+        if(sql.contains("sp_asesores_terminales_listar_v1")) operacion="consultar los terminales autorizados";
+        else if(sql.contains("sp_asesores_terminal_alta_v1")) operacion="autorizar el terminal";
+        else if(sql.contains("sp_asesores_terminal_revocar_v1")) operacion="revocar el terminal";
+        else if(sql.contains("sp_asesores_sedes_asignar_v1")) operacion="asignar las sedes al asesor";
+        else if(sql.contains("sp_asesores_qr_terminal_v1")||sql.contains("sp_asesores_qr_v1")) operacion="emitir el QR de asistencia";
+        else if(sql.contains("sp_asesores_sede_v1")) operacion="guardar la sede";
+        else if(sql.contains("sp_asesores_marcar_v1")) operacion="registrar la marcación";
+        else if(sql.contains("sp_asesores_mi_asistencia_v1")) operacion="consultar tu jornada";
+        else if(sql.contains("sp_asesores_control_marcaciones_v1")) operacion="consultar las sedes y marcaciones";
+        else if(sql.contains("sp_asesores_validar_marcaciones_v1")) operacion="validar la asistencia";
+        else return null;
+        if(mensaje!=null){
+            // Solo mensajes de negocio conocidos, sin copiar el texto de la excepción.
+            for(String permitido:java.util.List.of(
+              "Sede no habilitada.","Terminal no autorizado o revocado.","Terminal revocado o no autorizado.","Credencial inválida.","Espere antes de renovar el QR.","Sede no autorizada para el asesor.","QR vencido o no autorizado.","Sede modificada o deshabilitada.","GPS no disponible o precisión insuficiente.","Ubicación fuera de sede o margen de precisión insuficiente.","Sin jornada vigente programada.","Marcación ya registrada.","Salida requiere entrada y un QR nuevo.","Vínculo laboral no habilitado.","Periodo cerrado.","Seleccione sedes activas.","Terminal inexistente o revocado.","Actualice el sistema y autorice un terminal.")){
+                if(mensaje.contains("ASESOR_DENEGADO|"+permitido)||mensaje.contains("ASESOR_CONFLICTO|"+permitido)||mensaje.contains("ASESOR_INVALIDO|"+permitido))return permitido;
+            }
+            if(mensaje.contains("ASESOR_DENEGADO|"))return "No tienes autorización para "+operacion+".";
+            if(mensaje.contains("ASESOR_CONFLICTO|"))return "No se pudo "+operacion+": actualiza los datos y revisa el estado de la sede o terminal.";
+            if(mensaje.contains("ASESOR_INVALIDO|"))return "Revisa los datos requeridos para "+operacion+".";
+        }
+        return "No fue posible "+operacion+". Intenta actualizar; si persiste, contacta al administrador.";
+    }
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);
@@ -141,6 +167,11 @@ public class AsesoresFundamentosService {
             return jsonMapper.readTree(resultado);
         } catch(DataAccessException ex) {
             String mensaje=ex.getMostSpecificCause().getMessage();
+            String asistencia=errorAsistencia(sql,mensaje);
+            if(asistencia!=null){
+                HttpStatus estado=mensaje!=null&&mensaje.contains("ASESOR_DENEGADO|")?HttpStatus.FORBIDDEN:mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|")?HttpStatus.CONFLICT:mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|")?HttpStatus.BAD_REQUEST:HttpStatus.SERVICE_UNAVAILABLE;
+                throw new ResponseStatusException(estado,asistencia,ex);
+            }
             if(mensaje!=null&&mensaje.contains("ASESOR_DENEGADO|"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No tiene autorización para esta operación.",ex);
             if(mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|"))throw new ResponseStatusException(HttpStatus.CONFLICT,"El estado o las condiciones de la operación cambiaron. Actualice la información y revise el expediente.",ex);
             if(mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise la identidad, condiciones, fecha y motivo.",ex);

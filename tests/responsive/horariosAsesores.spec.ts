@@ -57,7 +57,7 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  });
  const j={id:10,desde:'2020-01-01',idCondicion:1,origen:'GLOBAL',divisor:30,motivo:'Horario inicial',responsable:'Gerencia',minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0]};
  const asesores=[{id:1,nombre:'Asesor uno',codigo:'ASE-001',condicionDesde:'2020-01-01',idCondicion:1,horario:'Tiempo completo',jornadas:[j]},{id:2,nombre:'Asesor dos',codigo:'ASE-002',condicionDesde:'2020-01-01',idCondicion:2,horario:'Medio tiempo',jornadas:[{...j,id:20,idCondicion:2,origen:'INDIVIDUAL',minutos:[240,240,240,240,240,0,0],entradas:[840,840,840,840,840,-1,-1],salidas:[1080,1080,1080,1080,1080,-1,-1],pausas:[0,0,0,0,0,0,0]}]}];
- const sedes=[{id:1,nombre:'Sede de prueba',lat:-6.79,lon:-79.84,radio:80,precision_max:35,activa:true}];
+ const sedes=[{id:1,nombre:'Sede de prueba',lat:-6.79,lon:-79.84,radio:80,precision_max:35,activa:true},{id:2,nombre:'Otra oficina',lat:-6.80,lon:-79.85,radio:65,precision_max:25,activa:true}];
  const requests:unknown[]=[];
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes,marcaciones:[]}}));
@@ -82,6 +82,11 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('link',{name:'Buscar en Google Maps'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Usar ubicación actual'})).toHaveCount(0);
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await page.getByLabel('Sede',{exact:true}).selectOption('2');
+ await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeDisabled();
+ await expect(page.getByText('Este navegador todavía no está autorizado para esta sede.',{exact:true})).toBeVisible();
+ await page.getByLabel('Sede',{exact:true}).selectOption('1');
+ await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Iniciar pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toBeVisible();
  expect(requests).toEqual([{idTerminal:10,credencial:'b'.repeat(64)}]);
