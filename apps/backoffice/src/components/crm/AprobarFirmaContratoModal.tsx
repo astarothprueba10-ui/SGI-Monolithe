@@ -167,8 +167,7 @@ export function AprobarFirmaContratoModal({
                   y se generarán las cuotas.
                 </li>
                 <li>
-                  Los S/ 500 de separación confirmados se
-                  aplicarán a la venta correspondiente.
+                  Si existe una separación confirmada, se aplicará su importe real a la venta correspondiente.
                 </li>
               </ul>
             </div>
