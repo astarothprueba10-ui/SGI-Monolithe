@@ -99,7 +99,7 @@ BEGIN
  PERFORM sgi_asesores_privado.incidencia_mutable(a,p_fecha);
  d:=sgi_asesores_privado.incidencia_dia(a,p_fecha);
  IF d IS NULL OR coalesce((d->>'minutos')::integer,0)<=0 THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|No hay jornada laboral programada para esta fecha.'; END IF;
- IF p_propio IS TRUE AND p_fecha<hoy-coalesce((d->>'plazo')::integer,30) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Plazo de solicitud vencido; contacte a RRHH.'; END IF;
+ IF p_propio IS TRUE AND d->>'plazo' IS NOT NULL AND p_fecha<hoy-(d->>'plazo')::integer THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Plazo de solicitud vencido; contacte a RRHH.'; END IF;
  INSERT INTO sgi_asesores_privado.incidencias_laborales(id_asesor,fecha,tipo,solicitud,solicitante) VALUES(a,p_fecha,p_tipo,btrim(p_motivo),p_actor) ON CONFLICT(id_asesor,fecha) DO NOTHING RETURNING * INTO r;
  IF r.id IS NULL THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Ya existe un expediente para ese día.'; END IF;
  INSERT INTO sgi_asesores_privado.incidencias_eventos(incidencia,version,actor,datos) VALUES(r.id,r.version,p_actor,to_jsonb(r));

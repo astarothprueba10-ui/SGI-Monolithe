@@ -71,5 +71,8 @@ def main():
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("303_*.sql")))],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("304_*.sql")))],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_retenciones_303_pg_test.sql")],check=True)
+    setup_incidencias = [(ROOT/"tests/fixtures/asesores_incidencias_305_fixture.sql").read_text(), function(289,"public.sp_asesores_asistencia_registrar_v1"),function(289,"public.sp_asesores_asistencia_decidir_v1"), source(305),source(306)]
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1"],input="\n".join(setup_incidencias),text=True,check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_incidencias_306_pg_test.sql")],check=True)
 if __name__ == "__main__":
     main()
