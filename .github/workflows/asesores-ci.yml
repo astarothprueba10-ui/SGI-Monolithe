@@ -1,7 +1,7 @@
 name: Asesores - auditoria financiera aislada
 on:
   push:
-    branches: [feature/asesores-comisiones]
+    branches: [feature/asesores-comisiones, feature/asesores-comisiones-2]
   pull_request:
     paths:
       - 'database/migrations/**'

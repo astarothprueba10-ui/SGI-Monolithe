@@ -102,3 +102,46 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await page.getByRole('button',{name:'Detener pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });
+
+test('condiciones económicas: búsqueda dinámica, acentos, tipo, paginación y selección',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
+ const asesores=Array.from({length:8},(_,i)=>({id:i+1,codigo:'ASE-00'+(i+1),nombre:i===7?'María Fernández':'Asesor prueba '+(i+1),tipo:i===7?'EXTERNO':'INTERNO',operativo:true,externoRegistrado:i===7,horarioActual:null,laborales:[],comerciales:[]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:false,politicas:[],horarios:[],monedas:[],asesores}}));
+ await page.goto(origins.backoffice+'/asesores?tab=condiciones');
+ await expect(page.getByText('8 de 8 asesores',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/María Fernández/})).toHaveCount(0);
+ await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
+ await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('maria fernandez');
+ await expect(page.getByText('1 de 8 asesores',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/María Fernández/}).click();
+ await expect(page.getByRole('heading',{name:'María Fernández',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+ await page.getByLabel('Tipo de asesor',{exact:true}).selectOption('EXTERNO');
+ await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
+ await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('no existe');
+ await expect(page.getByText('No se encontraron asesores que coincidan con los filtros.',{exact:true})).toBeVisible();
+});
+test('recuperaciones: conciliación bloqueada y autorización parcial exige MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.commercial_configure']}));});
+ const caso={idRecuperacion:1,idComision:10,idSolicitud:100,codigoComision:'COM-TEST',codigoVenta:'VEN-TEST',asesor:'Asesor prueba',moneda:'PEN',montoComision:600,montoPagado:600,estado:'PENDIENTE_EVALUACION',decision:null,montoAutorizado:null,motivo:null,responsable:null,fechaDecision:null,creadoEn:'2026-01-01'};
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/recuperaciones'),route=>route.fulfill({json:[caso,{...caso,idRecuperacion:2,codigoComision:'COM-CONCILIAR',estado:'REQUIERE_CONCILIACION'}]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),route=>{payloads.push(route.request().postDataJSON());return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});});
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/recuperaciones/decidir'),route=>{writes++;return route.fulfill({json:{}});});
+ await page.goto(origins.backoffice+'/asesores?tab=recuperaciones');
+ await expect(page.getByRole('button',{name:'Evaluar recuperación',exact:true})).toHaveCount(1);
+ await page.getByRole('button',{name:'Evaluar recuperación',exact:true}).click();
+ await page.getByLabel('Decisión',{exact:true}).selectOption('PARCIAL');
+ await page.getByLabel('Importe autorizado (PEN)',{exact:true}).fill('300');
+ await page.getByLabel('Sustento contractual y decisión administrativa',{exact:true}).fill('Sustento contractual de prueba aislada');
+ await expect(page.getByRole('button',{name:'Confirmar con MFA',exact:true})).toBeDisabled();
+ await page.getByRole('checkbox',{name:/Confirmo que revisé/}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_RECUPERAR',datos:{idRecuperacion:1,decision:'PARCIAL',monto:'300',motivo:'Sustento contractual de prueba aislada'}});
+ expect(writes).toBe(0);
+});
