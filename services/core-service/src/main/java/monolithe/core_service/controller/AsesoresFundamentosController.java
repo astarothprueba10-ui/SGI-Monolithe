@@ -46,7 +46,8 @@ public class AsesoresFundamentosController {
     public record Inicio(@NotBlank String accion,@NotNull JsonNode datos){}
     public record Codigo(@NotNull UUID challengeId,@NotBlank @Pattern(regexp="[0-9]{6}") String codigo){}
     public record Comision(@NotNull @Positive Long idComision){}
-    public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=5,max=500) String motivo){}
+    public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=20,max=500) String motivo,@NotNull Boolean sinPagoPrevio){}
+    public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
     public Map<String,Object> iniciar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Inicio r){
@@ -58,6 +59,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
+                case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
                 default -> throw new IllegalArgumentException();
             };
         }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
@@ -98,6 +100,21 @@ public class AsesoresFundamentosController {
         if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
         mfa.exigir(jwt,0,"ASESOR_TASAS",r,token);
         return privada(servicio.externo(actor(jwt),id,r.desde(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
+    }
+    @GetMapping("/motor")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> motor(@AuthenticationPrincipal Jwt jwt){return privada(servicio.motor(actor(jwt)));}
+    @PostMapping("/motor/configurar")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> configurarMotor(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ControlMotor r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_ACTIVAR",r,token);
+        return privada(servicio.configurarMotor(actor(jwt),r.habilitar(),r.motivo()));
+    }
+    @PostMapping("/motor/regularizar")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> regularizar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Regularizar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_REGULARIZAR",r,token);
+        return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

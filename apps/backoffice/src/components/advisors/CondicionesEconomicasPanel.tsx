@@ -55,14 +55,14 @@ export function CondicionesEconomicasPanel(){
  const comercial=can('advisors.commercial_configure'),laboral=can('advisors.labor_configure');
  const a=datos?.asesores.find(x=>x.id===seleccion);
  const abrir=(m:Modo)=>{setModo(m);setMensaje('');};
- const guardado=()=>{setModo(null);setMensaje('Registro guardado correctamente. La generación de comisiones permanece deshabilitada.');setRevision(v=>v+1);};
+ const guardado=()=>{setModo(null);setMensaje('Registro guardado correctamente. No se han modificado comisiones históricas.');setRevision(v=>v+1);};
  if(cargando)return <Card className="p-6"><p role="status" className="text-sm text-brand-500">Consultando condiciones económicas…</p></Card>;
  if(error||!datos)return <Card className="p-6"><p role="alert" className="text-sm text-rose-700">{error||'Información no disponible.'}</p><Button className="mt-3" onClick={()=>setRevision(v=>v+1)}>Reintentar</Button></Card>;
  return <div className="space-y-4">
   {mensaje&&<p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{mensaje}</p>}
-  <Card className="p-5"><div className="flex flex-wrap justify-between gap-3"><div><h2 className="font-semibold text-brand-900">Política económica interna</h2><p className="mt-1 text-sm text-brand-600">Precio final sin intereses · Inicial conciliada y contrato firmado · Pago quincenal</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Nuevo motor deshabilitado</span></div>
+  <Card className="p-5"><div className="flex flex-wrap justify-between gap-3"><div><h2 className="font-semibold text-brand-900">Política económica interna</h2><p className="mt-1 text-sm text-brand-600">Precio final sin intereses · Inicial conciliada y contrato firmado · Pago quincenal</p></div><span className={'rounded-full px-3 py-1 text-xs font-semibold '+(datos.motorHabilitado?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')}>{datos.motorHabilitado?'Motor habilitado':'Motor deshabilitado'}</span></div>
   <div className="mt-4 grid gap-3 sm:grid-cols-3">{[['Contado',(datos.politicas[0]?.tasaContado??'—')+'%'],['Financiada',(datos.politicas[0]?.tasaFinanciada??'—')+'%'],['Periodicidad','Quincenal']].map(([k,v])=><div key={k} className="rounded-lg bg-brand-50 p-3"><p className="text-xs text-brand-500">{k}</p><p className="text-xl font-semibold text-brand-900">{v}</p></div>)}</div>
-  <p className="mt-3 text-xs text-brand-500">Últimas tasas registradas. Programar una vigencia no activa el motor nuevo ni altera las reglas anteriores.</p>
+  <p className="mt-3 text-xs text-brand-500">Últimas tasas registradas. Programar una vigencia no modifica las comisiones ya generadas.</p>
   <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold">Historial de políticas</summary><div className="mt-3"><Historial items={datos.politicas}/></div></details>
   {comercial&&<Button className="mt-4" disabled={modo!==null} onClick={()=>abrir('politica')}>Nueva política versionada</Button>}
   {modo==='politica'&&comercial&&<Editor modo={modo} datos={datos} onGuardado={guardado} onCancelar={()=>setModo(null)}/>}</Card>

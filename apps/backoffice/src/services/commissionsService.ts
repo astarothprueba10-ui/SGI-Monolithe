@@ -1,5 +1,6 @@
 import { coreApi } from '../lib/apiClient';
 import { supabase } from '../lib/supabase';
+import { commercialMutation } from './commercialMfaService';
 
 export interface CommissionSettlement {
   id: string;
@@ -16,6 +17,10 @@ export interface CommissionSettlement {
   contractStatus: string;
   generatedAt: string;
   approvedAt?: string;
+  participation?:number;
+  currencyCode?:string;
+  origin?:string|null;
+  approvedBy?:string|null;
 }
 
 export interface ManagerialKpis {
@@ -45,6 +50,10 @@ type CommissionRow = {
   contrato_estado: string | null;
   fecha_generacion: string | null;
   fecha_aprobacion: string | null;
+  participacion?:number|string;
+  moneda?:string;
+  origen?:string|null;
+  aprobado_por?:string|null;
 };
 
 export const commissionsService = {
@@ -66,26 +75,22 @@ export const commissionsService = {
       contractCode: row.contrato_codigo || 'Sin contrato',
       contractStatus: row.contrato_estado || 'Pendiente',
       generatedAt: row.fecha_generacion ? new Date(row.fecha_generacion).toLocaleDateString('es-PE') : '',
+      participation: Number(row.participacion)||0,
+      currencyCode: row.moneda,
+      origin:row.origen,
+      approvedBy:row.aprobado_por,
       approvedAt: row.fecha_aprobacion ? new Date(row.fecha_aprobacion).toLocaleDateString('es-PE') : undefined
     }));
   },
 
   // El actor se toma exclusivamente del JWT, nunca de un ID predeterminado del frontend.
   async approveCommission(commissionId: number): Promise<{ success: boolean; mensaje: string }> {
-    return coreApi.post<{ success: boolean; mensaje: string }>(
-      `/crm/comisiones/${commissionId}/aprobar`, {}
-    );
+    return commercialMutation<{success:boolean;mensaje:string}>(0,'ASESOR_APROBAR',`/crm/comisiones/${commissionId}/aprobar`,'POST',{idComision:commissionId});
   },
 
-  // Se conserva la funcionalidad ajena a esta pantalla para no afectar otros modulos.
-  // Pendiente de pasar tambien este calculo al backend autenticado.
-  async calculateCommission(saleId: number, advisorId: number = 1) {
-    const { data, error } = await supabase.rpc('sp_calcular_comision_venta', {
-      p_id_venta: saleId,
-      p_id_asesor: advisorId
-    });
-    if (error) throw new Error(error.message);
-    return data;
+  // No se calcula ni se asigna un asesor desde el navegador. El motor de base de datos procesa ventas elegibles.
+  async calculateCommission(_saleId: number, _advisorId: number) {
+    throw new Error('El cálculo manual heredado está deshabilitado.');
   },
 
   async getManagerialKpis(): Promise<ManagerialKpis | null> {

@@ -15,7 +15,7 @@ import java.util.*;
 
 @Service
 public class CommercialMfaService {
-    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS","ASESOR_POLITICA","ASESOR_LABORAL","ASESOR_ALTA","ASESOR_TASAS","ASESOR_APROBAR","ASESOR_REGULARIZAR");
+    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS","ASESOR_POLITICA","ASESOR_LABORAL","ASESOR_ALTA","ASESOR_TASAS","ASESOR_APROBAR","ASESOR_REGULARIZAR","ASESOR_ACTIVAR");
     private final JdbcTemplate db;
     private final PasswordEncoder passwords;
     private final EmailService correo;
@@ -34,7 +34,7 @@ public class CommercialMfaService {
     private long actor(Jwt jwt,String accion){
         long id=identidad(jwt); Number version=jwt.getClaim("session_version");
         if(accion!=null&&accion.startsWith("ASESOR_")){
-            String permiso=switch(accion){case "ASESOR_LABORAL"->"advisors.labor_configure";case "ASESOR_APROBAR"->"advisors.approve";case "ASESOR_REGULARIZAR","ASESOR_POLITICA","ASESOR_ALTA","ASESOR_TASAS"->"advisors.commercial_configure";default->throw fallo(HttpStatus.BAD_REQUEST,"Acción inválida.");};
+            String permiso=switch(accion){case "ASESOR_LABORAL"->"advisors.labor_configure";case "ASESOR_APROBAR"->"advisors.approve";case "ASESOR_ACTIVAR","ASESOR_REGULARIZAR","ASESOR_POLITICA","ASESOR_ALTA","ASESOR_TASAS"->"advisors.commercial_configure";default->throw fallo(HttpStatus.BAD_REQUEST,"Acción inválida.");};
             Boolean ok=db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM public.seg_usuarios u JOIN public.seg_usuarios_roles ur USING(id_usuario)
                 JOIN public.seg_roles r USING(id_rol) WHERE u.id_usuario=? AND u.version_sesiones=? AND NOT u.requiere_cambio_password

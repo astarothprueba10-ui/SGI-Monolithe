@@ -6,7 +6,7 @@ import {Button} from '../ui/Button';
 import {Input,FieldLabel} from '../ui/Field';
 import {commercialMfaService,registerCommercialPrompt} from '../../services/commercialMfaService';
 import type {CommercialPrompt,CommercialChallenge,CommercialAction} from '../../services/commercialMfaService';
-const titulos:Record<CommercialAction,string>={MATRIZ:'Actualizar matriz de tarifas',TARIFA:'Actualizar tarifa',DISPONIBILIDAD:'Modificar disponibilidad comercial',IMPORTACION:'Confirmar carga masiva inicial',PUBLICACION:'Publicar configuración inicial',ETAPAS:'Modificar etapas comerciales',ASESOR_POLITICA:'Modificar política de comisiones',ASESOR_LABORAL:'Registrar condiciones económicas del asesor',ASESOR_ALTA:'Registrar asesor externo',ASESOR_TASAS:'Modificar tasas del asesor',ASESOR_APROBAR:'Aprobar comisión',ASESOR_REGULARIZAR:'Regularizar comisión histórica'};
+const titulos:Record<CommercialAction,string>={MATRIZ:'Actualizar matriz de tarifas',TARIFA:'Actualizar tarifa',DISPONIBILIDAD:'Modificar disponibilidad comercial',IMPORTACION:'Confirmar carga masiva inicial',PUBLICACION:'Publicar configuración inicial',ETAPAS:'Modificar etapas comerciales',ASESOR_POLITICA:'Modificar política de comisiones',ASESOR_LABORAL:'Registrar condiciones económicas del asesor',ASESOR_ALTA:'Registrar asesor externo',ASESOR_TASAS:'Modificar tasas del asesor',ASESOR_APROBAR:'Aprobar comisión',ASESOR_REGULARIZAR:'Regularizar comisión histórica',ASESOR_ACTIVAR:'Configurar motor de comisiones'};
 export function CommercialMfaModal(){
  const location=useLocation();
  const [prompt,setPrompt]=useState<CommercialPrompt|null>(null);

@@ -19,7 +19,7 @@ public class AsesoresFundamentosService {
     private final JsonMapper jsonMapper;
     @Transactional(readOnly=true)
     public JsonNode listar(long actor) {
-        return consultar("SELECT public.sp_asesores_fundamentos_listar_v1(CAST(? AS bigint))::text",actor);
+        return consultar("SELECT public.sp_asesores_fundamentos_listar_v2(CAST(? AS bigint))::text",actor);
     }
     @Transactional
     public JsonNode politica(long actor,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
@@ -37,6 +37,12 @@ public class AsesoresFundamentosService {
     public JsonNode externo(long actor,Long id,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
         return consultar("SELECT public.sp_asesores_externo_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,contado,financiada,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode motor(long actor){return consultar("SELECT public.sp_asesores_revision_motor_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional
+    public JsonNode configurarMotor(long actor,boolean habilitar,String motivo){return consultar("SELECT public.sp_asesores_motor_configurar_v1(CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",actor,habilitar,motivo);}
+    @Transactional
+    public JsonNode regularizar(long actor,long venta,String motivo,boolean sinPagoPrevio){return consultar("SELECT public.sp_asesores_regularizar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean))::text",actor,venta,motivo,sinPagoPrevio);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

@@ -243,6 +243,7 @@ public class EmailService {
         case "ASESOR_TASAS" -> "Modificar tasas del asesor";
         case "ASESOR_APROBAR" -> "Aprobar comisión";
         case "ASESOR_REGULARIZAR" -> "Regularizar comisión histórica";
+        case "ASESOR_ACTIVAR" -> "Configurar activación del motor de comisiones";
         default -> "Confirmación comercial";
       };
       if(!codigo.matches("[0-9]{6}"))throw new IllegalArgumentException("Código inválido");

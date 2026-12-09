@@ -12,14 +12,16 @@ import { EmptyState } from '../components/ui/Feedback';
 import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
+import { MotorComisionesPanel } from '../components/advisors/MotorComisionesPanel';
 import { crmBackend, type CrmAdvisor } from '../services/crmBackend';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor';
 
 export function Advisors() {
   const {can}=useAuth();
+  const [aprobando,setAprobando]=useState<string|null>(null);
   const [tab, setTab] = useState<AdvisorsTab>('asesores');
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
@@ -64,13 +66,15 @@ export function Advisors() {
   }, [fetchAdvisors, fetchSettlements]);
 
   const handleApproveDevengo = async (commissionId: string) => {
+    if(aprobando!==null)return;
+    setAprobando(commissionId);
     try {
       const result = await commissionsService.approveCommission(Number.parseInt(commissionId, 10));
       toast.success(result?.mensaje || 'Devengo aprobado conforme al contrato vigente');
       await fetchSettlements();
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'No fue posible aprobar el devengo.');
-    }
+    } finally {setAprobando(null);}
   };
 
   const search = query.trim().toLowerCase();
@@ -83,10 +87,14 @@ export function Advisors() {
       .some((value) => value.toLowerCase().includes(search))
   ), [settlements, search]);
 
-  const totalCommissions = settlements.reduce((sum, item) => sum + item.amount, 0);
-  const approvedCommissions = settlements
-    .filter((item) => item.status === 'Aprobada')
-    .reduce((sum, item) => sum + item.amount, 0);
+  const formatMonto=(monto:number,codigo?:string)=>codigo&&codigo!=='PEN'?new Intl.NumberFormat('es-PE',{style:'currency',currency:codigo}).format(monto):currency(monto);
+  const totalPorMoneda=(items:CommissionSettlement[])=>{
+    const grupos=new Map<string,number>();
+    for(const item of items){const moneda=item.currencyCode||'PEN';grupos.set(moneda,(grupos.get(moneda)??0)+item.amount);}
+    return grupos.size?[...grupos.entries()].map(([moneda,valor])=>formatMonto(valor,moneda)).join(' · '):currency(0);
+  };
+  const totalCommissions=totalPorMoneda(settlements.filter(x=>x.status!=='Anulada'));
+  const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'));
 
   return (
     <div>
@@ -97,8 +105,8 @@ export function Advisors() {
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           { label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
-          { label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : currency(totalCommissions) },
-          { label: 'Comisiones aprobadas (devengadas)', value: settlementsLoading || settlementsError ? '—' : currency(approvedCommissions) }
+          { label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
+          { label: 'Comisiones aprobadas (devengadas)', value: settlementsLoading || settlementsError ? '—' : approvedCommissions }
         ].map((item) => (
           <Card key={item.label} className="p-5">
             <p className="text-[12px] text-brand-400">{item.label}</p>
@@ -110,15 +118,16 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view'))) setTab(value); }}
+        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || (value === 'motor' && can('advisors.commercial_configure'))) setTab(value); }}
         items={[
           { id: 'asesores', label: 'Asesores comerciales', count: advisors.length },
-          { id: 'liquidaciones', label: 'Liquidación de comisiones', count: settlements.length },
-          ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[])
+          { id: 'liquidaciones', label: 'Comisiones por venta', count: settlements.length },
+          ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
+          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor y regularización'}]:[])
         ]}
       />
 
-      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:<Card>
+      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchSettlements()}/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
@@ -186,7 +195,7 @@ export function Advisors() {
               <TH>Venta / Lote</TH>
               <TH>Modalidad</TH>
               <TH align="right">Precio venta</TH>
-              <TH align="right">Tasa</TH>
+              <TH align="right">Tasa / participación</TH>
               <TH align="right">Comisión</TH>
               <TH>Contrato</TH>
               <TH>Estado</TH>
@@ -201,9 +210,9 @@ export function Advisors() {
                     <div className="text-[11px] text-brand-400">{item.lotCode}</div>
                   </TD>
                   <TD className="text-brand-600">{item.modality}</TD>
-                  <TD align="right" className="font-mono">{currency(item.salePrice)}</TD>
-                  <TD align="right" className="font-mono font-medium text-brand-700">{item.rate}%</TD>
-                  <TD align="right" className="font-mono font-semibold text-brand-900">{currency(item.amount)}</TD>
+                  <TD align="right" className="font-mono">{formatMonto(item.salePrice,item.currencyCode)}</TD>
+                  <TD align="right" className="font-mono font-medium text-brand-700">{item.rate}% · {item.participation??100}%</TD>
+                  <TD align="right" className="font-mono font-semibold text-brand-900">{formatMonto(item.amount,item.currencyCode)}</TD>
                   <TD>
                     <Badge tone={item.contractStatus.toUpperCase() === 'VIGENTE' ? 'accent' : 'neutral'}>
                       {item.contractStatus}
@@ -213,15 +222,15 @@ export function Advisors() {
                     <Badge tone={item.status === 'Aprobada' ? 'brand' : 'neutral'}>{item.status}</Badge>
                   </TD>
                   <TD align="right">
-                    {item.status === 'Pendiente' ? (
+                    {item.status === 'Pendiente' && item.origin && can('advisors.commercial_configure') ? (
                       <Gate permission="advisors.approve">
                         <Button size="sm" variant="primary" icon={CheckIcon}
-                          onClick={() => void handleApproveDevengo(item.id)}>
-                          Aprobar devengo
+                          disabled={aprobando!==null} onClick={() => void handleApproveDevengo(item.id)}>
+                          {aprobando===item.id?'Confirmando…':'Aprobar con MFA'}
                         </Button>
                       </Gate>
                     ) : (
-                      <span className="text-[12px] font-medium text-emerald-600">Devengada</span>
+                      <span className="text-[12px] text-brand-500">{item.approvedBy?`Por ${item.approvedBy}`:item.status}</span>
                     )}
                   </TD>
                 </TR>
