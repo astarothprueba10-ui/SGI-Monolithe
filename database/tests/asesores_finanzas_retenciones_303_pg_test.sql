@@ -32,7 +32,12 @@ BEGIN
  IF (r->>'habilitada')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'Simulación habilitó cobro'; END IF;
  BEGIN UPDATE public.crm_solicitudes_anulacion SET estado='EJECUTADA',id_usuario_ejecucion=1 WHERE id_solicitud=21; RAISE EXCEPTION 'Cierre sin desglose'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'REVISION_DESACTUALIZADA|%' THEN RAISE; END IF; END;
  BEGIN PERFORM public.sp_crm_enviar_evaluacion_financiera_anulacion_v1(3,21,1,'CONFORME',8400,1600,motivo); RAISE EXCEPTION 'Propuesta manual sin desglose admitida'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'REVISION_OBLIGATORIA|%' THEN RAISE; END IF; END;
- PERFORM public.sp_crm_enviar_retencion_desglosada_v1(3,21,1,motivo);
+ BEGIN
+  PERFORM public.sp_crm_enviar_retencion_desglosada_v1(3,21,1,false,motivo);
+  IF NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.anulaciones_retenciones_desglose WHERE id_solicitud=21 AND (calculo->>'devolucionPropuesta')::numeric=10000 AND (calculo->>'retencionTotal')::numeric=0 AND (calculo->>'aplicaRetencion')::boolean IS FALSE) THEN RAISE EXCEPTION 'Excepción contractual incorrecta'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P9901',MESSAGE='Restaurar escenario';
+ EXCEPTION WHEN SQLSTATE 'P9901' THEN NULL; END;
+ PERFORM public.sp_crm_enviar_retencion_desglosada_v1(3,21,1,true,motivo);
  IF NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.anulaciones_retenciones_desglose WHERE id_solicitud=21 AND version_propuesta=2 AND (calculo->>'retencionTotal')::numeric=1600) THEN RAISE EXCEPTION 'Desglose no persistió'; END IF;
  r:=public.sp_crm_retencion_expediente_v2(4,21,3,NULL);
  IF (r->'desgloseGuardado'->>'retencionTotal')::numeric IS DISTINCT FROM 1600 THEN RAISE EXCEPTION 'Legal no puede revisar desglose'; END IF;

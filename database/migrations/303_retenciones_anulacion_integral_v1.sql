@@ -77,7 +77,7 @@ BEGIN
 END $$;
 
 -- Reutiliza exactamente la evaluación financiera existente. Los montos no vienen del navegador.
-CREATE FUNCTION public.sp_crm_enviar_retencion_desglosada_v1(p_actor bigint,p_solicitud bigint,p_version integer,p_sustento text) RETURNS jsonb
+CREATE FUNCTION public.sp_crm_enviar_retencion_desglosada_v1(p_actor bigint,p_solicitud bigint,p_version integer,p_aplica boolean,p_sustento text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $$
 DECLARE s public.crm_solicitudes_anulacion%ROWTYPE; p jsonb; r jsonb; resultado jsonb; li public.crm_anulaciones_liquidaciones%ROWTYPE; huella text;
 BEGIN
@@ -92,7 +92,11 @@ BEGIN
  IF p IS NULL THEN RAISE EXCEPTION 'DATOS_INVALIDOS|No existe política aprobada aplicable al contrato.'; END IF;
  r:=public.sp_crm_previsualizar_retencion_v1(p_actor,p_solicitud,p_version,(p->>'idPolitica')::bigint);
  IF r->>'estado' IS DISTINCT FROM 'CALCULADA' THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Concilie todos los cobros y comisiones antes de enviar.'; END IF;
- IF length(btrim(coalesce(p_sustento,''))) NOT BETWEEN 40 AND 2000 THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Sustente la cláusula contractual y los conceptos.'; END IF;
+ IF p_aplica IS NULL OR length(btrim(coalesce(p_sustento,''))) NOT BETWEEN 40 AND 2000 THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Indique si procede la retención y sustente la cláusula contractual.'; END IF;
+ IF NOT p_aplica THEN
+  r:=r||sgi_asesores_privado.calcular_retencion_desistimiento_v1((r->>'abonado')::numeric,(r->>'comisionPagada')::numeric,(p->>'tasa')::numeric,false)||jsonb_build_object('administrativosCalculados',0,'comisionNoCubierta',0,'administrativosNoCubiertos',0);
+ END IF;
+ r:=r||jsonb_build_object('aplicaRetencion',p_aplica);
  huella:=public.fn_crm_resumen_financiero_anulacion_v1(s.tipo_operacion::varchar,s.id_venta)->>'huella';
  IF huella IS NULL THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|No se pudo verificar la huella de cobros.'; END IF;
  INSERT INTO sgi_asesores_privado.anulaciones_retenciones_desglose(id_solicitud,version_propuesta,id_politica,id_contrato,huella_cobros,calculo,actor)
@@ -143,7 +147,12 @@ BEGIN
  SELECT * INTO d FROM sgi_asesores_privado.anulaciones_retenciones_desglose WHERE id_solicitud=NEW.id_solicitud AND version_propuesta=li.version_expediente;
  IF d.id_solicitud IS NULL OR d.id_politica IS DISTINCT FROM (p->>'idPolitica')::bigint OR d.id_contrato IS DISTINCT FROM (p->>'idContrato')::bigint OR d.huella_cobros IS DISTINCT FROM li.huella THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Se requiere propuesta desglosada vigente; devuelva a Finanzas.'; END IF;
  r:=public.sp_crm_previsualizar_retencion_v1(NEW.id_usuario_ejecucion,NEW.id_solicitud,OLD.version,d.id_politica);
- IF r->>'estado' IS DISTINCT FROM 'CALCULADA' OR (r-'versionExpediente'-'habilitada'-'nota') IS DISTINCT FROM d.calculo OR li.devolucion IS DISTINCT FROM (r->>'devolucionPropuesta')::numeric OR li.retencion IS DISTINCT FROM (r->>'retencionTotal')::numeric OR li.recibido IS DISTINCT FROM (r->>'abonado')::numeric OR li.moneda IS DISTINCT FROM r->>'moneda' THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió el cálculo de retenciones; devuelva a Finanzas.'; END IF;
+ IF r->>'estado' IS DISTINCT FROM 'CALCULADA' OR (d.calculo->>'aplicaRetencion') IS NULL THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|No se pudo revalidar la fuente del cálculo.'; END IF;
+ IF NOT (d.calculo->>'aplicaRetencion')::boolean THEN
+  r:=r||sgi_asesores_privado.calcular_retencion_desistimiento_v1((r->>'abonado')::numeric,(r->>'comisionPagada')::numeric,(p->>'tasa')::numeric,false)||jsonb_build_object('administrativosCalculados',0,'comisionNoCubierta',0,'administrativosNoCubiertos',0);
+ END IF;
+ r:=r||jsonb_build_object('aplicaRetencion',(d.calculo->>'aplicaRetencion')::boolean);
+ IF (r-'versionExpediente'-'habilitada'-'nota') IS DISTINCT FROM d.calculo OR li.devolucion IS DISTINCT FROM (r->>'devolucionPropuesta')::numeric OR li.retencion IS DISTINCT FROM (r->>'retencionTotal')::numeric OR li.recibido IS DISTINCT FROM (r->>'abonado')::numeric OR li.moneda IS DISTINCT FROM r->>'moneda' THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió el cálculo de retenciones; devuelva a Finanzas.'; END IF;
  SELECT * INTO legal FROM public.crm_anulaciones_revisiones WHERE id_solicitud=NEW.id_solicitud AND tipo_revision='LEGAL' ORDER BY fecha_revision DESC,id_revision DESC LIMIT 1;
  IF legal.resultado IS DISTINCT FROM 'CONFORME' OR legal.referencia_evidencia IS NULL OR legal.version_solicitud IS NULL OR legal.version_solicitud<li.version_expediente OR legal.fecha_revision IS NULL OR legal.fecha_revision<li.fecha OR legal.id_usuario_revisor IS NULL OR legal.id_usuario_revisor IN (li.id_revisor,NEW.id_usuario_ejecucion) THEN RAISE EXCEPTION 'REVISION_LEGAL_OBLIGATORIA|Legal debe revisar la propuesta desglosada y su procedencia contractual.'; END IF;
  RETURN NEW;
@@ -209,6 +218,6 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION sgi_asesores_privado.politica_retencion_contrato_v1(bigint),sgi_asesores_privado.guard_cierre_retencion_v1() FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
-REVOKE ALL ON FUNCTION public.sp_crm_politica_retencion_aprobar_v1(bigint,bigint,text),public.sp_crm_retencion_expediente_v2(bigint,bigint,integer,bigint),public.sp_crm_enviar_retencion_desglosada_v1(bigint,bigint,integer,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.sp_crm_politica_retencion_aprobar_v1(bigint,bigint,text),public.sp_crm_retencion_expediente_v2(bigint,bigint,integer,bigint),public.sp_crm_enviar_retencion_desglosada_v1(bigint,bigint,integer,text) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON FUNCTION public.sp_crm_politica_retencion_aprobar_v1(bigint,bigint,text),public.sp_crm_retencion_expediente_v2(bigint,bigint,integer,bigint),public.sp_crm_enviar_retencion_desglosada_v1(bigint,bigint,integer,boolean,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_politica_retencion_aprobar_v1(bigint,bigint,text),public.sp_crm_retencion_expediente_v2(bigint,bigint,integer,bigint),public.sp_crm_enviar_retencion_desglosada_v1(bigint,bigint,integer,boolean,text) TO sigi_app_user,sgi_backend_user;
 COMMIT;

@@ -24,7 +24,7 @@ public class PoliticaRetencionesController {
  private final JsonMapper mapper;
  private final CommercialMfaClient mfa;
  public record Aprobar(@NotNull @Positive Long idPolitica,@NotBlank @Size(min=40,max=1000) String sustento){}
- public record Enviar(@NotNull @Positive Integer version,@NotBlank @Size(min=40,max=2000) String sustento){}
+ public record Enviar(@NotNull @Positive Integer version,@NotNull Boolean aplica,@NotBlank @Size(min=40,max=2000) String sustento){}
  public record Borrador(@NotNull LocalDate desde,@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasa,@NotBlank @Size(min=40,max=1000) String sustento){}
  @GetMapping
  @PreAuthorize("hasAuthority('annulments.view') and (hasAuthority('annulments.approve') or hasAuthority('annulments.review_finance'))")
@@ -50,7 +50,7 @@ public class PoliticaRetencionesController {
  @PostMapping("/expedientes/{id}/enviar")
  @PreAuthorize("hasAuthority('annulments.view') and hasAuthority('annulments.review_finance') and !hasAuthority('annulments.approve') and !hasAuthority('annulments.reject')")
  public ResponseEntity<JsonNode> enviar(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody Enviar r){
-  return ejecutar("SELECT public.sp_crm_enviar_retencion_desglosada_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text))::text",AsesoresFundamentosController.actor(jwt),id,r.version(),r.sustento());
+  return ejecutar("SELECT public.sp_crm_enviar_retencion_desglosada_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS boolean),CAST(? AS text))::text",AsesoresFundamentosController.actor(jwt),id,r.version(),r.aplica(),r.sustento());
  }
  @GetMapping("/expedientes/{id}")
  @PreAuthorize("hasAuthority('annulments.view') and (hasAuthority('annulments.approve') or hasAuthority('annulments.review_finance') or hasAuthority('annulments.review_legal'))")
