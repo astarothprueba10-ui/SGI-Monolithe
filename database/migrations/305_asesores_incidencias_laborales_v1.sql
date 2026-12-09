@@ -86,7 +86,7 @@ DECLARE propio bigint; hoy date:=(now() AT TIME ZONE 'America/Lima')::date;
 BEGIN
  IF p_propio IS TRUE THEN propio:=sgi_asesores_privado.mi_asesor_asistencia(p_actor); ELSE PERFORM sgi_asesores_privado.exigir(p_actor,'advisors.labor_configure'); END IF;
  IF p_desde IS NULL OR p_hasta IS NULL OR NOT isfinite(p_desde) OR NOT isfinite(p_hasta) OR p_hasta<p_desde OR p_hasta-p_desde>62 OR p_hasta>hoy+62 THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Rango máximo de 63 días.'; END IF;
- RETURN jsonb_build_object('politicas',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.desde DESC) FROM sgi_asesores_privado.politicas_incidencias p),'[]'),
+ RETURN jsonb_build_object('politicas',coalesce((SELECT jsonb_agg(CASE WHEN propio IS NULL THEN to_jsonb(p) ELSE jsonb_build_object('id',p.id,'desde',p.desde,'tolerancia',p.tolerancia,'plazo',p.plazo) END ORDER BY p.desde DESC) FROM sgi_asesores_privado.politicas_incidencias p),'[]'),
  'asesores',coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id_asesor,'nombre',concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno)) ORDER BY p.nombres,a.id_asesor) FROM public.com_asesores a JOIN public.core_personas p USING(id_persona) JOIN public.cfg_tipos_asesor t USING(id_tipo_asesor) WHERE t.codigo='INTERNO' AND (propio IS NULL OR a.id_asesor=propio)),'[]'),
  'items',coalesce((SELECT jsonb_agg(x.r ORDER BY x.f DESC,x.a) FROM (SELECT a.id_asesor a,g::date f,sgi_asesores_privado.incidencia_estado(a.id_asesor,g::date) r FROM public.com_asesores a JOIN public.cfg_tipos_asesor t USING(id_tipo_asesor) CROSS JOIN generate_series(p_desde::timestamp,p_hasta::timestamp,interval '1 day') g WHERE t.codigo='INTERNO' AND (propio IS NULL OR a.id_asesor=propio)) x WHERE x.r IS NOT NULL),'[]'));
 END $$;

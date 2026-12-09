@@ -24,13 +24,13 @@ export function ReportesAsesoresPanel({inicial,modoExpediente=false}:{inicial?:n
  const [asesor,setAsesor]=useState(inicial?String(inicial):'TODOS'),[datos,setDatos]=useState<Reporte|null>(null),[catalogo,setCatalogo]=useState<Reporte['asesores']>([]),[rev,setRev]=useState(0),[error,setError]=useState(''),[exportando,setExportando]=useState(false),[seccion,setSeccion]=useState('ventas'),[pagina,setPagina]=useState(1);
  useEffect(()=>{const a=new AbortController();setDatos(null);setError('');setPagina(1);const dias=(Date.parse(hasta)-Date.parse(desde))/86400000;if(!desde||!hasta||!Number.isFinite(dias)||dias<0||dias>365||hasta>hoy()||fechaReferencia>hoy()&&periodoModo!=='RANGO'){setError('Seleccione fechas válidas; máximo 366 días y hasta hoy.');return;}
  void coreApi.get<Reporte>('/crm/asesores-fundamentos/reportes?desde='+encodeURIComponent(desde)+'&hasta='+encodeURIComponent(hasta)+(asesor==='TODOS'?'':'&idAsesor='+encodeURIComponent(asesor)),{cache:'no-store',signal:a.signal}).then(r=>{if(!a.signal.aborted){setDatos(r);setCatalogo(r.asesores);}}).catch(e=>{if(!a.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar el reporte.');});return()=>a.abort();},[desde,hasta,asesor,rev,fechaReferencia,periodoModo]);
- const elegibles=useMemo(()=>datos?.ventas.filter(v=>v.elegible===true&&dentro(v.firma,datos.desde,datos.hasta))??[],[datos]);
+ const elegibles=useMemo(()=>datos?.ventas.filter(v=>v.estado!=='ANULADA'&&v.elegible===true&&dentro(v.firma,datos.desde,datos.hasta))??[],[datos]);
  const generadas=datos?.comisiones.filter(c=>dentro(c.fecha,datos.desde,datos.hasta)&&c.estado!=='ANULADA')??[];
  const pagadas=datos?.comisiones.filter(c=>c.estado==='PAGADA'&&dentro(c.pagado,datos.desde,datos.hasta))??[];
  const seleccion=datos?.asesores.filter(a=>asesor==='TODOS'||String(a.id)===asesor)??[];
  const ranking=useMemo(()=>seleccion.map(a=>{const v=elegibles.filter(x=>x.idAsesor===a.id);return {a,count:new Set(v.map(x=>x.id)).size,importe:sumas(v,'atribuido')};}).sort((a,b)=>b.count-a.count||a.a.nombre.localeCompare(b.a.nombre)),[seleccion,elegibles]);
  const s=datos?permitidas(datos).find(s=>s.key===seccion)??permitidas(datos)[0]:undefined;
- const rows=datos&&s?datos[s.key]:[];const paginas=Math.max(1,Math.ceil(rows.length/20));
+ const rows=datos&&s?(datos[s.key]??[]):[];const paginas=Math.max(1,Math.ceil(rows.length/20));
  async function excel(){if(!datos||exportando)return;setExportando(true);setError('');try{await exportarAsesores(datos,asesor);}catch(e){setError(e instanceof Error?e.message:'No se pudo exportar.');}finally{setExportando(false);}}
  async function pdf(l:Registro){if(!datos||exportando)return;setExportando(true);setError('');try{await exportarLiquidacionPdf(datos,l);}catch(e){setError(e instanceof Error?e.message:'No se pudo generar el PDF.');}finally{setExportando(false);}}
  const monedas=[...new Set((datos?.comisiones??[]).map(c=>String(c.moneda)))];
