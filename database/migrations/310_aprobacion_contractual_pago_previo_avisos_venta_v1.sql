@@ -352,15 +352,18 @@ BEGIN
         v_programado:=public.fn_fin_simular_frances_politica_v1(
           v_precio_base,v_reserva_base,v_inicial_adicional+v_reserva_base,
           v_num_cuotas,v_id_politica,p_fecha_firma);
+        -- El simulador de políticas devuelve 'cuotas'; el generador legado devuelve 'items'.
+        v_programado:=v_programado||jsonb_build_object('items',v_programado->'cuotas');
       ELSE
         v_programado:=public.fn_crm_generar_cronograma_frances_v2(
           v_precio_base,v_reserva_base,v_inicial_adicional,
           v_num_cuotas,p_fecha_firma);
       END IF;
-      IF (v_programado->>'capitalFinanciado')::numeric<>v_capital
-         OR (v_programado->>'interesTotal')::numeric<>COALESCE(v_interes_previsto,0)
-         OR (v_programado->>'fechaPrimeraCuota')::date<>v_primer_vencimiento
-         OR jsonb_array_length(v_programado->'items')<>v_num_cuotas
+      IF (v_programado->>'capitalFinanciado')::numeric IS DISTINCT FROM v_capital
+         OR (v_programado->>'interesTotal')::numeric IS DISTINCT FROM COALESCE(v_interes_previsto,0)
+         OR (v_programado->>'fechaPrimeraCuota')::date IS DISTINCT FROM v_primer_vencimiento
+         OR jsonb_typeof(v_programado->'items') IS DISTINCT FROM 'array'
+         OR jsonb_array_length(v_programado->'items') IS DISTINCT FROM v_num_cuotas
       THEN
         RAISE EXCEPTION 'PLAN_INCONSISTENTE|Cronograma definitivo distinto al plan firmado.';
       END IF;
