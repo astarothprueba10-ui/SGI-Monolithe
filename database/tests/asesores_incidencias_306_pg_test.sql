@@ -1,9 +1,11 @@
 \set ON_ERROR_STOP on
 BEGIN;
 DO $test$
-DECLARE x jsonb;y jsonb;v integer;j bigint;f date:='2025-02-03';q date:='2025-02-01';m text:='Sustento de evaluación laboral sintética';hoy date:=(now() AT TIME ZONE 'America/Lima')::date;
+DECLARE x jsonb;y jsonb;v integer;j bigint;f date;q date;m text:='Sustento de evaluación laboral sintética';hoy date:=(now() AT TIME ZONE 'America/Lima')::date;
 BEGIN
  IF current_database()<>'monolithe_asesores_ci' THEN RAISE EXCEPTION 'Solo base desechable'; END IF;
+ q:=(date_trunc('month',hoy::timestamp)-interval '1 month')::date;
+ f:=q+((8-extract(isodow FROM q)::integer)%7);
  x:=sgi_asesores_privado.preliquidar(10,q);
  IF x ? 'revisionLaboral' THEN RAISE EXCEPTION 'Sin política se alteró quincena histórica';END IF;
  BEGIN PERFORM public.sp_asesores_incidencia_politica_v1(2,hoy+1,10,5,m);RAISE EXCEPTION 'RRHH pudo configurar política';EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_DENEGADO|%' THEN RAISE; END IF;END;

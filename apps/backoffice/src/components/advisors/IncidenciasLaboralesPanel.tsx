@@ -13,7 +13,7 @@ const ruta='/crm/asesores-fundamentos/incidencias';
 const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const mover=(dia:string,n:number)=>{const d=new Date(dia+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const tipos:Record<string,string>={REVISION:'Revisión general',TARDANZA:'Tardanza',SALIDA_ANTICIPADA:'Salida anticipada',INASISTENCIA:'Inasistencia',MARCACION_INCOMPLETA:'Marcación incompleta',MARCACION_INCONSISTENTE:'Marcaciones incompatibles',PERMISO:'Permiso',DESCANSO_MEDICO:'Descanso médico',CAMPO:'Trabajo de campo',VACACIONES:'Vacaciones',FERIADO:'Feriado',HORAS_ADICIONALES:'Permanencia adicional',RECTIFICACION:'Rectificación',SIN_JORNADA:'Sin jornada',HORARIO_SIN_HORAS:'Horario sin horas definidas',SIN_AJUSTE:'Sin ajuste económico',FALTA_INJUSTIFICADA:'Falta injustificada'};
-const txt=(v:string|null)=>v?(tipos[v]??v.replaceAll('_',' ')):'—';
+const txt=(v:string|null)=>v?(tipos[v]??v.replace(/_/g,' ')):'—';
 const hora=(v:string|null|undefined)=>v?new Date(v).toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit'}):'—';
 export function IncidenciasLaboralesPanel({propio=false,permitePolitica=false}:{propio?:boolean;permitePolitica?:boolean}){
  const [desde,setDesde]=useState(()=>mover(hoy(),-14)),[hasta,setHasta]=useState(hoy),[rev,setRev]=useState(0),[datos,setDatos]=useState<Datos|null>(null),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[busy,setBusy]=useState(false),[buscar,setBuscar]=useState(''),[estado,setEstado]=useState('TODOS'),[pagina,setPagina]=useState(1);
