@@ -237,6 +237,12 @@ public class EmailService {
         case "IMPORTACION" -> "Confirmar importación inicial";
         case "PUBLICACION" -> "Publicar configuración inicial";
         case "ETAPAS" -> "Modificar etapas comerciales";
+        case "ASESOR_POLITICA" -> "Modificar política económica de asesores";
+        case "ASESOR_LABORAL" -> "Registrar condiciones económicas del asesor";
+        case "ASESOR_ALTA" -> "Registrar asesor externo";
+        case "ASESOR_TASAS" -> "Modificar tasas del asesor";
+        case "ASESOR_APROBAR" -> "Aprobar comisión";
+        case "ASESOR_REGULARIZAR" -> "Regularizar comisión histórica";
         default -> "Confirmación comercial";
       };
       if(!codigo.matches("[0-9]{6}"))throw new IllegalArgumentException("Código inválido");

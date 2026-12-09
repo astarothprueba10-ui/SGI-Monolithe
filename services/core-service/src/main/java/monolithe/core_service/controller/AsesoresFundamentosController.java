@@ -2,6 +2,10 @@ package monolithe.core_service.controller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.*;
+import monolithe.core_service.service.CommercialMfaClient;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
@@ -22,16 +26,46 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class AsesoresFundamentosController {
     private final AsesoresFundamentosService servicio;
-    public record Tasas(@NotNull LocalDate desde,
+    private final CommercialMfaClient mfa;
+    private final JsonMapper mapper;
+    public record Tasas(Long idAsesor,@NotNull LocalDate desde,
         @NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
         @NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
         @NotBlank @Size(min=5,max=500) String motivo) {}
-    public record Laboral(@NotNull LocalDate desde,
+    public record Laboral(@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,
         @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal sueldo,
         @NotNull @Positive Integer idMoneda,@NotNull @Positive Long idHorario,
+        @NotBlank @Pattern(regexp="INTERNO") String tipo,
+        @NotBlank @Pattern(regexp="GENERAL|PERSONALIZADA|SUELDO_FIJO") String esquema,
+        @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
+        @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
         @NotBlank @Size(min=5,max=500) String motivo) {}
     public record AltaExterna(@NotNull @Positive Long idPersona,
         @NotBlank @Size(max=300) String nombre,@NotBlank @Size(min=5,max=500) String motivo) {}
+
+    public record Inicio(@NotBlank String accion,@NotNull JsonNode datos){}
+    public record Codigo(@NotNull UUID challengeId,@NotBlank @Pattern(regexp="[0-9]{6}") String codigo){}
+    public record Comision(@NotNull @Positive Long idComision){}
+    public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=5,max=500) String motivo){}
+    @PostMapping("/mfa/iniciar")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
+    public Map<String,Object> iniciar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Inicio r){
+        Object datos;
+        try {
+            datos=switch(r.accion()){
+                case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
+                case "ASESOR_LABORAL" -> mapper.treeToValue(r.datos(),Laboral.class);
+                case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
+                case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
+                case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
+                default -> throw new IllegalArgumentException();
+            };
+        }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
+        return mfa.iniciar(jwt,0,r.accion(),datos);
+    }
+    @PostMapping("/mfa/verificar")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
+    public Map<String,Object> verificar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Codigo r){return mfa.verificar(jwt,r.challengeId(),r.codigo());}
 
     @GetMapping
     @PreAuthorize("hasAuthority('advisors.conditions_view')")
@@ -40,22 +74,29 @@ public class AsesoresFundamentosController {
     }
     @PostMapping("/politicas")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
-    public ResponseEntity<JsonNode> politica(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Tasas r) {
+    public ResponseEntity<JsonNode> politica(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Tasas r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        if(r.idAsesor()!=null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"La política es general.");
+        mfa.exigir(jwt,0,"ASESOR_POLITICA",r,token);
         return privada(servicio.politica(actor(jwt),r.desde(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
     }
     @PostMapping("/{id}/laboral")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
-    public ResponseEntity<JsonNode> laboral(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody Laboral r) {
-        return privada(servicio.laboral(actor(jwt),id,r.desde(),r.sueldo(),r.idMoneda(),r.idHorario(),r.motivo()));
+    public ResponseEntity<JsonNode> laboral(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody Laboral r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
+        mfa.exigir(jwt,0,"ASESOR_LABORAL",r,token);
+        return privada(servicio.laboral(actor(jwt),id,r.desde(),r.sueldo(),r.idMoneda(),r.idHorario(),r.esquema(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
     }
     @PostMapping("/externos")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
-    public ResponseEntity<JsonNode> externo(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody AltaExterna r) {
+    public ResponseEntity<JsonNode> externo(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody AltaExterna r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        mfa.exigir(jwt,0,"ASESOR_ALTA",r,token);
         return privada(servicio.altaExterna(actor(jwt),r.idPersona(),r.nombre(),r.motivo()));
     }
     @PostMapping("/{id}/externo")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
-    public ResponseEntity<JsonNode> tasasExternas(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody Tasas r) {
+    public ResponseEntity<JsonNode> tasasExternas(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody Tasas r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
+        mfa.exigir(jwt,0,"ASESOR_TASAS",r,token);
         return privada(servicio.externo(actor(jwt),id,r.desde(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){

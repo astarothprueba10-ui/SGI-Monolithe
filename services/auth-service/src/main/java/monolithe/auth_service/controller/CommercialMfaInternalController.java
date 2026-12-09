@@ -15,7 +15,7 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/auth/internal/commercial-mfa")
-@PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('projects.view') and hasAuthority('projects.edit') and hasAuthority('lots.edit')")
+@PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
 public class CommercialMfaInternalController {
     private final CommercialMfaService service;
     private final String key;
@@ -24,9 +24,9 @@ public class CommercialMfaInternalController {
         if(key.isBlank()||provided==null||!MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),provided.getBytes(StandardCharsets.UTF_8)))
             throw new monolithe.auth_service.exception.MfaFlowException(HttpStatus.FORBIDDEN,"Servicio interno no autorizado.");
     }
-    public record Inicio(@Positive long proyecto,@NotBlank String accion,@Pattern(regexp="[a-f0-9]{64}") @NotNull String huella){}
+    public record Inicio(@PositiveOrZero long proyecto,@NotBlank String accion,@Pattern(regexp="[a-f0-9]{64}") @NotNull String huella){}
     public record Verificar(@NotNull UUID challengeId,@NotBlank @Size(max=6) String codigo){}
-    public record Consumo(@Positive long proyecto,@NotBlank String accion,@NotBlank String huella,@NotBlank @Size(max=100) String approvalToken){}
+    public record Consumo(@PositiveOrZero long proyecto,@NotBlank String accion,@NotBlank String huella,@NotBlank @Size(max=100) String approvalToken){}
     @PostMapping("/start")
     public Map<String,Object> iniciar(@RequestHeader(value="X-Internal-Service-Key",required=false) String key,@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Inicio r){
         autorizar(key);return service.iniciar(jwt,r.proyecto(),r.accion(),r.huella());
