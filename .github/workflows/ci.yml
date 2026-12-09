@@ -156,6 +156,9 @@ jobs:
       - name: Probar contraseña, invitación, vinculación y recuperación MFA
         working-directory: tests/responsive
         run: npx playwright test --config=mfaLogin.config.ts
+      - name: Probar horarios AM/PM y jornadas de asesores en navegador
+        working-directory: tests/responsive
+        run: npx playwright test --config=horariosAsesores.config.ts
 
   backend-validation:
     name: Backend Java Services Compile
