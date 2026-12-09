@@ -1,5 +1,5 @@
 -- Base desechable para probar las jornadas, sin registros reales.
-DO $ DECLARE n text; BEGIN FOREACH n IN ARRAY ARRAY['anon','authenticated','sigi_app_user','sgi_backend_user','service_role'] LOOP IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=n) THEN EXECUTE format('CREATE ROLE %I',n); END IF; END LOOP; END $;
+DO $$ DECLARE n text; BEGIN FOREACH n IN ARRAY ARRAY['anon','authenticated','sigi_app_user','sgi_backend_user','service_role'] LOOP IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=n) THEN EXECUTE format('CREATE ROLE %I',n); END IF; END LOOP; END $$;
 CREATE SCHEMA sgi_asesores_privado;
 CREATE TABLE public.seg_usuarios(id_usuario bigint PRIMARY KEY);
 CREATE TABLE public.cfg_tipos_asesor(id_tipo_asesor bigint PRIMARY KEY,codigo text);
