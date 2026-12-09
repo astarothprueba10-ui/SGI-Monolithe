@@ -114,6 +114,8 @@ public class AsesoresFundamentosService {
     public JsonNode qr(long actor,long sede,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_qr_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,sede,lat,lon,precision);}
     @Transactional
     public JsonNode marcar(long actor,String codigo,String tipo,BigDecimal lat,BigDecimal lon,BigDecimal precision){return consultar("SELECT public.sp_asesores_marcar_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS numeric))::text",actor,codigo,tipo,lat,lon,precision);}
+    @Transactional
+    public JsonNode validarMarcaciones(long actor,long asesor,LocalDate fecha,String estado,String motivo){return consultar("SELECT public.sp_asesores_validar_marcaciones_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,asesor,fecha,estado,motivo);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

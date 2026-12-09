@@ -121,7 +121,7 @@ export const NAV_GROUPS: NavGroup[] = [
   label: 'Personas',
   items: [
   {
-    label: 'Marcar asistencia', to: '/mi-asistencia', icon: ClockIcon, module: 'advisors', permission: 'advisors.attendance_self'
+    label: 'Marcar asistencia', to: '/mi-asistencia', icon: ClockIcon, module: 'advisors', permission: 'advisors.attendance_self', allowedRoles: ['Asesor']
   },
   {
     label: 'Asesores',

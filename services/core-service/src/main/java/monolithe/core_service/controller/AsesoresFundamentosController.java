@@ -278,7 +278,7 @@ public class AsesoresFundamentosController {
     @PreAuthorize("hasAuthority('advisors.labor_configure') or hasAuthority('advisors.commercial_configure') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
     public ResponseEntity<JsonNode> avisos(@AuthenticationPrincipal Jwt jwt){return privada(servicio.avisos(actor(jwt)));}
     @GetMapping("/marcaciones/mias")
-    @PreAuthorize("hasAuthority('advisors.attendance_self')")
+    @PreAuthorize("hasAuthority('ROLE_ASESOR') and hasAuthority('advisors.attendance_self')")
     public ResponseEntity<JsonNode> miAsistencia(@AuthenticationPrincipal Jwt jwt){return privada(servicio.miAsistencia(actor(jwt)));}
     @GetMapping("/marcaciones/control")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
@@ -293,8 +293,14 @@ public class AsesoresFundamentosController {
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
     public ResponseEntity<JsonNode> qr(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody QrAsistencia r){return privada(servicio.qr(actor(jwt),r.idSede(),r.lat(),r.lon(),r.precision()));}
     @PostMapping("/marcaciones/marcar")
-    @PreAuthorize("hasAuthority('advisors.attendance_self')")
+    @PreAuthorize("hasAuthority('ROLE_ASESOR') and hasAuthority('advisors.attendance_self')")
     public ResponseEntity<JsonNode> marcar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Marcacion r){return privada(servicio.marcar(actor(jwt),r.codigo(),r.tipo(),r.lat(),r.lon(),r.precision()));}
+    @PostMapping("/marcaciones/validar")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> validarMarcaciones(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Asistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_ASISTENCIA",r,token);
+        return privada(servicio.validarMarcaciones(actor(jwt),r.idAsesor(),r.fecha(),r.estado(),r.motivo()));
+    }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);
     }
