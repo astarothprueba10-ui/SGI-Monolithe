@@ -39,3 +39,19 @@ test('rechaza vacíos, hora anterior, medianoche cruzada, descanso inválido y l
  assert.equal(errorHorario({entrada:'00:00',salida:'12:00',pausa:'0'}),null);
  assert.equal(errorHorario({entrada:'08:00',salida:'08:01',pausa:'0'}),null);
 });
+
+test('recupera horario global por modalidad y protege referencias individuales o antiguas',()=>{
+ const {jornadaReferencia,referenciasGlobales}=require('../src/utils/horarioAsesores.ts');
+ const j={id:1,desde:'2026-12-01',idCondicion:3,origen:'GLOBAL',divisor:30,minutos:[480,480,480,480,480,0,0],entradas:[510,510,510,510,510,-1,-1],salidas:[1050,1050,1050,1050,1050,-1,-1],pausas:[60,60,60,60,60,0,0]};
+ const individual={...j,id:2,desde:'2026-12-05',origen:'INDIVIDUAL'};
+ const otro={...j,id:3,idCondicion:4,divisor:25};
+ const a={idCondicion:3,horario:'Completo',jornadas:[individual,j]};
+ const b={idCondicion:4,horario:'Medio',jornadas:[otro]};
+ assert.equal(jornadaReferencia(a).id,2);
+ assert.equal(jornadaReferencia({...a,idCondicion:99}),undefined);
+ assert.deepEqual(referenciasGlobales([a,b],'Completo','2026-12-09').map(j=>j.id),[1]);
+ assert.deepEqual(referenciasGlobales([a,b],'Medio','2026-12-09').map(j=>j.id),[3]);
+ assert.equal(referenciasGlobales([a,b],'','2026-12-09').length,2);
+ assert.equal(referenciasGlobales([a,{...a,jornadas:[{...j,id:4}]}],'','2026-12-09').length,1);
+ assert.equal(referenciasGlobales([a],'','2026-11-30').length,0);
+});

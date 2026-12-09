@@ -58,3 +58,22 @@ export function resumenSemana(dias:Dia[]){
  const error=incompletos?'Completa o corrige los horarios de los días laborables.':total<=0?'Selecciona al menos un día laborable.':total>2880?'La jornada supera el máximo de 48 horas semanales.':null;
  return {minutos,total,incompletos,error};
 }
+
+export type JornadaGuardada=JornadaPrevia&{id:number;desde:string;idCondicion:number;divisor:number;origen?:'GLOBAL'|'INDIVIDUAL'};
+export type AsesorHorario<J extends JornadaGuardada=JornadaGuardada>={idCondicion:number|null;horario:string|null;jornadas:J[]};
+/** No reutilizar una jornada de otra condición laboral ni confundir una excepción con el horario común. */
+export function jornadaReferencia<J extends JornadaGuardada>(asesor:AsesorHorario<J>|undefined):J|undefined{
+ return asesor?.jornadas.filter(j=>j.idCondicion===asesor.idCondicion).sort((a,b)=>b.desde.localeCompare(a.desde)||b.id-a.id)[0];
+}
+export function referenciasGlobales<J extends JornadaGuardada>(asesores:AsesorHorario<J>[],modalidad:string,hoy:string):J[]{
+ const porHorario=new Map<string,J>();
+ for(const a of asesores){
+  if(!a.idCondicion||(modalidad&&a.horario!==modalidad))continue;
+  const j=a.jornadas.filter(j=>j.idCondicion===a.idCondicion&&j.origen==='GLOBAL'&&j.desde<=hoy).sort((a,b)=>b.desde.localeCompare(a.desde)||b.id-a.id)[0];
+  if(!j)continue;
+  const clave=JSON.stringify([j.minutos,j.entradas,j.salidas,j.pausas,j.divisor]);
+  const previa=porHorario.get(clave);
+  if(!previa||j.desde>previa.desde||(j.desde===previa.desde&&j.id>previa.id))porHorario.set(clave,j);
+ }
+ return [...porHorario.values()].sort((a,b)=>b.desde.localeCompare(a.desde)||b.id-a.id);
+}

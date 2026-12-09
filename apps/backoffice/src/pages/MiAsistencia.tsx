@@ -14,10 +14,27 @@ export type Marca={id:number;fecha:string;tipo:'ENTRADA'|'SALIDA';hora:string;se
 type Datos={fecha:string;minutos:number|null;entradaProgramada?:number|null;salidaProgramada?:number|null;pausaProgramada?:number|null;marcaciones:Marca[]};
 export const horaLima=(s:string)=>new Date(s).toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
 export const diaLima=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-export function gps(estricto=true):Promise<Gps>{
+export type OpcionesGps={maxPrecision?:number;signal?:AbortSignal;onReading?:(p:Gps)=>void};
+export function gps({maxPrecision=80,signal,onReading}:OpcionesGps={}):Promise<Gps>{
  return new Promise((resolve,reject)=>{
   if(!window.isSecureContext||!navigator.geolocation){reject(new Error('La ubicación requiere HTTPS y un dispositivo compatible.'));return;}
-  navigator.geolocation.getCurrentPosition(p=>{const {latitude,longitude,accuracy}=p.coords;if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||(estricto&&accuracy>80)){reject(new Error('Precisión insuficiente ('+Math.round(accuracy)+' m). Acércate a una zona abierta y vuelve a intentarlo.'));return;}resolve({lat:latitude,lon:longitude,precision:Math.max(1,accuracy)});},e=>reject(new Error(e.code===1?'Autoriza el permiso de ubicación al marcar.':'No se pudo obtener una ubicación precisa. Inténtalo nuevamente.')),{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+  if(signal?.aborted){reject(new Error('Captura cancelada.'));return;}
+  const geo=navigator.geolocation;let mejor:Gps|undefined,watch:number|undefined,timer:number|undefined,fin=false;
+  function limpiar(){if(watch!==undefined)geo.clearWatch(watch);if(timer!==undefined)window.clearTimeout(timer);signal?.removeEventListener('abort',cancelar);}
+  function terminar(error?:Error,p?:Gps){if(fin)return;fin=true;limpiar();if(error)reject(error);else if(p)resolve(p);}
+  function cancelar(){terminar(new Error('Captura cancelada.'));}
+  function agotar(){terminar(new Error(mejor?'Precisión insuficiente (±'+Math.round(mejor.precision)+' m; máximo '+maxPrecision+' m).':'No se pudo obtener una ubicación precisa. Verifica los permisos y activa la ubicación del dispositivo.'));}
+  signal?.addEventListener('abort',cancelar,{once:true});
+  timer=window.setTimeout(agotar,12000);
+  try{watch=geo.watchPosition(p=>{
+    if(fin)return;const {latitude,longitude,accuracy}=p.coords;
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||accuracy<0||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
+    const pos={lat:latitude,lon:longitude,precision:Math.max(1,accuracy)};
+    if(!mejor||pos.precision<mejor.precision){mejor=pos;onReading?.(pos);}
+    if(pos.precision<=maxPrecision)terminar(undefined,pos);
+   },e=>{if(e.code===1)terminar(new Error('Autoriza el permiso de ubicación precisa en el navegador y en el dispositivo.'));},{enableHighAccuracy:true,maximumAge:0,timeout:12000});
+   if(fin&&watch!==undefined)geo.clearWatch(watch);
+  }catch(e){terminar(e instanceof Error?e:new Error('No se pudo iniciar la captura GPS.'));}
  });
 }
 const horaProgramada=mostrarHora;

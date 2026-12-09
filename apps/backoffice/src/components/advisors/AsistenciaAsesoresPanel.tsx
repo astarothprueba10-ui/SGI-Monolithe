@@ -2,7 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {CalendarDays,Clock,RefreshCw,Search} from 'lucide-react';
 import {ControlMarcacionesPanel} from './ControlMarcacionesPanel';
 import {SelectorHora} from './SelectorHora';
-import {aMin,mostrarHora,errorHorario,horarioInicial,semanaInicial,aplicarBase,resumenSemana,type Dia} from '../../utils/horarioAsesores';
+import {aMin,mostrarHora,errorHorario,horarioInicial,semanaInicial,aplicarBase,resumenSemana,jornadaReferencia,referenciasGlobales,type Dia} from '../../utils/horarioAsesores';
 import {Card} from '../ui/Card';
 import {Button} from '../ui/Button';
 import {coreApi} from '../../lib/apiClient';
@@ -24,8 +24,10 @@ const fecha=(s:string)=>s.split('-').reverse().join('/');
 const horas=(n:number)=>Math.floor(n/60)+' h '+n%60+' min';
 function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jornada'|'global'|'decidir';asesor?:Asesor;asesores:Asesor[];registro?:Registro;onCancelar:()=>void;onGuardado:(mensaje?:string)=>void}){
  const global=tipo==='global',configura=tipo!=='decidir';
- const inicial=horarioInicial(asesor?.jornadas[0]);
- const [modalidad,setModalidad]=useState(''),[excluidos,setExcluidos]=useState<number[]>([]),[dia,setDia]=useState(hoy),[diasConfig,setDiasConfig]=useState<Dia[]>(()=>semanaInicial(asesor?.jornadas[0])),[entrada,setEntrada]=useState(inicial.entrada),[salida,setSalida]=useState(inicial.salida),[pausa,setPausa]=useState(inicial.pausa),[divisor,setDivisor]=useState(asesor?.jornadas[0]?String(asesor.jornadas[0].divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const opcionesIniciales=global?referenciasGlobales(asesores,'',hoy()):[];
+ const referenciaInicial=global?(opcionesIniciales.length===1?opcionesIniciales[0]:undefined):jornadaReferencia(asesor);
+ const inicial=horarioInicial(referenciaInicial);
+ const [modalidad,setModalidad]=useState(''),[excluidos,setExcluidos]=useState<number[]>([]),[dia,setDia]=useState(()=>referenciaInicial&&referenciaInicial.desde>hoy()?referenciaInicial.desde:hoy()),[referenciaId,setReferenciaId]=useState<number|null>(referenciaInicial?.id??null),[diasConfig,setDiasConfig]=useState<Dia[]>(()=>semanaInicial(referenciaInicial)),[entrada,setEntrada]=useState(inicial.entrada),[salida,setSalida]=useState(inicial.salida),[pausa,setPausa]=useState(inicial.pausa),[divisor,setDivisor]=useState(referenciaInicial?String(referenciaInicial.divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const patron={entrada,salida,pausa},errorBase=errorHorario(patron);
  const semana=aplicarBase(diasConfig,patron);
  const {minutos:mins,total,incompletos,error:errorSemana}=resumenSemana(semana),semanaValida=!errorSemana;
@@ -36,12 +38,20 @@ function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jor
  const elegirDias=(n:number)=>setDiasConfig(prev=>prev.map((d,i)=>({...d,activo:i<n})));
  function aplicar(){if(!errorBase)setDiasConfig(prev=>prev.map(d=>d.activo?{...d,personalizado:false}:d));}
  const modalidades=[...new Set(asesores.map(x=>x.horario).filter((x):x is string=>!!x))].sort();
+ const referencias=global?referenciasGlobales(asesores,modalidad,hoy()):[];
+ const referencia=global?referencias.find(j=>j.id===referenciaId):referenciaInicial;
+ function cargarReferencia(j?:Jornada){
+  const base=horarioInicial(j);setReferenciaId(j?.id??null);setDiasConfig(semanaInicial(j));setEntrada(base.entrada);setSalida(base.salida);setPausa(base.pausa);setDivisor(j?String(j.divisor):'');setMotivo('');setError('');
+ }
+ function cambiarModalidad(m:string){
+  setModalidad(m);setExcluidos([]);const opciones=referenciasGlobales(asesores,m,hoy());cargarReferencia(opciones.length===1?opciones[0]:undefined);
+ }
  const grupo=asesores.filter(x=>!modalidad||x.horario===modalidad);
  const motivoExclusion=(x:Asesor)=>!x.idCondicion?'Sin condición laboral vigente':x.jornadas.some(j=>j.desde>dia)?'Tiene una jornada futura':x.jornadas.find(j=>j.desde<=dia)?.origen!=='GLOBAL'&&x.jornadas.some(j=>j.desde<=dia)?'Horario individual protegido':null;
  const elegibles=grupo.filter(x=>!motivoExclusion(x));
  const destino=elegibles.filter(x=>!excluidos.includes(x.id));
  const modalidadesDestino=new Set(destino.map(x=>x.horario)).size;
- const datosValidos=!configura||(semanaValida&&divisorValido&&dia>=hoy()&&(!global?!!asesor?.id:destino.length>0&&destino.length<=500));
+ const datosValidos=!configura||(semanaValida&&divisorValido&&dia>=hoy()&&(!global?!!asesor?.id:destino.length>0&&destino.length<=500&&(referencias.length<=1||referenciaId!==null)));
  const opciones:Estado[]=tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?['JUSTIFICADA','INJUSTIFICADA','PRESENTE','EXCLUIDA']:['PRESENTE','FALTA_PENDIENTE','EXCLUIDA'];
  async function guardar(e:FormEvent){
   e.preventDefault();if(busy||!datosValidos||motivo.trim().length<10||motivo.trim().length>500)return;setBusy(true);setError('');
@@ -58,13 +68,16 @@ function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jor
   {configura&&<label className="block text-xs font-medium">Fecha de vigencia<input type="date" className={campo} required value={dia} min={hoy()} onChange={e=>setDia(e.target.value)}/></label>}
   {global&&<div className="space-y-3 rounded-xl border border-brand-100 bg-white p-4">
    <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="font-semibold">Asesores destinatarios</h4><p className="text-xs text-brand-600">El horario se aplica en una sola operación. Las jornadas individuales se conservan.</p></div><span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold">{destino.length} seleccionados</span></div>
-   <label className="block text-xs font-medium">Modalidad<select className={campo} value={modalidad} onChange={e=>{setModalidad(e.target.value);setExcluidos([]);}}><option value="">Todos los asesores internos</option>{modalidades.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+   <label className="block text-xs font-medium">Modalidad<select className={campo} value={modalidad} onChange={e=>cambiarModalidad(e.target.value)}><option value="">Todos los asesores internos</option>{modalidades.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+   <p className="text-xs text-brand-500">Al cambiar de modalidad se carga el horario guardado del grupo y se reemplaza el borrador actual.</p>
+   {referencias.length>1&&<label className="block text-xs font-medium">Horario guardado de referencia<select className={campo} value={referenciaId??''} onChange={e=>cargarReferencia(referencias.find(j=>j.id===Number(e.target.value)))}><option value="">Selecciona el horario que deseas utilizar</option>{referencias.map(j=>{const h=horarioInicial(j);return <option key={j.id} value={j.id}>{mostrarHora(aMin(h.entrada))} – {mostrarHora(aMin(h.salida))} · {horas(j.minutos.reduce((a,b)=>a+b,0))} semanales · divisor {j.divisor} · desde {fecha(j.desde)} · #{j.id}</option>})}</select><span className="mt-1 block text-xs text-amber-800">Existen distintos horarios generales. Selecciona una modalidad o una referencia; solo se actualizarán los destinatarios seleccionados.</span></label>}
    <div className="flex flex-wrap gap-2"><Button type="button" onClick={()=>setExcluidos([])}>Seleccionar elegibles</Button><Button type="button" onClick={()=>setExcluidos(elegibles.map(x=>x.id))}>Limpiar selección</Button></div>
    <div className="max-h-48 divide-y divide-brand-100 overflow-y-auto rounded-lg border border-brand-100">{grupo.map(x=>{const motivo=motivoExclusion(x);return <label key={x.id} className="flex items-center gap-3 p-2 text-sm"><input type="checkbox" disabled={!!motivo} checked={!motivo&&!excluidos.includes(x.id)} onChange={e=>setExcluidos(prev=>e.target.checked?prev.filter(id=>id!==x.id):[...prev,x.id])}/><div className="min-w-0 flex-1"><p className="font-medium">{x.nombre}</p><p className="text-xs text-brand-500">{x.codigo} · {x.horario??'Sin modalidad'}</p></div>{motivo&&<span className="text-xs text-amber-800">{motivo}</span>}</label>})}{!grupo.length&&<p className="p-3 text-sm text-brand-500">No hay asesores en esta modalidad.</p>}</div>
    {modalidadesDestino>1&&<p className="text-sm text-amber-800">Se aplicarán las mismas horas y divisor a distintas modalidades. Verifica que sean compatibles con sus condiciones laborales.</p>}
    <p className="text-xs text-brand-600">Los cambios con marcaciones o asistencia registrada se rechazan sin aplicar cambios parciales. Puedes elegir otra fecha o excluir al asesor afectado.</p>
   </div>}
   {configura?<>
+   {referencia&&<div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800"><p className="font-semibold">Horario guardado cargado</p><p>Vigencia original: {fecha(referencia.desde)} · {referencia.origen==='GLOBAL'?'General':'Individual'}. Modifica lo necesario y registra un nuevo sustento. La fecha de vigencia de los cambios no puede ser retroactiva.</p><Button className="mt-2" type="button" size="sm" onClick={()=>cargarReferencia(referencia)}>Restablecer horario guardado</Button></div>}
    <div className="rounded-xl border border-brand-100 bg-white p-4">
     <p className="text-xs font-semibold uppercase tracking-wide text-brand-500">Horario base · {global?(modalidad||'Todas las modalidades'):(asesor?.horario??'Sin condición vigente')}</p>
     <p className="mt-1 text-sm text-brand-600">Selecciona horas, minutos y AM/PM. El horario base se aplica automáticamente a los días laborables; puedes personalizar cada día sin afectar los demás. Ambas marcaciones son necesarias.</p>
