@@ -23,6 +23,8 @@ export interface CommissionSettlement {
   origin?:string|null;
   approvedBy?:string|null;
   blocked?:boolean;
+  settlementId?:number|null;
+  settlementStatus?:string|null;
   cancellationId?:number|null;
   cancellationStatus?:string|null;
   recoveryStatus?:string|null;
@@ -62,6 +64,8 @@ type CommissionRow = {
   origen?:string|null;
   aprobado_por?:string|null;
   bloqueada?:boolean;
+  id_liquidacion?:number|null;
+  estado_liquidacion?:string|null;
   id_solicitud_anulacion?:number|null;
   estado_anulacion?:string|null;
   estado_recuperacion?:string|null;
@@ -90,6 +94,8 @@ function mapSettlements(data:CommissionRow[]):CommissionSettlement[] {
       origin:row.origen,
       approvedBy:row.aprobado_por,
       blocked:row.bloqueada,
+      settlementId:row.id_liquidacion,
+      settlementStatus:row.estado_liquidacion,
       cancellationId:row.id_solicitud_anulacion,
       cancellationStatus:row.estado_anulacion,
       recoveryStatus:row.estado_recuperacion,

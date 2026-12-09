@@ -80,7 +80,7 @@ export function Advisors() {
     return grupos.size?[...grupos.entries()].map(([moneda,valor])=>formatMonto(valor,moneda)).join(' · '):currency(0);
   };
   const totalCommissions=totalPorMoneda(settlements.filter(x=>x.status!=='Anulada'));
-  const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'&&!x.blocked));
+  const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'&&!x.blocked&&!x.settlementId));
 
   return (
     <div>
@@ -209,6 +209,7 @@ export function Advisors() {
                   </TD>
                   <TD>
                     <Badge tone={item.status === 'Aprobada' && !item.blocked ? 'brand' : 'neutral'}>{item.blocked?'Bloqueada':item.status}</Badge>
+                    {item.settlementId&&<p className="mt-1 text-xs text-brand-600">LIQ-{item.settlementId} · {item.settlementStatus==='PAGADA'?'Pagada':'Reservada en liquidación'}</p>}
                     {item.blocked&&<p className="mt-1 text-xs text-amber-800">{item.status} · Anulación #{item.cancellationId}</p>}
                     {item.recoveryStatus&&<p className="mt-1 text-xs text-brand-600">{({PENDIENTE_EVALUACION:'Recuperación por evaluar',REQUIERE_CONCILIACION:'Requiere conciliación',SIN_RECUPERACION:'Sin recuperación',RECUPERACION_AUTORIZADA:'Recuperación autorizada'} as Record<string,string>)[item.recoveryStatus]??item.recoveryStatus}</p>}
                     {item.cancelledBy&&<p className="mt-1 text-xs text-brand-500">Anulada por {item.cancelledBy}</p>}
