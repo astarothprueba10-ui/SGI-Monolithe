@@ -28,10 +28,15 @@ export function Advisors() {
   const {can}=useAuth();
   const [historial,setHistorial]=useState<string|null>(null);
   const [aprobando,setAprobando]=useState<string|null>(null);
-  const [tab, setTab] = useState<AdvisorsTab>('asesores');
+  const [tab, setTab] = useState<AdvisorsTab>('reportes');
   const [expediente,setExpediente]=useState<number|null>(null);
   const location=useLocation();
-  useEffect(()=>{const p=new URLSearchParams(location.search).get('tab');if(p==='liquidaciones'||p==='reportes'||(p==='recuperaciones'&&can('advisors.commercial_configure'))||((p==='asistencia'||p==='quincenas')&&can('advisors.labor_configure')))setTab(p);},[location.key,location.search,can]);
+  const puedeCondiciones=can('advisors.conditions_view'),puedeLaboral=can('advisors.labor_configure'),puedeComercial=can('advisors.commercial_configure');
+  useEffect(()=>{
+    const p=new URLSearchParams(location.search).get('tab');
+    const destino:AdvisorsTab=p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='condiciones'&&puedeCondiciones)||((p==='asistencia'||p==='quincenas')&&puedeLaboral)||((p==='motor'||p==='recuperaciones')&&puedeComercial)?p:'reportes';
+    setTab(destino);setHistorial(null);setExpediente(null);
+  },[location.key,location.search,puedeCondiciones,puedeLaboral,puedeComercial]);
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
   const [settlements, setSettlements] = useState<CommissionSettlement[]>([]);
@@ -91,18 +96,19 @@ export function Advisors() {
     <div>
       <PageHeader
         title="Asesores y comisiones"
-        description="Equipo comercial real, cartera vigente y liquidaciones de comisiones. Los asesores se registran desde Trabajadores y Usuarios y roles."
+        description="Equipo comercial, cartera vigente y pago de comisiones."
       />
+      <p className="mb-2 text-xs font-medium text-brand-500">Resumen general · todos los periodos</p>
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { icon:Users,tone:'text-brand-700 bg-brand-50',label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
           { icon:ReceiptText,tone:'text-amber-700 bg-amber-50',label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
           { icon:CircleCheck,tone:'text-emerald-700 bg-emerald-50',label: 'Comisiones aprobadas disponibles', value: settlementsLoading || settlementsError ? '—' : approvedCommissions },
-          { icon:Lock,tone:'text-amber-700 bg-amber-50',label: 'Comisiones bloqueadas', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
+          { icon:Lock,tone:'text-amber-700 bg-amber-50',label: 'Comisiones bloqueadas por anulación', description:'Pendientes o aprobadas con una solicitud de anulación que impide su procesamiento.', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
         ].map((item) => (
           <Card key={item.label} className="p-5">
             <div className="flex items-center gap-3"><div className={'rounded-lg p-2 '+item.tone}><item.icon className="h-5 w-5"/></div><div><p className="text-[12px] text-brand-500">{item.label}</p>
-            <p className="mt-1 text-[22px] font-semibold tabular text-brand-900">{item.value}</p></div></div>
+            <p className="mt-1 text-[22px] font-semibold tabular text-brand-900">{item.value}</p>{item.description&&<p className="mt-1 text-[11px] leading-snug text-brand-500">{item.description}</p>}</div></div>
           </Card>
         ))}
       </div>
@@ -113,7 +119,7 @@ export function Advisors() {
         active={tab}
         onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='quincenas')&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='reportes')setExpediente(null);if(value==='liquidaciones')void fetchResumen();} }}
         items={[
-          { id:'reportes',label:'Dashboard y reportes' },
+          { id:'reportes',label:'Reportes de asesoría comercial' },
           { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
           ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'},{id:'quincenas',label:'Bonos y liquidaciones'}]:[]),
