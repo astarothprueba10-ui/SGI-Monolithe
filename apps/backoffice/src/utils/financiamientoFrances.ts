@@ -69,7 +69,7 @@ export function tasaMensualEfectiva(c: CondicionesFrancesas): number {
   // PostgreSQL entrega la TNA equivalente a 12 decimales; se utiliza sin redondear la TEM.
   return c.tasaNominalAnualPct/12;
 }
-export const formatTea = (n:number) => n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:8});
+export const formatTea = (n:number) => n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const inicialRequerida = (c: CondicionesFrancesas) =>
   c.modoInicial === 'FIJA' ? Number(c.inicialFija) : Number(c.inicialMinima);
 
