@@ -1,0 +1,39 @@
+name: Asesores - auditoria financiera aislada
+on:
+  push:
+    branches: [feature/asesores-comisiones]
+  pull_request:
+    paths:
+      - 'database/migrations/**'
+      - 'database/tests/asesores_finanzas*'
+      - 'database/tests/fixtures/asesores_finanzas*'
+      - '.github/workflows/asesores-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ciclo-financiero:
+    name: Asesores - PostgreSQL 17 desechable
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: monolithe_asesores_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d monolithe_asesores_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      PGDATABASE: monolithe_asesores_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 database/tests/asesores_finanzas_ci.py
