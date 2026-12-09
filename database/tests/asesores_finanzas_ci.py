@@ -63,5 +63,7 @@ def main():
     setup += [source(294), triggers, "COMMIT;"]
     subprocess.run(["psql","-v","ON_ERROR_STOP=1"],input="\n".join(setup),text=True,check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_294_pg_test.sql")],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("301_*.sql")))],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_finanzas_retenciones_301_pg_test.sql")],check=True)
 if __name__ == "__main__":
     main()
