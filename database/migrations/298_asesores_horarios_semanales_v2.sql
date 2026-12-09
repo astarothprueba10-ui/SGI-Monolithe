@@ -27,6 +27,7 @@ DECLARE res jsonb;
 BEGIN
  PERFORM sgi_asesores_privado.exigir(p_actor,'advisors.labor_configure',p_asesor);
  IF NOT sgi_asesores_privado.horario_jornada_valido(p_minutos,p_entradas,p_salidas,p_pausas) THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Horario incoherente. Revise entrada, salida, descanso y duración.'; END IF;
+ PERFORM 1 FROM public.com_asesores WHERE id_asesor=p_asesor FOR UPDATE;
  IF EXISTS(SELECT 1 FROM sgi_asesores_privado.marcaciones_asistencia WHERE id_asesor=p_asesor AND fecha>=p_desde) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|No puede cambiar una jornada con marcaciones registradas.'; END IF;
  res:=public.sp_asesores_jornada_v1(p_actor,p_asesor,p_desde,p_minutos,p_divisor,p_motivo);
  UPDATE sgi_asesores_privado.jornadas SET entradas=p_entradas,salidas=p_salidas,pausas=p_pausas WHERE id_jornada=(res->>'id')::bigint;
