@@ -82,6 +82,12 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('link',{name:'Buscar en Google Maps'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Usar ubicación actual'})).toHaveCount(0);
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toHaveCount(0);
+ await page.getByRole('link',{name:'Ir a Control de asistencia',exact:true}).click();
+ await expect(page).toHaveURL(/\/control-asistencia$/);
+ await expect(page.getByRole('heading',{name:'Control de asistencia',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nueva sede',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Autorizar este terminal',exact:true})).toHaveCount(0);
  await page.getByLabel('Sede',{exact:true}).selectOption('2');
  await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeDisabled();
  await expect(page.getByText('Este navegador todavía no está autorizado para esta sede.',{exact:true})).toBeVisible();
@@ -90,6 +96,9 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await page.getByRole('button',{name:'Iniciar pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toBeVisible();
  expect(requests).toEqual([{idTerminal:10,credencial:'b'.repeat(64)}]);
+ await page.getByRole('button',{name:'Ampliar pantalla QR',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Salir de pantalla ampliada',exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Detener pantalla QR',exact:true}).click();
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });

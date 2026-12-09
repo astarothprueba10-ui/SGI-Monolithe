@@ -10,6 +10,7 @@ import {
   ShieldCheckIcon,
   UsersIcon,
   ClockIcon,
+  QrCodeIcon,
   UserSquareIcon,
   WalletIcon } from
 'lucide-react';
@@ -122,6 +123,9 @@ export const NAV_GROUPS: NavGroup[] = [
   items: [
   {
     label: 'Marcar asistencia', to: '/mi-asistencia', icon: ClockIcon, module: 'advisors', permission: 'advisors.attendance_self', allowedRoles: ['Asesor']
+  },
+  {
+    label: 'Control de asistencia', to: '/control-asistencia', icon: QrCodeIcon, module: 'advisors', permission: 'advisors.labor_configure'
   },
   {
     label: 'Asesores',

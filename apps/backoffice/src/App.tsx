@@ -16,6 +16,7 @@ import { Anulaciones } from './pages/Anulaciones';
 import { Financing } from './pages/Financing';
 import { Finance } from './pages/Finance';
 import { MiAsistencia } from './pages/MiAsistencia';
+import { ControlAsistencia } from './pages/ControlAsistencia';
 import { Advisors } from './pages/Advisors';
 import { MesaAyuda } from './pages/MesaAyuda';
 import { Workers } from './pages/Workers';
@@ -272,6 +273,7 @@ export function App({
               }
             />
 
+            <Route path="/control-asistencia" element={<PermissionRoute permission="advisors.labor_configure"><ControlAsistencia /></PermissionRoute>} />
             <Route path="/mi-asistencia" element={<PermissionRoute permission="advisors.attendance_self"><MiAsistencia /></PermissionRoute>} />
             <Route path="/mesa-ayuda" element={<PermissionRoute permission="crm.view"><MesaAyuda /></PermissionRoute>} />
 
