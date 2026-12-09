@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ReportesAsesoresPanel } from '../components/advisors/ReportesAsesoresPanel';
 import { toast } from 'sonner';
-import { CheckIcon, FileTextIcon, EyeIcon, ArrowLeft, RefreshCw, Users, ReceiptText, CircleCheck, Lock } from 'lucide-react';
+import { CheckIcon, FileTextIcon, EyeIcon, ArrowLeft, RefreshCw, Users, ReceiptText, CircleCheck, Receipt } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
@@ -16,7 +16,7 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
 import { MotorComisionesPanel } from '../components/advisors/MotorComisionesPanel';
-import { RecuperacionesComisionesPanel, HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
+import { HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
 import type { CrmAdvisor } from '../services/crmBackend';
 import { IncidenciasLaboralesPanel } from '../components/advisors/IncidenciasLaboralesPanel';
 import { AsistenciaAsesoresPanel } from '../components/advisors/AsistenciaAsesoresPanel';
@@ -24,7 +24,7 @@ import { LiquidacionesAsesoresPanel } from '../components/advisors/Liquidaciones
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones' | 'asistencia' | 'incidencias' | 'quincenas' | 'reportes';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'asistencia' | 'incidencias' | 'quincenas' | 'reportes';
 
 export function Advisors() {
   const {can}=useAuth();
@@ -39,11 +39,12 @@ export function Advisors() {
   const puedeCondiciones=can('advisors.conditions_view'),puedeLaboral=can('advisors.labor_configure'),puedeComercial=can('advisors.commercial_configure');
   useEffect(()=>{
     const p=new URLSearchParams(location.search).get('tab');
-    const destino:AdvisorsTab=p==='expediente'?'asesores':p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='condiciones'&&puedeCondiciones)||((p==='asistencia'||p==='incidencias'||p==='quincenas')&&puedeLaboral)||((p==='motor'||p==='recuperaciones')&&puedeComercial)?p:'reportes';
+    const destino:AdvisorsTab=p==='expediente'?'asesores':p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='condiciones'&&puedeCondiciones)||((p==='asistencia'||p==='incidencias'||p==='quincenas')&&puedeLaboral)||(p==='motor'&&puedeComercial)?p:'reportes';
     setTab(destino);setHistorial(null);setDetalleId(null);
   },[location.key,location.search,puedeCondiciones,puedeLaboral,puedeComercial]);
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
+  const [descuentos,setDescuentos]=useState<{moneda:string;monto:number}[]|null>(null);
   const [settlements, setSettlements] = useState<CommissionSettlement[]>([]);
   const [advisorsLoading, setAdvisorsLoading] = useState(true);
   const [settlementsLoading, setSettlementsLoading] = useState(true);
@@ -57,7 +58,7 @@ export function Advisors() {
     try{
       const r=await commissionsService.getResumen();
       if(n!==secuencia.current)return;
-      setAdvisors(r.asesores);setSettlements(r.comisiones);
+      setAdvisors(r.asesores);setSettlements(r.comisiones);setDescuentos(r.descuentosPendientes);
     }catch(e:unknown){
       if(n!==secuencia.current)return;
       const mensaje=e instanceof Error?e.message:'No se pudo consultar el resumen.';
@@ -114,7 +115,7 @@ export function Advisors() {
           { icon:Users,tone:'text-brand-700 bg-brand-50',label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
           { icon:ReceiptText,tone:'text-amber-700 bg-amber-50',label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
           { icon:CircleCheck,tone:'text-emerald-700 bg-emerald-50',label: 'Comisiones aprobadas disponibles', value: settlementsLoading || settlementsError ? '—' : approvedCommissions },
-          { icon:Lock,tone:'text-amber-700 bg-amber-50',label: 'Comisiones bloqueadas por anulación', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
+          { icon:Receipt,tone:'text-amber-700 bg-amber-50',label: 'Descuentos laborales pendientes', value: settlementsLoading || settlementsError || descuentos===null ? '—' : descuentos.length?descuentos.map(d=>formatMonto(Number(d.monto),d.moneda)).join(' · '):currency(0) }
         ].map((item) => (
           <Card key={item.label} className="p-5">
             <div className="flex items-center gap-3"><div className={'rounded-lg p-2 '+item.tone}><item.icon className="h-5 w-5"/></div><div><p className="text-[12px] text-brand-500">{item.label}</p>
@@ -127,18 +128,18 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='incidencias'||value==='quincenas')&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);setDetalleId(null);setQuery('');if(value==='liquidaciones')void fetchResumen();} }}
+        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value==='asistencia'||value==='incidencias'||value==='quincenas')&&can('advisors.labor_configure')) || (value === 'motor' && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);setDetalleId(null);setQuery('');if(value==='liquidaciones')void fetchResumen();} }}
         items={[
           { id:'reportes',label:'Reportes de asesoría comercial' },
           { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
           ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'},{id:'incidencias',label:'Incidencias laborales'},{id:'quincenas',label:'Bonos y liquidaciones'}]:[]),
           ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
-          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor de comisiones'},{id:'recuperaciones',label:'Histórico de recuperaciones'}]:[])
+          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor de comisiones'}]:[])
         ]}
       />
 
-      {tab==='reportes'?<ReportesAsesoresPanel/>:tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:tab==='incidencias'&&puedeLaboral?<IncidenciasLaboralesPanel permitePolitica={puedeComercial}/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel/>:<Card>
+      {tab==='reportes'?<ReportesAsesoresPanel/>:tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:tab==='incidencias'&&puedeLaboral?<IncidenciasLaboralesPanel permitePolitica={puedeComercial} onCambio={()=>void fetchResumen()}/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel onCambio={()=>void fetchResumen()}/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
