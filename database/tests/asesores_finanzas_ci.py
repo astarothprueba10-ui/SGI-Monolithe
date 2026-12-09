@@ -78,5 +78,6 @@ def main():
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("307_*.sql")))],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(next(MIG.glob("308_*.sql")))],check=True)
     subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_configuracion_308_pg_test.sql")],check=True)
+    subprocess.run(["psql","-v","ON_ERROR_STOP=1","-f",str(ROOT/"tests/asesores_simplificacion_309_pg_test.sql")],check=True)
 if __name__ == "__main__":
     main()
