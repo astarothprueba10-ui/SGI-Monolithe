@@ -13,14 +13,14 @@ import { Table, TD, TH, TR } from '../components/ui/Table';
 import { crmBackend, type CrmOperacionItem } from '../services/crmBackend';
 import { RegularizacionPanel } from '../components/anulaciones/RegularizacionPanel';
 import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalPanel';
-import {PoliticaRetencionesPanel,VistaRetencionesPanel} from '../components/anulaciones/PoliticaRetencionesPanel';
+import {PoliticaRetencionesPanel,VistaRetencionesPanel,RetencionInformativa} from '../components/anulaciones/PoliticaRetencionesPanel';
 import {
   anulacionesBackend, evidenciasValidas, type EvidenciaLegal, type AccionGerencia, type RegularizacionAnulacion,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
   type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion, type PropuestaLiquidacionAnulacion
 } from '../services/anulacionesBackend';
 
-type Pestaña = 'solicitudes' | 'finanzas' | 'legal' | 'regularizacion';
+type Pestaña = 'solicitudes' | 'finanzas' | 'legal' | 'regularizacion' | 'retenciones';
 type Expediente = {
   idSolicitud: number;
   idUsuarioSolicitante: number | null;
@@ -86,6 +86,7 @@ export function Anulaciones() {
   const { can, user } = useAuth();
   const location=useLocation();
   const puedeVer = can('annulments.view');
+  const puedeConfigurarRetencion=puedeVer&&user.roles.includes('Gerencia')&&can('annulments.approve');
   const comercial = puedeVer && can('sales.view');
   const decide = can('annulments.approve') || can('annulments.reject');
   const gerencia = puedeVer && decide;
@@ -148,11 +149,12 @@ export function Anulaciones() {
     ...(comercial || gerencia ? [{ id: 'solicitudes', label: 'Anulaciones comerciales' }] : []),
     ...(verFinanzas ? [{ id: 'finanzas', label: 'Evaluación financiera' }] : []),
     ...(verLegal ? [{ id: 'legal', label: 'Asesoría Legal' }] : []),
-    ...(gerencia || legal || finanzas ? [{ id: 'regularizacion', label: 'Aprobación y cierre' }] : [])
+    ...(gerencia || legal || finanzas ? [{ id: 'regularizacion', label: 'Aprobación y cierre' }] : []),
+    ...(puedeConfigurarRetencion?[{id:'retenciones',label:'Retención por gastos administrativos'}]:[])
   ];
 
   useEffect(() => {
-    if (!(comercial || gerencia || legal || finanzas)) return;
+    if (tab==='retenciones'||!(comercial || gerencia || legal || finanzas)) return;
     if (rangoInvalido) { setItems([]); setCargando(false); setError('La fecha inicial no puede ser posterior a la final.'); return; }
     let activo = true;
     setCargando(true);
@@ -449,13 +451,12 @@ export function Anulaciones() {
 
       </div>
 
+      {puedeVer&&<RetencionInformativa revision={revision}/>}
     </div>
-
-    {puedeVer&&can('annulments.approve')&&<div className="mb-4"><PoliticaRetencionesPanel/></div>}
     <Tabs active={tab} className="mb-4" items={pestañas}
       onChange={(id) => { setTab(id as Pestaña); setPagina(1); setSeleccion(null); }} />
 
-    <Card className="overflow-hidden">
+    {tab==='retenciones'&&puedeConfigurarRetencion?<PoliticaRetencionesPanel/>:<><Card className="overflow-hidden">
       <div className="space-y-3 border-b border-brand-100 p-4">
         {<>
           <div className="flex flex-wrap items-center gap-2">
@@ -603,7 +604,7 @@ export function Anulaciones() {
           <Button size="sm" disabled={pagina >= paginas} onClick={() => setPagina((x) => x + 1)}>Siguiente</Button>
         </div>
       </div>
-    </Card>
+    </Card></>}
 
     <Modal open={nuevo} onClose={() => { if (!guardando) setNuevo(false); }}
       width="max-w-2xl" title="Solicitar anulación comercial"

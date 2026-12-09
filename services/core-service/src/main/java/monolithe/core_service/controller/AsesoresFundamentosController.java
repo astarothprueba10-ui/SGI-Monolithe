@@ -83,7 +83,7 @@ public class AsesoresFundamentosController {
     public record DecisionLiquidacion(@NotNull @Positive Long idLiquidacion,
         @NotBlank @Pattern(regexp="APROBAR|ANULAR") String accion,
         @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
-    public record CuentaEgreso(@NotNull @Positive Long idCuenta,@NotNull Boolean habilitar,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record CuentaEgreso(@NotNull @Positive Long idCuenta,@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     public record EvidenciaFin(@NotBlank @Pattern(regexp="LIQUIDACION|RECUPERACION") String tipo,@NotNull @Positive Long origen,
         @NotBlank @Size(max=180) String nombre,@NotBlank @Pattern(regexp="application/pdf|image/jpeg|image/png") String mime,
         @NotBlank @Size(max=1398104) String base64){}
