@@ -1,6 +1,8 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {CalendarDays,Clock,RefreshCw,Search} from 'lucide-react';
 import {ControlMarcacionesPanel} from './ControlMarcacionesPanel';
+import {SelectorHora} from './SelectorHora';
+import {aMin,mostrarHora,errorHorario,horarioInicial,semanaInicial,aplicarBase,resumenSemana,type Dia} from '../../utils/horarioAsesores';
 import {Card} from '../ui/Card';
 import {Button} from '../ui/Button';
 import {coreApi} from '../../lib/apiClient';
@@ -14,11 +16,6 @@ type Registro={id:number;idAsesor:number;asesor:string;fecha:string;estado:Estad
 type Datos={asesores:Asesor[];registros:Registro[]};
 const estados:Record<Estado,string>={PRESENTE:'Presente',FALTA_PENDIENTE:'Falta por evaluar',JUSTIFICADA:'Justificada',INJUSTIFICADA:'No justificada',EXCLUIDA:'Día excluido'};
 const dias=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-const aHora=(n:number)=>n<0?'':String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-const aMin=(s:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):-1;
-type Dia={activo:boolean;entrada:string;salida:string;pausa:string};
-const duracion=(d:Dia)=>d.activo?aMin(d.salida)-aMin(d.entrada)-Number(d.pausa):0;
-const valido=(d:Dia)=>!d.activo||(aMin(d.entrada)>=0&&aMin(d.salida)>aMin(d.entrada)&&d.pausa!==''&&Number.isInteger(Number(d.pausa))&&Number(d.pausa)>=0&&duracion(d)>0&&duracion(d)<=720);
 const ruta='/crm/asesores-fundamentos/asistencia';
 const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const campo='mt-1 w-full rounded-lg border border-brand-200 bg-white px-3 py-2 text-sm text-brand-900';
@@ -27,21 +24,27 @@ const fecha=(s:string)=>s.split('-').reverse().join('/');
 const horas=(n:number)=>Math.floor(n/60)+' h '+n%60+' min';
 function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jornada'|'global'|'decidir';asesor?:Asesor;asesores:Asesor[];registro?:Registro;onCancelar:()=>void;onGuardado:(mensaje?:string)=>void}){
  const global=tipo==='global',configura=tipo!=='decidir';
- const [modalidad,setModalidad]=useState(''),[excluidos,setExcluidos]=useState<number[]>([]),[dia,setDia]=useState(hoy),[semana,setSemana]=useState<Dia[]>(()=>{const j=asesor?.jornadas[0];return dias.map((_,i)=>({activo:j?j.minutos[i]>0:i<5,entrada:j?.entradas?aHora(j.entradas[i]):'',salida:j?.salidas?aHora(j.salidas[i]):'',pausa:String(j?.pausas?.[i]??0)}));}),[entrada,setEntrada]=useState(''),[salida,setSalida]=useState(''),[pausa,setPausa]=useState('0'),[divisor,setDivisor]=useState(asesor?.jornadas[0]?String(asesor.jornadas[0].divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const mins=semana.map(d=>valido(d)?duracion(d):0);
- const total=mins.reduce((n,v)=>n+v,0),semanaValida=semana.every(valido)&&total>0&&total<=2880;
- const editarDia=(i:number,cambio:Partial<Dia>)=>setSemana(prev=>prev.map((d,k)=>k===i?{...d,...cambio}:d));
- const patron={activo:true,entrada,salida,pausa};
- function aplicar(){if(valido(patron))setSemana(prev=>prev.map(d=>d.activo?{...patron}:d));}
+ const inicial=horarioInicial(asesor?.jornadas[0]);
+ const [modalidad,setModalidad]=useState(''),[excluidos,setExcluidos]=useState<number[]>([]),[dia,setDia]=useState(hoy),[diasConfig,setDiasConfig]=useState<Dia[]>(()=>semanaInicial(asesor?.jornadas[0])),[entrada,setEntrada]=useState(inicial.entrada),[salida,setSalida]=useState(inicial.salida),[pausa,setPausa]=useState(inicial.pausa),[divisor,setDivisor]=useState(asesor?.jornadas[0]?String(asesor.jornadas[0].divisor):''),[estado,setEstado]=useState<Estado>(tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?'JUSTIFICADA':'PRESENTE'),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const patron={entrada,salida,pausa},errorBase=errorHorario(patron);
+ const semana=aplicarBase(diasConfig,patron);
+ const {minutos:mins,total,incompletos,error:errorSemana}=resumenSemana(semana),semanaValida=!errorSemana;
+ const divisorValido=divisor.trim()!==''&&Number.isInteger(Number(divisor))&&Number(divisor)>=1&&Number(divisor)<=31;
+ const editarDia=(i:number,cambio:Partial<Dia>)=>setDiasConfig(prev=>prev.map((d,k)=>k===i?{...semana[k],...cambio,personalizado:true}:d));
+ const activarDia=(i:number,activo:boolean)=>setDiasConfig(prev=>prev.map((d,k)=>k===i?{...d,activo}:d));
+ const usarBase=(i:number)=>setDiasConfig(prev=>prev.map((d,k)=>k===i?{...d,personalizado:false}:d));
+ const elegirDias=(n:number)=>setDiasConfig(prev=>prev.map((d,i)=>({...d,activo:i<n})));
+ function aplicar(){if(!errorBase)setDiasConfig(prev=>prev.map(d=>d.activo?{...d,personalizado:false}:d));}
  const modalidades=[...new Set(asesores.map(x=>x.horario).filter((x):x is string=>!!x))].sort();
  const grupo=asesores.filter(x=>!modalidad||x.horario===modalidad);
  const motivoExclusion=(x:Asesor)=>!x.idCondicion?'Sin condición laboral vigente':x.jornadas.some(j=>j.desde>dia)?'Tiene una jornada futura':x.jornadas.find(j=>j.desde<=dia)?.origen!=='GLOBAL'&&x.jornadas.some(j=>j.desde<=dia)?'Horario individual protegido':null;
  const elegibles=grupo.filter(x=>!motivoExclusion(x));
  const destino=elegibles.filter(x=>!excluidos.includes(x.id));
  const modalidadesDestino=new Set(destino.map(x=>x.horario)).size;
+ const datosValidos=!configura||(semanaValida&&divisorValido&&dia>=hoy()&&(!global?!!asesor?.id:destino.length>0&&destino.length<=500));
  const opciones:Estado[]=tipo==='decidir'&&registro?.estado==='FALTA_PENDIENTE'?['JUSTIFICADA','INJUSTIFICADA','PRESENTE','EXCLUIDA']:['PRESENTE','FALTA_PENDIENTE','EXCLUIDA'];
  async function guardar(e:FormEvent){
-  e.preventDefault();if(busy||(configura&&!semanaValida)||(global&&!destino.length))return;setBusy(true);setError('');
+  e.preventDefault();if(busy||!datosValidos||motivo.trim().length<10||motivo.trim().length>500)return;setBusy(true);setError('');
   try{
    let action:CommercialAction,body:Record<string,unknown>;
    if(configura){action='ASESOR_JORNADA';body={...(global?{idsAsesores:destino.map(x=>x.id)}:{idAsesor:asesor?.id}),desde:dia,minutos:mins,entradas:semana.map(d=>d.activo?aMin(d.entrada):-1),salidas:semana.map(d=>d.activo?aMin(d.salida):-1),pausas:semana.map(d=>d.activo?Number(d.pausa):0),divisor:Number(divisor),motivo:motivo.trim()};}
@@ -64,23 +67,26 @@ function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jor
   {configura?<>
    <div className="rounded-xl border border-brand-100 bg-white p-4">
     <p className="text-xs font-semibold uppercase tracking-wide text-brand-500">Horario base · {global?(modalidad||'Todas las modalidades'):(asesor?.horario??'Sin condición vigente')}</p>
-    <p className="mt-1 text-sm text-brand-600">Define la entrada y salida, aplica el horario a los días laborables y personaliza cualquier día. Ambas marcaciones son necesarias para la validación presencial.</p>
+    <p className="mt-1 text-sm text-brand-600">Selecciona horas, minutos y AM/PM. El horario base se aplica automáticamente a los días laborables; puedes personalizar cada día sin afectar los demás. Ambas marcaciones son necesarias.</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-3">
-      <label className="text-xs font-medium">Hora de entrada<input type="time" className={campo} value={entrada} onChange={e=>setEntrada(e.target.value)}/></label>
-      <label className="text-xs font-medium">Hora de salida<input type="time" className={campo} value={salida} onChange={e=>setSalida(e.target.value)}/></label>
+      <SelectorHora etiqueta="Hora de entrada" valor={entrada} onChange={setEntrada}/>
+      <SelectorHora etiqueta="Hora de salida" valor={salida} onChange={setSalida} periodo="PM"/>
       <label className="text-xs font-medium">Descanso no laborado (min)<input type="number" min="0" max="719" className={campo} value={pausa} onChange={e=>setPausa(e.target.value)}/></label>
     </div>
-    <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={!valido(patron)} onClick={aplicar}>Aplicar a días laborables</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map((d,i)=>({...d,activo:i<5,...(i<5&&valido(patron)?{entrada,salida,pausa}:{})})))}>Lunes a viernes</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map((d,i)=>({...d,activo:i<6,...(i<6&&valido(patron)?{entrada,salida,pausa}:{})})))}>Lunes a sábado</Button><Button type="button" onClick={()=>setSemana(prev=>prev.map(d=>({...d,activo:true,...(valido(patron)?{entrada,salida,pausa}:{})})))}>Todos los días</Button></div>
+    <div className="mt-3 rounded-lg bg-brand-50 p-3 text-sm" aria-live="polite">{errorBase?<p className="text-brand-600">{errorBase}</p>:<p className="font-semibold text-brand-900">Horario base: {mostrarHora(aMin(entrada))} – {mostrarHora(aMin(salida))} · {horas(aMin(salida)-aMin(entrada)-Number(pausa))} efectivas al día</p>}</div>
+    <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={!!errorBase} onClick={aplicar}>Aplicar a días laborables</Button><Button type="button" onClick={()=>elegirDias(5)}>Lunes a viernes</Button><Button type="button" onClick={()=>elegirDias(6)}>Lunes a sábado</Button><Button type="button" onClick={()=>elegirDias(7)}>Todos los días</Button></div>
+    {semana.some(d=>d.activo&&d.personalizado)&&<p className="mt-2 text-xs text-amber-800">Aplicar a días laborables sustituye los horarios personalizados de estos días por el horario base. También puedes restablecer un día por separado.</p>}
    </div>
    <div className="overflow-hidden rounded-xl border border-brand-100 bg-white">
-    {dias.map((d,i)=>{const x=semana[i];return <div key={d} className="grid items-center gap-2 border-b border-brand-100 p-3 last:border-b-0 sm:grid-cols-[140px_1fr_1fr_1fr_100px]">
-      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={x.activo} onChange={e=>editarDia(i,{activo:e.target.checked,...(e.target.checked&&valido(patron)&&!x.entrada?{entrada,salida,pausa}:{})})}/>{d}</label>
-      {x.activo?<><label className="text-xs text-brand-600">Entrada<input aria-label={d+' entrada'} type="time" required className={campo} value={x.entrada} onChange={e=>editarDia(i,{entrada:e.target.value})}/></label><label className="text-xs text-brand-600">Salida<input aria-label={d+' salida'} type="time" required className={campo} value={x.salida} onChange={e=>editarDia(i,{salida:e.target.value})}/></label><label className="text-xs text-brand-600">Descanso (min)<input aria-label={d+' descanso'} type="number" required min="0" max="719" className={campo} value={x.pausa} onChange={e=>editarDia(i,{pausa:e.target.value})}/></label><span className={'text-sm font-semibold '+(valido(x)?'text-brand-900':'text-rose-700')}>{valido(x)?horas(mins[i]):'Revisar horario'}</span></>:<p className="text-sm text-brand-500 sm:col-span-4">Día de descanso</p>}
+    {dias.map((d,i)=>{const x=semana[i],errorDia=x.activo?errorHorario(x):null;return <div key={d} className="grid min-w-0 items-center gap-3 border-b border-brand-100 p-3 last:border-b-0 sm:grid-cols-2 xl:grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)_minmax(100px,0.7fr)_120px]">
+      <div><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={x.activo} onChange={e=>activarDia(i,e.target.checked)}/>{d}</label>{x.activo&&<p className="mt-1 text-xs text-brand-500">{x.personalizado?'Personalizado':'Horario base'}</p>}</div>
+      {x.activo?<><SelectorHora etiqueta="Entrada" accesible={d+' entrada'} valor={x.entrada} onChange={v=>editarDia(i,{entrada:v})}/><SelectorHora etiqueta="Salida" accesible={d+' salida'} valor={x.salida} onChange={v=>editarDia(i,{salida:v})} periodo="PM"/><label className="text-xs text-brand-600">Descanso (min)<input aria-label={d+' descanso'} type="number" min="0" max="719" step="1" className={campo} value={x.pausa} onChange={e=>editarDia(i,{pausa:e.target.value})}/></label><div className="text-sm"><p className={'font-semibold '+(errorDia?'text-rose-700':'text-brand-900')}>{errorDia?'Pendiente':horas(mins[i])}</p>{x.personalizado&&<button type="button" onClick={()=>usarBase(i)} className="mt-1 text-xs font-medium text-brand-700 underline">Usar base</button>}</div>{errorDia&&<p className="text-xs text-rose-700 sm:col-span-2 xl:col-span-5">{errorDia}</p>}</>:<p className="text-sm text-brand-500 sm:col-span-1 xl:col-span-4">Día de descanso</p>}
     </div>})}
    </div>
-   <div className="rounded-xl bg-brand-900 p-4 text-white"><p className="text-xs text-brand-200">Jornada semanal efectiva</p><p className="text-2xl font-semibold">{horas(total)}</p><p className="text-xs text-brand-200">{semana.filter(d=>d.activo).length} días laborables · máximo 48 h semanales</p></div>
-   {!semanaValida&&<p className="text-sm text-amber-800">Completa horarios válidos de entrada y salida el mismo día, con máximo 12 h efectivas por día y 48 h por semana.</p>}
+   <div className="rounded-xl bg-brand-900 p-4 text-white"><p className="text-xs text-brand-200">Jornada semanal efectiva</p><p className="text-2xl font-semibold" aria-live="polite">{incompletos?'Por completar':horas(total)}</p><p className="text-xs text-brand-200">{semana.filter(d=>d.activo).length} días laborables · máximo 48 h semanales{incompletos?' · '+incompletos+' días pendientes':''}</p></div>
+   {errorSemana&&<p role="status" className="text-sm text-amber-800">{errorSemana}</p>}
    <label className="block text-xs font-medium">Divisor diario de sueldo autorizado<input type="number" className={campo} min="1" max="31" step="1" required value={divisor} onChange={e=>setDivisor(e.target.value)}/></label>
+   {divisor!==''&&!divisorValido&&<p className="text-sm text-rose-700">Introduce un divisor entero entre 1 y 31.</p>}
    <p className="text-xs text-brand-600">Debe corresponder al régimen laboral y al criterio aprobado por RRHH/Gerencia. No se impone un divisor por defecto. El cálculo es una propuesta, no una retención.</p>
   </>:<>
    {registro&&<p className="text-sm text-brand-600">{fecha(registro.fecha)} · {estados[registro.estado]} · {horas(registro.minutos)} programados</p>}
@@ -91,7 +97,7 @@ function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jor
   <label className="block text-xs font-medium">Motivo / sustento<textarea className={campo} required minLength={10} maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)}/></label>
   </fieldset>
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-  <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy||(configura&&!semanaValida)||(global&&!destino.length)||(tipo==='decidir'&&estado===registro?.estado)}>{busy?'Confirmando…':global?'Aplicar a '+destino.length+' asesores con MFA':'Confirmar con MFA'}</Button><Button type="button" onClick={onCancelar} disabled={busy}>Cancelar</Button></div>
+  <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy||!datosValidos||motivo.trim().length<10||motivo.trim().length>500||(tipo==='decidir'&&estado===registro?.estado)}>{busy?'Confirmando…':global?'Aplicar a '+destino.length+' asesores con MFA':'Confirmar con MFA'}</Button><Button type="button" onClick={onCancelar} disabled={busy}>Cancelar</Button></div>
  </form>;
 }
 export function AsistenciaAsesoresPanel(){
@@ -116,7 +122,7 @@ export function AsistenciaAsesoresPanel(){
  </div>}
  {a&&<div className="mt-4 border-t border-brand-100 pt-4"><h3 className="font-semibold">{a.nombre}</h3><div className="mt-2 flex flex-wrap gap-2"><Button disabled={editor!==null||a.idCondicion===null} onClick={()=>setEditor('jornada')}>Personalizar horario</Button><Button disabled={editor!==null} onClick={()=>setAsesor(null)}>Todos los asesores</Button></div>
  {!a.jornadas.length&&<p className="mt-3 text-sm text-amber-800">Asigna el horario general o personaliza una jornada para habilitar las marcaciones presenciales.</p>}
- <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Historial de jornadas</summary>{a.jornadas.map(j=><div key={j.id} className="mt-2 rounded-lg border border-brand-100 p-3"><p className="text-sm font-semibold">Desde {fecha(j.desde)} · {j.origen==='GLOBAL'?'General':'Individual'} · {horas(j.minutos.reduce((n,v)=>n+v,0))} semanales</p><p className="text-xs">{j.minutos.map((v,i)=>dias[i]+': '+(v===0?'Descanso':j.entradas&&j.salidas?aHora(j.entradas[i])+'–'+aHora(j.salidas[i])+' ('+horas(v)+')':horas(v)+' · sin horario histórico')).join(' · ')}</p><p className="text-xs text-brand-500">Divisor {j.divisor} · {j.motivo} · {j.responsable??'Responsable no disponible'}</p>{!!j.revisiones?.length&&<details className="mt-2 text-xs text-brand-600"><summary className="cursor-pointer">Versiones previas de la misma vigencia ({j.revisiones.length})</summary>{j.revisiones.map(r=><div key={r.id} className="mt-2 rounded border border-brand-100 p-2"><p>{r.datos.origen==='GLOBAL'?'General':'Individual'} · {new Date(r.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'})} · {r.responsable??'Sistema'}</p><p>{r.datos.minutos.map((v,i)=>dias[i]+': '+(v===0?'Descanso':r.datos.entradas&&r.datos.salidas?aHora(r.datos.entradas[i])+'–'+aHora(r.datos.salidas[i]):horas(v))).join(' · ')}</p><p>Divisor {r.datos.divisor_dias} · {r.datos.motivo}</p></div>)}</details>}</div>)}{!a.jornadas.length&&<p className="mt-2 text-sm text-brand-500">Sin jornadas registradas.</p>}</details></div>}
+ <details className="mt-3"><summary className="cursor-pointer text-sm font-medium">Historial de jornadas</summary>{a.jornadas.map(j=><div key={j.id} className="mt-2 rounded-lg border border-brand-100 p-3"><p className="text-sm font-semibold">Desde {fecha(j.desde)} · {j.origen==='GLOBAL'?'General':'Individual'} · {horas(j.minutos.reduce((n,v)=>n+v,0))} semanales</p><p className="text-xs">{j.minutos.map((v,i)=>dias[i]+': '+(v===0?'Descanso':j.entradas&&j.salidas?mostrarHora(j.entradas[i])+' – '+mostrarHora(j.salidas[i])+' ('+horas(v)+')':horas(v)+' · sin horario histórico')).join(' · ')}</p><p className="text-xs text-brand-500">Divisor {j.divisor} · {j.motivo} · {j.responsable??'Responsable no disponible'}</p>{!!j.revisiones?.length&&<details className="mt-2 text-xs text-brand-600"><summary className="cursor-pointer">Versiones previas de la misma vigencia ({j.revisiones.length})</summary>{j.revisiones.map(r=><div key={r.id} className="mt-2 rounded border border-brand-100 p-2"><p>{r.datos.origen==='GLOBAL'?'General':'Individual'} · {new Date(r.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'})} · {r.responsable??'Sistema'}</p><p>{r.datos.minutos.map((v,i)=>dias[i]+': '+(v===0?'Descanso':r.datos.entradas&&r.datos.salidas?mostrarHora(r.datos.entradas[i])+' – '+mostrarHora(r.datos.salidas[i]):horas(v))).join(' · ')}</p><p>Divisor {r.datos.divisor_dias} · {r.datos.motivo}</p></div>)}</details>}</div>)}{!a.jornadas.length&&<p className="mt-2 text-sm text-brand-500">Sin jornadas registradas.</p>}</details></div>}
  {editor&&<Editor key={editor+'-'+(registro?.id??a?.id)} tipo={editor} asesor={a} asesores={datos?.asesores??[]} registro={registro} onCancelar={cerrar} onGuardado={guardado}/>}
  </Card>
  <Card className="p-5"><h2 className="flex items-center gap-2 font-semibold"><CalendarDays className="h-5 w-5"/>Historial de asistencia</h2>

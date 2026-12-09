@@ -6,12 +6,13 @@ import {Card} from '../components/ui/Card';
 import {Button} from '../components/ui/Button';
 import {Input} from '../components/ui/Field';
 import {coreApi} from '../lib/apiClient';
+import {mostrarHora} from '../utils/horarioAsesores';
 
 export const rutaMarcaciones='/crm/asesores-fundamentos/marcaciones';
 export type Gps={lat:number;lon:number;precision:number};
 export type Marca={id:number;fecha:string;tipo:'ENTRADA'|'SALIDA';hora:string;sede:string};
 type Datos={fecha:string;minutos:number|null;entradaProgramada?:number|null;salidaProgramada?:number|null;pausaProgramada?:number|null;marcaciones:Marca[]};
-export const horaLima=(s:string)=>new Date(s).toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+export const horaLima=(s:string)=>new Date(s).toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
 export const diaLima=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function gps(estricto=true):Promise<Gps>{
  return new Promise((resolve,reject)=>{
@@ -19,7 +20,7 @@ export function gps(estricto=true):Promise<Gps>{
   navigator.geolocation.getCurrentPosition(p=>{const {latitude,longitude,accuracy}=p.coords;if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||(estricto&&accuracy>80)){reject(new Error('Precisión insuficiente ('+Math.round(accuracy)+' m). Acércate a una zona abierta y vuelve a intentarlo.'));return;}resolve({lat:latitude,lon:longitude,precision:Math.max(1,accuracy)});},e=>reject(new Error(e.code===1?'Autoriza el permiso de ubicación al marcar.':'No se pudo obtener una ubicación precisa. Inténtalo nuevamente.')),{enableHighAccuracy:true,maximumAge:0,timeout:12000});
  });
 }
-const horaProgramada=(n:number|null|undefined)=>n==null||n<0?'—':String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const horaProgramada=mostrarHora;
 export function MiAsistencia(){
  const loc=useLocation(),navigate=useNavigate();
  const [datos,setDatos]=useState<Datos|null>(null),[codigo,setCodigo]=useState(''),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[busy,setBusy]=useState(false),[rev,setRev]=useState(0);
@@ -31,7 +32,7 @@ export function MiAsistencia(){
  return <div className="space-y-4"><PageHeader title="Marcar asistencia" description="Registro presencial de entrada y salida para asesores internos."/><Card className="mx-auto max-w-2xl p-5">
  <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-semibold"><Clock className="h-5 w-5"/>Mi jornada · {datos?.fecha??diaLima()}</h2><Button icon={RefreshCw} size="sm" disabled={busy} onClick={()=>setRev(x=>x+1)}>Actualizar</Button></div>
  {error&&<p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}{mensaje&&<p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{mensaje}</p>}
- {datos&&<><div className="mt-4 rounded-xl bg-brand-900 p-4 text-white"><p className="text-sm text-brand-200">Duración programada</p><p className="mt-1 text-2xl font-semibold">{datos.minutos==null?'Jornada no configurada':datos.minutos===0?'Día de descanso':(datos.minutos/60).toLocaleString('es-PE')+' horas'}</p></div>
+ {datos&&<><div className="mt-4 rounded-xl bg-brand-900 p-4 text-white"><p className="text-sm text-brand-200">Duración programada</p><p className="mt-1 text-2xl font-semibold">{datos.minutos==null?'Jornada no configurada':datos.minutos===0?'Día de descanso':Math.floor(datos.minutos/60)+' h'+(datos.minutos%60?' '+datos.minutos%60+' min':'')}</p></div>
  {(datos.entradaProgramada!=null&&datos.entradaProgramada>=0)&&<div className="mt-3 rounded-lg border border-brand-100 bg-brand-50 p-3 text-sm"><p className="text-xs text-brand-600">Horario programado</p><p className="font-semibold">{horaProgramada(datos.entradaProgramada)} – {horaProgramada(datos.salidaProgramada)}</p>{!!datos.pausaProgramada&&<p className="text-xs text-brand-600">Descanso no laborado: {datos.pausaProgramada} min</p>}</div>}
  <div className="mt-3 grid grid-cols-2 gap-2">{[['Entrada',entrada],['Salida',salida]].map(([k,v])=><div key={String(k)} className="rounded-lg border border-brand-100 p-3"><p className="text-xs text-brand-500">{String(k)}</p><p className="font-semibold">{v&&typeof v==='object'?horaLima(v.hora):'—'}</p></div>)}</div>
  {salida?<p className="mt-4 text-sm font-semibold text-emerald-700">Jornada marcada. RRHH revisará las incidencias si corresponde.</p>:!datos.minutos?<p className="mt-4 text-sm text-amber-800">{datos.minutos===0?'Hoy es día de descanso.':'No hay jornada vigente para hoy. Contacta a RRHH.'}</p>:<div className="mt-4 space-y-3"><p className="flex items-start gap-2 text-sm text-brand-700"><MapPin className="h-5 w-5 shrink-0"/>Abre la cámara del teléfono, escanea el QR de la sede y abre el enlace en el mismo navegador donde iniciaste sesión. El código vence en 30 segundos. Permite el GPS solo al marcar.</p><label className="block text-xs font-medium">Código temporal (también admite pegado)<Input className="mt-1" autoComplete="off" spellCheck={false} value={codigo} disabled={busy} onChange={e=>setCodigo(e.target.value.trim())} placeholder="Escanea el QR o pega el código"/></label><Button className="w-full" variant="primary" icon={tipo==='ENTRADA'?LogIn:LogOut} disabled={busy||!/^[a-f0-9]{64}$/.test(codigo)} onClick={()=>void marcar()}>{busy?'Verificando ubicación…':tipo==='ENTRADA'?'Marcar entrada':'Marcar salida'}</Button></div>}

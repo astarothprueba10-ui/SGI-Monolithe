@@ -7,6 +7,7 @@ import {coreApi} from '../../lib/apiClient';
 import {useAuth} from '../../contexts/AuthContext';
 import {commercialMutation} from '../../services/commercialMfaService';
 import {gps,diaLima,horaLima,rutaMarcaciones,type Marca} from '../../pages/MiAsistencia';
+import {mostrarHora} from '../../utils/horarioAsesores';
 import qrcode from '../../vendor/qrcode-generator';
 
 type Sede={id:number;nombre:string;lat:number;lon:number;radio:number;precision_max:number;activa:boolean};
@@ -33,7 +34,7 @@ export function ControlMarcacionesPanel({onCambio}:{onCambio:()=>void}){
  const [validar,setValidar]=useState<number|null>(null),[sustento,setSustento]=useState(''),[validando,setValidando]=useState(false);
  const grupos=useMemo(()=>{const m=new Map<number,MarcaControl[]>();for(const x of datos?.marcaciones??[]){const l=m.get(x.idAsesor)??[];l.push(x);m.set(x.idAsesor,l);}return [...m.entries()];},[datos]);
  async function confirmarPresencia(id:number){if(validando||sustento.trim().length<10)return;setValidando(true);setError('');try{await commercialMutation(0,'ASESOR_ASISTENCIA',rutaMarcaciones+'/validar','POST',{idAsesor:id,fecha,estado:'PRESENTE',motivo:sustento.trim()});setValidar(null);setSustento('');setRev(v=>v+1);onCambio();}catch(e){setError(e instanceof Error?e.message:'No se pudo validar.');}finally{setValidando(false);}}
- const hh=(n:number|null|undefined)=>n==null||n<0?'—':String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const hh=mostrarHora;
  const minutoLima=(s:string)=>{const partes=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(s));return Number(partes.find(p=>p.type==='hour')?.value)*60+Number(partes.find(p=>p.type==='minute')?.value);};
  const segundos=qr?Math.max(0,Math.ceil((Date.parse(qr.vence)-ahora)/1000)):0;
  return <Card className="p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="flex items-center gap-2 font-semibold"><QrCode className="h-5 w-5"/>Marcaciones presenciales y sedes</h2><p className="mt-1 text-sm text-brand-600">QR temporal + GPS. Evidencia de entrada y salida; RRHH revisa y registra la asistencia oficial.</p></div><Button icon={RefreshCw} disabled={terminal||editar!==null||validar!==null} onClick={()=>setRev(v=>v+1)}>Actualizar</Button></div>
