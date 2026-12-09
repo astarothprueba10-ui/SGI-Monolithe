@@ -43,6 +43,14 @@ public class AsesoresFundamentosService {
     public JsonNode configurarMotor(long actor,boolean habilitar,String motivo){return consultar("SELECT public.sp_asesores_motor_configurar_v1(CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",actor,habilitar,motivo);}
     @Transactional
     public JsonNode regularizar(long actor,long venta,String motivo,boolean sinPagoPrevio,String huella){return consultar("SELECT public.sp_asesores_regularizar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean),CAST(? AS text))::text",actor,venta,motivo,sinPagoPrevio,huella);}
+    @Transactional(readOnly=true)
+    public JsonNode recuperaciones(long actor){return consultar("SELECT public.sp_asesores_recuperaciones_listar_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional(readOnly=true)
+    public JsonNode historialAnulacion(long actor,long comision){return consultar("SELECT public.sp_asesores_anulacion_historial_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,comision);}
+    @Transactional
+    public JsonNode decidirRecuperacion(long actor,long recuperacion,String decision,BigDecimal monto,String motivo){
+        return consultar("SELECT public.sp_asesores_recuperacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS text))::text",actor,recuperacion,decision,monto,motivo);
+    }
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);
@@ -51,7 +59,7 @@ public class AsesoresFundamentosService {
         } catch(DataAccessException ex) {
             String mensaje=ex.getMostSpecificCause().getMessage();
             if(mensaje!=null&&mensaje.contains("ASESOR_DENEGADO|"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No tiene autorización para esta operación.",ex);
-            if(mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|"))throw new ResponseStatusException(HttpStatus.CONFLICT,"Ya existe una versión posterior o un expediente asociado. Revise la información.",ex);
+            if(mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|"))throw new ResponseStatusException(HttpStatus.CONFLICT,"El estado o las condiciones de la operación cambiaron. Actualice la información y revise el expediente.",ex);
             if(mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise la identidad, condiciones, fecha y motivo.",ex);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No fue posible consultar o guardar las condiciones económicas.",ex);
         }

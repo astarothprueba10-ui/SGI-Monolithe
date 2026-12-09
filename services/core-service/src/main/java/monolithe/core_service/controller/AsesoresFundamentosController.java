@@ -47,6 +47,10 @@ public class AsesoresFundamentosController {
     public record Codigo(@NotNull UUID challengeId,@NotBlank @Pattern(regexp="[0-9]{6}") String codigo){}
     public record Comision(@NotNull @Positive Long idComision){}
     public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=20,max=500) String motivo,@NotNull Boolean sinPagoPrevio,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella){}
+    public record DecisionRecuperacion(@NotNull @Positive Long idRecuperacion,
+        @NotBlank @Pattern(regexp="NO_RECUPERAR|PARCIAL|TOTAL") String decision,
+        @NotNull @DecimalMin("0") @Digits(integer=12,fraction=2) BigDecimal monto,
+        @NotBlank @Size(min=20,max=500) String motivo){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
@@ -60,6 +64,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
+                case "ASESOR_RECUPERAR" -> mapper.treeToValue(r.datos(),DecisionRecuperacion.class);
                 default -> throw new IllegalArgumentException();
             };
         }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
@@ -115,6 +120,19 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> regularizar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Regularizar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_REGULARIZAR",r,token);
         return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio(),r.huella()));
+    }
+    @GetMapping("/recuperaciones")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> recuperaciones(@AuthenticationPrincipal Jwt jwt){return privada(servicio.recuperaciones(actor(jwt)));}
+    @GetMapping("/comisiones/{id}/anulaciones")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> historialAnulacion(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id){return privada(servicio.historialAnulacion(actor(jwt),id));}
+    @PostMapping("/recuperaciones/decidir")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> decidirRecuperacion(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionRecuperacion r,
+        @RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_RECUPERAR",r,token);
+        return privada(servicio.decidirRecuperacion(actor(jwt),r.idRecuperacion(),r.decision(),r.monto(),r.motivo()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

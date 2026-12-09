@@ -21,6 +21,12 @@ export interface CommissionSettlement {
   currencyCode?:string;
   origin?:string|null;
   approvedBy?:string|null;
+  blocked?:boolean;
+  cancellationId?:number|null;
+  cancellationStatus?:string|null;
+  recoveryStatus?:string|null;
+  cancellationReason?:string|null;
+  cancelledBy?:string|null;
 }
 
 export interface ManagerialKpis {
@@ -54,6 +60,12 @@ type CommissionRow = {
   moneda?:string;
   origen?:string|null;
   aprobado_por?:string|null;
+  bloqueada?:boolean;
+  id_solicitud_anulacion?:number|null;
+  estado_anulacion?:string|null;
+  estado_recuperacion?:string|null;
+  motivo_anulacion?:string|null;
+  anulado_por?:string|null;
 };
 
 export const commissionsService = {
@@ -79,6 +91,12 @@ export const commissionsService = {
       currencyCode: row.moneda,
       origin:row.origen,
       approvedBy:row.aprobado_por,
+      blocked:row.bloqueada,
+      cancellationId:row.id_solicitud_anulacion,
+      cancellationStatus:row.estado_anulacion,
+      recoveryStatus:row.estado_recuperacion,
+      cancellationReason:row.motivo_anulacion,
+      cancelledBy:row.anulado_por,
       approvedAt: row.fecha_aprobacion ? new Date(row.fecha_aprobacion).toLocaleDateString('es-PE') : undefined
     }));
   },

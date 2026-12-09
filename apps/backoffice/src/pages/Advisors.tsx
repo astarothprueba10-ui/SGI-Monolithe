@@ -13,14 +13,16 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
 import { MotorComisionesPanel } from '../components/advisors/MotorComisionesPanel';
+import { RecuperacionesComisionesPanel, HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
 import { crmBackend, type CrmAdvisor } from '../services/crmBackend';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones';
 
 export function Advisors() {
   const {can}=useAuth();
+  const [historial,setHistorial]=useState<string|null>(null);
   const [aprobando,setAprobando]=useState<string|null>(null);
   const [tab, setTab] = useState<AdvisorsTab>('asesores');
   const [query, setQuery] = useState('');
@@ -94,7 +96,7 @@ export function Advisors() {
     return grupos.size?[...grupos.entries()].map(([moneda,valor])=>formatMonto(valor,moneda)).join(' · '):currency(0);
   };
   const totalCommissions=totalPorMoneda(settlements.filter(x=>x.status!=='Anulada'));
-  const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'));
+  const approvedCommissions=totalPorMoneda(settlements.filter(x=>x.status==='Aprobada'&&!x.blocked));
 
   return (
     <div>
@@ -102,11 +104,12 @@ export function Advisors() {
         title="Asesores y comisiones"
         description="Equipo comercial real, cartera vigente y liquidaciones de comisiones. Los asesores se registran desde Trabajadores y Usuarios y roles."
       />
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
           { label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
-          { label: 'Comisiones aprobadas (devengadas)', value: settlementsLoading || settlementsError ? '—' : approvedCommissions }
+          { label: 'Comisiones aprobadas disponibles', value: settlementsLoading || settlementsError ? '—' : approvedCommissions },
+          { label: 'Comisiones bloqueadas', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
         ].map((item) => (
           <Card key={item.label} className="p-5">
             <p className="text-[12px] text-brand-400">{item.label}</p>
@@ -118,16 +121,16 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || (value === 'motor' && can('advisors.commercial_configure'))) setTab(value); }}
+        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='liquidaciones')void fetchSettlements();} }}
         items={[
           { id: 'asesores', label: 'Asesores comerciales', count: advisors.length },
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlements.length },
           ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
-          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor y regularización'}]:[])
+          ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor y regularización'},{id:'recuperaciones',label:'Recuperaciones'}]:[])
         ]}
       />
 
-      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchSettlements()}/>:<Card>
+      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchSettlements()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchSettlements()}/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
@@ -219,10 +222,14 @@ export function Advisors() {
                     </Badge>
                   </TD>
                   <TD>
-                    <Badge tone={item.status === 'Aprobada' ? 'brand' : 'neutral'}>{item.status}</Badge>
+                    <Badge tone={item.status === 'Aprobada' && !item.blocked ? 'brand' : 'neutral'}>{item.blocked?'Bloqueada':item.status}</Badge>
+                    {item.blocked&&<p className="mt-1 text-xs text-amber-800">{item.status} · Anulación #{item.cancellationId}</p>}
+                    {item.recoveryStatus&&<p className="mt-1 text-xs text-brand-600">{({PENDIENTE_EVALUACION:'Recuperación por evaluar',REQUIERE_CONCILIACION:'Requiere conciliación',SIN_RECUPERACION:'Sin recuperación',RECUPERACION_AUTORIZADA:'Recuperación autorizada'} as Record<string,string>)[item.recoveryStatus]??item.recoveryStatus}</p>}
+                    {item.cancelledBy&&<p className="mt-1 text-xs text-brand-500">Anulada por {item.cancelledBy}</p>}
+                    {item.cancellationReason&&<p className="mt-1 max-w-56 text-xs text-brand-500">{item.cancellationReason}</p>}
                   </TD>
                   <TD align="right">
-                    {item.status === 'Pendiente' && item.origin && can('advisors.commercial_configure') ? (
+                    {item.status === 'Pendiente' && !item.blocked && item.origin && can('advisors.commercial_configure') ? (
                       <Gate permission="advisors.approve">
                         <Button size="sm" variant="primary" icon={CheckIcon}
                           disabled={aprobando!==null} onClick={() => void handleApproveDevengo(item.id)}>
@@ -230,8 +237,9 @@ export function Advisors() {
                         </Button>
                       </Gate>
                     ) : (
-                      <span className="text-[12px] text-brand-500">{item.approvedBy?`Por ${item.approvedBy}`:item.status}</span>
+                      <span className="text-[12px] text-brand-500">{item.blocked?'No disponible':item.approvedBy?`Por ${item.approvedBy}`:item.status}</span>
                     )}
+                    {can('advisors.commercial_configure')&&<div className="mt-2"><Button size="sm" onClick={()=>setHistorial(item.id)}>Historial</Button></div>}
                   </TD>
                 </TR>
               ))}
@@ -239,6 +247,7 @@ export function Advisors() {
           )
         )}
       </Card>}
+      {tab==='liquidaciones'&&historial&&can('advisors.commercial_configure')&&<HistorialAnulacionComision key={historial} id={historial} onCerrar={()=>setHistorial(null)}/>}
     </div>
   );
 }

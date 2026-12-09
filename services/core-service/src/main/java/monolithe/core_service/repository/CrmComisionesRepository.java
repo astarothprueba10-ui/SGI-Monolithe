@@ -10,7 +10,7 @@ public class CrmComisionesRepository {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT public.fn_usuario_tiene_permiso_seguridad(?, ?::varchar)",Boolean.class,actor,permiso));
     }
     public String listarOperativas(Long actor){
-        return jdbcTemplate.queryForObject("SELECT public.sp_asesores_comisiones_listar_v2(?)::text",String.class,actor);
+        return jdbcTemplate.queryForObject("SELECT public.sp_asesores_comisiones_listar_v3(?)::text",String.class,actor);
     }
     public String aprobarDevengo(Long idComision,Long actor){
         return jdbcTemplate.queryForObject("SELECT public.sp_aprobar_devengo_comision(?, ?)::text",String.class,idComision,actor);

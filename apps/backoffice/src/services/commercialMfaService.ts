@@ -1,6 +1,6 @@
 import { coreApi } from '../lib/apiClient';
 
-export type CommercialAction='MATRIZ'|'TARIFA'|'DISPONIBILIDAD'|'IMPORTACION'|'PUBLICACION'|'ETAPAS'|'ASESOR_POLITICA'|'ASESOR_LABORAL'|'ASESOR_ALTA'|'ASESOR_TASAS'|'ASESOR_APROBAR'|'ASESOR_REGULARIZAR'|'ASESOR_ACTIVAR';
+export type CommercialAction='MATRIZ'|'TARIFA'|'DISPONIBILIDAD'|'IMPORTACION'|'PUBLICACION'|'ETAPAS'|'ASESOR_POLITICA'|'ASESOR_LABORAL'|'ASESOR_ALTA'|'ASESOR_TASAS'|'ASESOR_APROBAR'|'ASESOR_REGULARIZAR'|'ASESOR_ACTIVAR'|'ASESOR_RECUPERAR';
 export interface CommercialChallenge {challengeId:string;correo:string;proyectoNombre:string;expiraEn:number;reenviarEn:number}
 export interface CommercialPrompt {project:number;action:CommercialAction;body:Record<string,unknown>;resolve:(token:string)=>void;reject:(error:Error)=>void}
 let listener:((prompt:CommercialPrompt)=>void)|null=null;
