@@ -41,3 +41,7 @@ jobs:
         run: |
           createdb monolithe_horarios_ci
           PGDATABASE=monolithe_horarios_ci python3 database/tests/asesores_horarios_ci.py
+      - name: Terminales por sede, GPS y revocación (base desechable)
+        run: |
+          createdb monolithe_terminales_ci
+          PGDATABASE=monolithe_terminales_ci python3 database/tests/asesores_terminales_ci.py

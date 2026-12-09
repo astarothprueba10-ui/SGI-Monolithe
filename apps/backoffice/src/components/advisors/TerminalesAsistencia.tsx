@@ -12,11 +12,12 @@ type Modo='TODAS'|'FIJA'|'MULTIPLE';
 type AsesorSedes={id:number;nombre:string;codigo:string;modo:Modo;sedes:number[];configurado:boolean};
 type Datos={terminales:Terminal[];asesores:AsesorSedes[]};
 const ruta='/crm/asesores-fundamentos/marcaciones';
-export function TerminalesAsistencia({sedes,sede,gerencia,ocupado,terminalId,onTerminal}:{sedes:SedeTerminal[];sede:string;gerencia:boolean;ocupado:boolean;terminalId:number|null;onTerminal:(id:number|null)=>void}){
+export function TerminalesAsistencia({sedes,sede,gerencia,ocupado,terminalId,onTerminal,onEditing}:{sedes:SedeTerminal[];sede:string;gerencia:boolean;ocupado:boolean;terminalId:number|null;onTerminal:(id:number|null)=>void;onEditing:(editing:boolean)=>void}){
  const [datos,setDatos]=useState<Datos|null>(null),[rev,setRev]=useState(0),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[form,setForm]=useState<'alta'|'revocar'|'sedes'|null>(null),[objetivo,setObjetivo]=useState<Terminal|null>(null),[asesor,setAsesor]=useState<AsesorSedes|null>(null),[nombre,setNombre]=useState(''),[motivo,setMotivo]=useState(''),[modo,setModo]=useState<Modo>('TODAS'),[permitidas,setPermitidas]=useState<number[]>([]),[busy,setBusy]=useState(false),[buscar,setBuscar]=useState('');
  useEffect(()=>{const a=new AbortController();setDatos(null);setError('');void coreApi.get<Datos>(ruta+'/terminales',{cache:'no-store',signal:a.signal}).then(x=>{if(!a.signal.aborted)setDatos(x);}).catch(e=>{if(!a.signal.aborted)setError(e instanceof Error?e.message:'No se pudieron consultar los terminales.');});return()=>a.abort();},[rev]);
+ useEffect(()=>{onEditing(form!==null);return()=>onEditing(false);},[form,onEditing]);
  const activos=(datos?.terminales??[]).filter(t=>t.activo&&String(t.idSede)===sede&&credencialTerminal(t.id));
- useEffect(()=>{if(!datos||ocupado)return;if(!activos.some(t=>t.id===terminalId))onTerminal(activos[0]?.id??null);},[datos,sede,terminalId,ocupado]);
+ useEffect(()=>{if(!datos||ocupado||form)return;if(!activos.some(t=>t.id===terminalId))onTerminal(activos[0]?.id??null);},[datos,sede,terminalId,ocupado,form]);
  const cerrar=()=>{setForm(null);setObjetivo(null);setAsesor(null);setMotivo('');setError('');};
  function abrirAlta(){setNombre('');setMotivo('');setError('');setForm('alta');}
  function abrirAsesor(a:AsesorSedes){setAsesor(a);setModo(a.modo);setPermitidas(a.sedes);setMotivo('');setError('');setForm('sedes');}

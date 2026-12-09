@@ -1,0 +1,21 @@
+-- Dependencias sintéticas para ejecutar las funciones reales de las migraciones 296 y 300.
+DO $$ DECLARE n text; BEGIN FOREACH n IN ARRAY ARRAY['anon','authenticated','sigi_app_user','sgi_backend_user','service_role'] LOOP IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=n) THEN EXECUTE format('CREATE ROLE %I',n); END IF; END LOOP; END $$;
+CREATE SCHEMA sgi_asesores_privado;
+CREATE TABLE public.seg_usuarios(id_usuario bigint PRIMARY KEY);
+CREATE TABLE public.cfg_tipos_asesor(id_tipo_asesor bigint PRIMARY KEY,codigo text);
+CREATE TABLE public.com_asesores(id_asesor bigint PRIMARY KEY,id_tipo_asesor bigint REFERENCES public.cfg_tipos_asesor);
+CREATE TABLE sgi_asesores_privado.condiciones_laborales(id_condicion bigint PRIMARY KEY,id_asesor bigint,desde date,id_trabajador bigint);
+CREATE TABLE sgi_asesores_privado.jornadas(id_jornada bigint PRIMARY KEY,id_asesor bigint,id_condicion bigint,desde date,minutos integer[],entradas integer[],salidas integer[],pausas integer[]);
+CREATE TABLE public.rrhh_trabajadores(id_trabajador bigint PRIMARY KEY,fecha_ingreso date,fecha_cese date);
+CREATE TABLE public.rrhh_suspensiones_laborales(id_trabajador bigint,fecha_aplicacion timestamptz,fecha_cancelacion timestamptz,fecha_inicio timestamptz,fecha_fin timestamptz);
+CREATE TABLE sgi_asesores_privado.liquidaciones(id_asesor bigint,periodo date,hasta date,estado text);
+CREATE FUNCTION sgi_asesores_privado.exigir(bigint,text,bigint DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF ($2 IN ('advisors.commercial_configure','advisors.labor_configure') AND $1<>1) OR ($2='advisors.attendance_self' AND $1 NOT IN(2,3)) THEN RAISE EXCEPTION 'ASESOR_DENEGADO|Permiso inválido'; END IF; END $$;
+CREATE FUNCTION sgi_asesores_privado.mi_asesor_asistencia(bigint) RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN PERFORM sgi_asesores_privado.exigir($1,'advisors.attendance_self'); RETURN $1; END $$;
+CREATE FUNCTION public.fn_usuario_tiene_permiso_seguridad(bigint,text) RETURNS boolean LANGUAGE sql AS $$ SELECT $1=1 $$;
+CREATE FUNCTION public.sp_listar_asesores() RETURNS TABLE(id_asesor bigint,nombre_completo text,codigo text) LANGUAGE sql AS $$ SELECT c.id_asesor,'Asesor '||c.id_asesor,'ASE-'||c.id_asesor FROM public.com_asesores c $$;
+INSERT INTO public.seg_usuarios VALUES(1),(2),(3);
+INSERT INTO public.cfg_tipos_asesor VALUES(1,'INTERNO');
+INSERT INTO public.com_asesores VALUES(2,1),(3,1);
+INSERT INTO public.rrhh_trabajadores VALUES(2,current_date-60,NULL),(3,current_date-60,NULL);
+INSERT INTO sgi_asesores_privado.condiciones_laborales VALUES(2,2,current_date-30,2),(3,3,current_date-30,3);
+INSERT INTO sgi_asesores_privado.jornadas SELECT id_asesor,id_asesor,id_condicion,current_date-10,ARRAY[240,240,240,240,240,240,240],ARRAY[480,480,480,480,480,480,480],ARRAY[720,720,720,720,720,720,720],ARRAY[0,0,0,0,0,0,0] FROM sgi_asesores_privado.condiciones_laborales;

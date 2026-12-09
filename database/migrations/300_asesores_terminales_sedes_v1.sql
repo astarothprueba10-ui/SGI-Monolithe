@@ -134,3 +134,11 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.sp_asesores_terminal_alta_v1(bigint,bigint,text,text,text),public.sp_asesores_terminal_revocar_v1(bigint,bigint,text),public.sp_asesores_sedes_asignar_v1(bigint,bigint,text,bigint[],text),public.sp_asesores_qr_terminal_v1(bigint,bigint,text),public.sp_asesores_terminales_listar_v1(bigint) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sp_asesores_terminal_alta_v1(bigint,bigint,text,text,text),public.sp_asesores_terminal_revocar_v1(bigint,bigint,text),public.sp_asesores_sedes_asignar_v1(bigint,bigint,text,bigint[],text),public.sp_asesores_qr_terminal_v1(bigint,bigint,text),public.sp_asesores_terminales_listar_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+CREATE OR REPLACE FUNCTION public.sp_asesores_mi_asistencia_v1(p_actor bigint) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_temp' AS $$
+DECLARE a bigint;hoy date:=(now() AT TIME ZONE 'America/Lima')::date;mins integer; e integer; s integer; p integer;
+BEGIN
+ a:=sgi_asesores_privado.mi_asesor_asistencia(p_actor);
+ SELECT j.minutos[extract(isodow FROM hoy)::integer],j.entradas[extract(isodow FROM hoy)::integer],j.salidas[extract(isodow FROM hoy)::integer],j.pausas[extract(isodow FROM hoy)::integer] INTO mins,e,s,p FROM sgi_asesores_privado.jornadas j WHERE j.id_asesor=a AND j.desde<=hoy AND j.id_condicion=(SELECT id_condicion FROM sgi_asesores_privado.condiciones_laborales WHERE id_asesor=a AND desde<=hoy ORDER BY desde DESC LIMIT 1) ORDER BY j.desde DESC LIMIT 1;
+ RETURN jsonb_build_object('fecha',hoy,'minutos',mins,'entradaProgramada',e,'salidaProgramada',s,'pausaProgramada',p,'sedesAutorizadas',coalesce((SELECT jsonb_agg(s0.nombre ORDER BY s0.nombre) FROM sgi_asesores_privado.sedes_asistencia s0 WHERE s0.activa AND NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.asesor_sedes_asistencia x WHERE x.id_asesor=a AND x.modo<>'TODAS' AND NOT(s0.id=ANY(x.sedes)))),'[]'::jsonb),'marcaciones',coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'fecha',m.fecha,'tipo',m.tipo,'hora',m.hora,'sede',s.nombre) ORDER BY m.hora DESC) FROM sgi_asesores_privado.marcaciones_asistencia m JOIN sgi_asesores_privado.sedes_asistencia s ON s.id=m.id_sede WHERE m.id_asesor=a AND m.fecha>=hoy-30),'[]'));
+END $$;
