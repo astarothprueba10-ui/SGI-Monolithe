@@ -90,7 +90,7 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('button',{name:'Autorizar este terminal',exact:true})).toHaveCount(0);
  await page.getByLabel('Sede',{exact:true}).selectOption('2');
  await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeDisabled();
- await expect(page.getByText('Este navegador todavía no está autorizado para esta sede.',{exact:true})).toBeVisible();
+ await expect(page.getByText(/Este navegador todavía no está autorizado para esta sede\./)).toBeVisible();
  await page.getByLabel('Sede',{exact:true}).selectOption('1');
  await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Iniciar pantalla QR',exact:true}).click();

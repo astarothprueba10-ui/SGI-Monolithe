@@ -31,6 +31,7 @@ test('muestra las secciones del CRM y los módulos sin pestañas', () => {
   assert.equal(navigationTrail('/crm', '', 'Clientes potenciales').at(-1).label, 'Clientes potenciales');
   assert.equal(navigationTrail('/trabajadores', '', 'Historial').at(-1).label, 'Historial');
   assert.equal(navigationTrail('/marketing').at(-1).label, 'Marketing');
+  assert.equal(navigationTrail('/control-asistencia').at(-1).label, 'Control de asistencia');
 });
 
 test('consulta historial y conserva todos los filtros de cartera', async () => {
