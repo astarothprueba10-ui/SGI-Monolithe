@@ -36,8 +36,9 @@ public class PoliticaRetencionesController {
  public ResponseEntity<JsonNode> vigente(@AuthenticationPrincipal Jwt jwt){return ejecutar("SELECT public.sp_crm_retencion_vigente_v1(CAST(? AS bigint))::text",AsesoresFundamentosController.actor(jwt));}
  @PostMapping
  @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('annulments.view') and hasAuthority('annulments.approve')")
- public ResponseEntity<JsonNode> crear(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Borrador r){
-  return ejecutar("SELECT public.sp_crm_politica_retencion_borrador_crear_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS text))::text",AsesoresFundamentosController.actor(jwt),r.desde(),r.tasa(),r.sustento());
+ public ResponseEntity<JsonNode> crear(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Borrador r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+  mfa.exigir(jwt,0,"ASESOR_RETENCION_CONFIGURAR",r,token);
+  return ejecutar("SELECT public.sp_crm_politica_retencion_configurar_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS text))::text",AsesoresFundamentosController.actor(jwt),r.desde(),r.tasa(),r.sustento());
  }
  @GetMapping("/resumen-finanzas")
  @PreAuthorize("hasAuthority('finance.view') and hasAuthority('annulments.view')")
