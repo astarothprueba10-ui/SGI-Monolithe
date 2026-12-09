@@ -1,6 +1,7 @@
 import { coreApi } from '../lib/apiClient';
 import { supabase } from '../lib/supabase';
 import { commercialMutation } from './commercialMfaService';
+import type {CrmAdvisor} from './crmBackend';
 
 export interface CommissionSettlement {
   id: string;
@@ -68,11 +69,8 @@ type CommissionRow = {
   anulado_por?:string|null;
 };
 
-export const commissionsService = {
-  // Autorizacion desde JWT en Core Service + comprobacion de permisos vigentes en BD.
-  // No usa RPC de Supabase en el navegador para listar comisiones.
-  async getSettlements(): Promise<CommissionSettlement[]> {
-    const data = await coreApi.get<CommissionRow[]>('/crm/comisiones');
+function mapSettlements(data:CommissionRow[]):CommissionSettlement[] {
+  if(!Array.isArray(data))throw new Error('Respuesta de comisiones inválida.');
     return data.map((row) => ({
       id: String(row.id_comision),
       code: row.codigo_comision,
@@ -99,6 +97,18 @@ export const commissionsService = {
       cancelledBy:row.anulado_por,
       approvedAt: row.fecha_aprobacion ? new Date(row.fecha_aprobacion).toLocaleDateString('es-PE') : undefined
     }));
+}
+export const commissionsService = {
+  async getResumen():Promise<{asesores:CrmAdvisor[];comisiones:CommissionSettlement[]}> {
+    const r=await coreApi.get<{asesores:CrmAdvisor[];comisiones:CommissionRow[]}>('/crm/asesores-fundamentos/resumen',{cache:'no-store'});
+    if(!r||!Array.isArray(r.asesores)||!Array.isArray(r.comisiones))throw new Error('Respuesta de resumen inválida.');
+    return {asesores:r.asesores,comisiones:mapSettlements(r.comisiones)};
+  },
+  // Autorizacion desde JWT en Core Service + comprobacion de permisos vigentes en BD.
+  // No usa RPC de Supabase en el navegador para listar comisiones.
+  async getSettlements(): Promise<CommissionSettlement[]> {
+    const data = await coreApi.get<CommissionRow[]>('/crm/comisiones');
+    return mapSettlements(data);
   },
 
   // El actor se toma exclusivamente del JWT, nunca de un ID predeterminado del frontend.

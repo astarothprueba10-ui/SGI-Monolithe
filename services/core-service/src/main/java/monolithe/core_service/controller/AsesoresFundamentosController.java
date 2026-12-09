@@ -51,6 +51,16 @@ public class AsesoresFundamentosController {
         @NotBlank @Pattern(regexp="NO_RECUPERAR|PARCIAL|TOTAL") String decision,
         @NotNull @DecimalMin("0") @Digits(integer=12,fraction=2) BigDecimal monto,
         @NotBlank @Size(min=20,max=500) String motivo){}
+    public record Jornada(@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,
+        @NotNull @Size(min=7,max=7) List<@NotNull @Min(0) @Max(720) Integer> minutos,
+        @NotNull @Min(1) @Max(31) Integer divisor,
+        @NotBlank @Size(min=10,max=500) String motivo){}
+    public record Asistencia(@NotNull @Positive Long idAsesor,@NotNull LocalDate fecha,
+        @NotBlank @Pattern(regexp="PRESENTE|FALTA_PENDIENTE|EXCLUIDA") String estado,
+        @NotBlank @Size(min=5,max=500) String motivo){}
+    public record DecisionAsistencia(@NotNull @Positive Long idAsistencia,@NotNull @Positive Integer version,
+        @NotBlank @Pattern(regexp="PRESENTE|FALTA_PENDIENTE|JUSTIFICADA|INJUSTIFICADA|EXCLUIDA") String estado,
+        @NotBlank @Size(min=10,max=500) String motivo){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
@@ -65,6 +75,9 @@ public class AsesoresFundamentosController {
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
                 case "ASESOR_RECUPERAR" -> mapper.treeToValue(r.datos(),DecisionRecuperacion.class);
+                case "ASESOR_JORNADA" -> mapper.treeToValue(r.datos(),Jornada.class);
+                case "ASESOR_ASISTENCIA" -> mapper.treeToValue(r.datos(),Asistencia.class);
+                case "ASESOR_JUSTIFICAR" -> mapper.treeToValue(r.datos(),DecisionAsistencia.class);
                 default -> throw new IllegalArgumentException();
             };
         }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
@@ -133,6 +146,30 @@ public class AsesoresFundamentosController {
         @RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_RECUPERAR",r,token);
         return privada(servicio.decidirRecuperacion(actor(jwt),r.idRecuperacion(),r.decision(),r.monto(),r.motivo()));
+    }
+    @GetMapping("/resumen")
+    @PreAuthorize("hasAuthority('advisors.view')")
+    public ResponseEntity<JsonNode> resumen(@AuthenticationPrincipal Jwt jwt){return privada(servicio.resumen(actor(jwt)));}
+    @GetMapping("/asistencia")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> asistencia(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta){return privada(servicio.asistencia(actor(jwt),desde,hasta));}
+    @PostMapping("/asistencia/jornada")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> jornada(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Jornada r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_JORNADA",r,token);
+        return privada(servicio.jornada(actor(jwt),r.idAsesor(),r.desde(),r.minutos(),r.divisor(),r.motivo()));
+    }
+    @PostMapping("/asistencia/registrar")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> registrarAsistencia(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Asistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_ASISTENCIA",r,token);
+        return privada(servicio.registrarAsistencia(actor(jwt),r.idAsesor(),r.fecha(),r.estado(),r.motivo()));
+    }
+    @PostMapping("/asistencia/decidir")
+    @PreAuthorize("hasAuthority('advisors.labor_configure')")
+    public ResponseEntity<JsonNode> decidirAsistencia(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionAsistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_JUSTIFICAR",r,token);
+        return privada(servicio.decidirAsistencia(actor(jwt),r.idAsistencia(),r.version(),r.estado(),r.motivo()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

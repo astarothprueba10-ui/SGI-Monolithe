@@ -51,6 +51,23 @@ public class AsesoresFundamentosService {
     public JsonNode decidirRecuperacion(long actor,long recuperacion,String decision,BigDecimal monto,String motivo){
         return consultar("SELECT public.sp_asesores_recuperacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS text))::text",actor,recuperacion,decision,monto,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode resumen(long actor){return consultar("SELECT public.sp_asesores_resumen_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional(readOnly=true)
+    public JsonNode asistencia(long actor,LocalDate desde,LocalDate hasta){return consultar("SELECT public.sp_asesores_asistencia_listar_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS date))::text",actor,desde,hasta);}
+    @Transactional
+    public JsonNode jornada(long actor,long asesor,LocalDate desde,java.util.List<Integer> minutos,int divisor,String motivo){
+        String arreglo="{"+minutos.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_asesores_jornada_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,asesor,desde,arreglo,divisor,motivo);
+    }
+    @Transactional
+    public JsonNode registrarAsistencia(long actor,long asesor,LocalDate fecha,String estado,String motivo){
+        return consultar("SELECT public.sp_asesores_asistencia_registrar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,asesor,fecha,estado,motivo);
+    }
+    @Transactional
+    public JsonNode decidirAsistencia(long actor,long id,int version,String estado,String motivo){
+        return consultar("SELECT public.sp_asesores_asistencia_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS text))::text",actor,id,version,estado,motivo);
+    }
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

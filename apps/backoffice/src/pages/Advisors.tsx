@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckIcon, FileTextIcon, RefreshCw } from 'lucide-react';
+import { CheckIcon, FileTextIcon, RefreshCw, Users, ReceiptText, CircleCheck, Lock } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -14,11 +14,12 @@ import { useAuth } from '../contexts/AuthContext';
 import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
 import { MotorComisionesPanel } from '../components/advisors/MotorComisionesPanel';
 import { RecuperacionesComisionesPanel, HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
-import { crmBackend, type CrmAdvisor } from '../services/crmBackend';
+import type { CrmAdvisor } from '../services/crmBackend';
+import { AsistenciaAsesoresPanel } from '../components/advisors/AsistenciaAsesoresPanel';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'condiciones' | 'motor' | 'recuperaciones' | 'asistencia';
 
 export function Advisors() {
   const {can}=useAuth();
@@ -33,39 +34,21 @@ export function Advisors() {
   const [advisorsError, setAdvisorsError] = useState<string | null>(null);
   const [settlementsError, setSettlementsError] = useState<string | null>(null);
 
-  const fetchAdvisors = useCallback(async () => {
-    setAdvisorsLoading(true);
-    setAdvisorsError(null);
-    try {
-      const items = await crmBackend.asesores();
-      setAdvisors(items);
-    } catch (error: unknown) {
-      setAdvisors([]);
-      setAdvisorsError(error instanceof Error ? error.message : 'No fue posible consultar los asesores.');
-    } finally {
-      setAdvisorsLoading(false);
-    }
-  }, []);
-
-  const fetchSettlements = useCallback(async () => {
-    setSettlementsLoading(true);
-    setSettlementsError(null);
-    try {
-      setSettlements(await commissionsService.getSettlements());
-    } catch (error: unknown) {
-      setSettlements([]);
-      const mensaje = error instanceof Error ? error.message : 'No fue posible consultar las liquidaciones.';
-      setSettlementsError(mensaje);
-      toast.error('No fue posible consultar las liquidaciones.', { description: mensaje });
-    } finally {
-      setSettlementsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchAdvisors();
-    void fetchSettlements();
-  }, [fetchAdvisors, fetchSettlements]);
+  const secuencia=useRef(0);
+  const fetchResumen=useCallback(async()=>{
+    const n=++secuencia.current;
+    setAdvisorsLoading(true);setSettlementsLoading(true);setAdvisorsError(null);setSettlementsError(null);
+    try{
+      const r=await commissionsService.getResumen();
+      if(n!==secuencia.current)return;
+      setAdvisors(r.asesores);setSettlements(r.comisiones);
+    }catch(e:unknown){
+      if(n!==secuencia.current)return;
+      const mensaje=e instanceof Error?e.message:'No se pudo consultar el resumen.';
+      setAdvisorsError(mensaje);setSettlementsError(mensaje);
+    }finally{if(n===secuencia.current){setAdvisorsLoading(false);setSettlementsLoading(false);}}
+  },[]);
+  useEffect(()=>{void fetchResumen();return()=>{secuencia.current++;};},[fetchResumen]);
 
   const handleApproveDevengo = async (commissionId: string) => {
     if(aprobando!==null)return;
@@ -73,7 +56,7 @@ export function Advisors() {
     try {
       const result = await commissionsService.approveCommission(Number.parseInt(commissionId, 10));
       toast.success(result?.mensaje || 'Devengo aprobado conforme al contrato vigente');
-      await fetchSettlements();
+      await fetchResumen();
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'No fue posible aprobar el devengo.');
     } finally {setAprobando(null);}
@@ -82,11 +65,11 @@ export function Advisors() {
   const search = query.trim().toLowerCase();
   const filteredAdvisors = useMemo(() => advisors.filter((advisor) =>
     !search || [advisor.nombre_completo, advisor.codigo, advisor.email, advisor.telefono]
-      .some((value) => value.toLowerCase().includes(search))
+      .some((value) => String(value??'').toLowerCase().includes(search))
   ), [advisors, search]);
   const filteredSettlements = useMemo(() => settlements.filter((item) =>
     !search || [item.advisorName, item.code, item.saleCode, item.lotCode]
-      .some((value) => value.toLowerCase().includes(search))
+      .some((value) => String(value??'').toLowerCase().includes(search))
   ), [settlements, search]);
 
   const formatMonto=(monto:number,codigo?:string)=>codigo&&codigo!=='PEN'?new Intl.NumberFormat('es-PE',{style:'currency',currency:codigo}).format(monto):currency(monto);
@@ -106,31 +89,33 @@ export function Advisors() {
       />
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
-          { label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
-          { label: 'Comisiones aprobadas disponibles', value: settlementsLoading || settlementsError ? '—' : approvedCommissions },
-          { label: 'Comisiones bloqueadas', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
+          { icon:Users,tone:'text-brand-700 bg-brand-50',label: 'Asesores operativos', value: advisorsLoading || advisorsError ? '—' : number(advisors.length) },
+          { icon:ReceiptText,tone:'text-amber-700 bg-amber-50',label: 'Comisiones generadas', value: settlementsLoading || settlementsError ? '—' : totalCommissions },
+          { icon:CircleCheck,tone:'text-emerald-700 bg-emerald-50',label: 'Comisiones aprobadas disponibles', value: settlementsLoading || settlementsError ? '—' : approvedCommissions },
+          { icon:Lock,tone:'text-amber-700 bg-amber-50',label: 'Comisiones bloqueadas', value: settlementsLoading || settlementsError ? '—' : totalPorMoneda(settlements.filter(x=>x.blocked)) }
         ].map((item) => (
           <Card key={item.label} className="p-5">
-            <p className="text-[12px] text-brand-400">{item.label}</p>
-            <p className="mt-1.5 text-[22px] font-semibold tabular text-brand-900">{item.value}</p>
+            <div className="flex items-center gap-3"><div className={'rounded-lg p-2 '+item.tone}><item.icon className="h-5 w-5"/></div><div><p className="text-[12px] text-brand-500">{item.label}</p>
+            <p className="mt-1 text-[22px] font-semibold tabular text-brand-900">{item.value}</p></div></div>
           </Card>
         ))}
       </div>
 
+      {(advisorsError||settlementsError)&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><div><p className="font-semibold">No se pudo consultar el resumen general.</p><p>{advisorsError||settlementsError}</p><p className="text-xs">Los guiones indican información no disponible, no saldos en cero.</p></div><Button size="sm" icon={RefreshCw} onClick={()=>void fetchResumen()}>Reintentar</Button></div>}
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='liquidaciones')void fetchSettlements();} }}
+        onChange={(value) => { if (value === 'asesores' || value === 'liquidaciones' || (value === 'condiciones' && can('advisors.conditions_view')) || (value==='asistencia'&&can('advisors.labor_configure')) || ((value === 'motor' || value === 'recuperaciones') && can('advisors.commercial_configure'))) {setTab(value);setHistorial(null);if(value==='liquidaciones')void fetchResumen();} }}
         items={[
-          { id: 'asesores', label: 'Asesores comerciales', count: advisors.length },
-          { id: 'liquidaciones', label: 'Comisiones por venta', count: settlements.length },
+          { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
+          { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
+          ...(can('advisors.labor_configure')?[{id:'asistencia',label:'Horarios y asistencia'}]:[]),
           ...(can('advisors.conditions_view')?[{id:'condiciones',label:'Condiciones económicas'}]:[]),
           ...(can('advisors.commercial_configure')?[{id:'motor',label:'Motor y regularización'},{id:'recuperaciones',label:'Recuperaciones'}]:[])
         ]}
       />
 
-      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchSettlements()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchSettlements()}/>:<Card>
+      {tab==='condiciones' && can('advisors.conditions_view')?<CondicionesEconomicasPanel/>:tab==='motor'&&can('advisors.commercial_configure')?<MotorComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='recuperaciones'&&can('advisors.commercial_configure')?<RecuperacionesComisionesPanel onCambio={()=>void fetchResumen()}/>:tab==='asistencia'&&can('advisors.labor_configure')?<AsistenciaAsesoresPanel/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
@@ -138,7 +123,7 @@ export function Advisors() {
             placeholder={tab === 'asesores' ? 'Buscar asesor, código o contacto…' : 'Buscar comisión, asesor, venta o lote…'}
             className="w-full sm:w-80"
           />
-          <Button size="sm" icon={RefreshCw} onClick={() => void (tab === 'asesores' ? fetchAdvisors() : fetchSettlements())}>
+          <Button size="sm" icon={RefreshCw} onClick={() => void fetchResumen()}>
             Actualizar
           </Button>
         </div>

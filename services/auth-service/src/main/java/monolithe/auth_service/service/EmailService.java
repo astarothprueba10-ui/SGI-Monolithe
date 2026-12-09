@@ -245,6 +245,9 @@ public class EmailService {
         case "ASESOR_REGULARIZAR" -> "Regularizar comisión histórica";
         case "ASESOR_ACTIVAR" -> "Configurar activación del motor de comisiones";
         case "ASESOR_RECUPERAR" -> "Autorizar decisión de recuperación de comisión";
+        case "ASESOR_JORNADA" -> "Configurar jornada del asesor";
+        case "ASESOR_ASISTENCIA" -> "Registrar asistencia";
+        case "ASESOR_JUSTIFICAR" -> "Evaluar o rectificar asistencia";
         default -> "Confirmación comercial";
       };
       if(!codigo.matches("[0-9]{6}"))throw new IllegalArgumentException("Código inválido");
