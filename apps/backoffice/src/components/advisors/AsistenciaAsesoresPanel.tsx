@@ -41,7 +41,7 @@ function Editor({tipo,asesor,asesores,registro,onCancelar,onGuardado}:{tipo:'jor
  const referencias=global?referenciasGlobales(asesores,modalidad,hoy()):[];
  const referencia=global?referencias.find(j=>j.id===referenciaId):referenciaInicial;
  function cargarReferencia(j?:Jornada){
-  const base=horarioInicial(j);setReferenciaId(j?.id??null);setDiasConfig(semanaInicial(j));setEntrada(base.entrada);setSalida(base.salida);setPausa(base.pausa);setDivisor(j?String(j.divisor):'');setMotivo('');setError('');
+  const base=horarioInicial(j);setReferenciaId(j?.id??null);setDiasConfig(semanaInicial(j));setEntrada(base.entrada);setSalida(base.salida);setPausa(base.pausa);setDivisor(j?String(j.divisor):'');if(global)setDia(j&&j.desde>hoy()?j.desde:hoy());setMotivo('');setError('');
  }
  function cambiarModalidad(m:string){
   setModalidad(m);setExcluidos([]);const opciones=referenciasGlobales(asesores,m,hoy());cargarReferencia(opciones.length===1?opciones[0]:undefined);

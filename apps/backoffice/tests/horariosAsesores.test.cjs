@@ -53,5 +53,5 @@ test('recupera horario global por modalidad y protege referencias individuales o
  assert.deepEqual(referenciasGlobales([a,b],'Medio','2026-12-09').map(j=>j.id),[3]);
  assert.equal(referenciasGlobales([a,b],'','2026-12-09').length,2);
  assert.equal(referenciasGlobales([a,{...a,jornadas:[{...j,id:4}]}],'','2026-12-09').length,1);
- assert.equal(referenciasGlobales([a],'','2026-11-30').length,0);
+ assert.equal(referenciasGlobales([a],'','2026-11-30')[0].id,1); // próxima jornada ya guardada
 });

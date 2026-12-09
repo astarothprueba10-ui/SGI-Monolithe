@@ -69,7 +69,8 @@ export function referenciasGlobales<J extends JornadaGuardada>(asesores:AsesorHo
  const porHorario=new Map<string,J>();
  for(const a of asesores){
   if(!a.idCondicion||(modalidad&&a.horario!==modalidad))continue;
-  const j=a.jornadas.filter(j=>j.idCondicion===a.idCondicion&&j.origen==='GLOBAL'&&j.desde<=hoy).sort((a,b)=>b.desde.localeCompare(a.desde)||b.id-a.id)[0];
+  const candidatas=a.jornadas.filter(j=>j.idCondicion===a.idCondicion&&j.origen==='GLOBAL').sort((a,b)=>b.desde.localeCompare(a.desde)||b.id-a.id);
+  const j=candidatas.find(j=>j.desde<=hoy)??candidatas[0];
   if(!j)continue;
   const clave=JSON.stringify([j.minutos,j.entradas,j.salidas,j.pausas,j.divisor]);
   const previa=porHorario.get(clave);
