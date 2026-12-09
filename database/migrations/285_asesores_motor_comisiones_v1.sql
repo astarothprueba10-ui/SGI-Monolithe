@@ -132,12 +132,13 @@ BEGIN
  END LOOP;
  RETURN resultado||jsonb_build_object('items',items,'totalComision',(SELECT coalesce(sum((i->>'monto')::numeric),0) FROM jsonb_array_elements(items) i));
 END $$;
-CREATE OR REPLACE FUNCTION sgi_asesores_privado.generar(p_venta bigint,p_historico boolean,p_actor bigint DEFAULT NULL,p_motivo text DEFAULT NULL) RETURNS jsonb
+CREATE OR REPLACE FUNCTION sgi_asesores_privado.generar(p_venta bigint,p_historico boolean,p_actor bigint DEFAULT NULL,p_motivo text DEFAULT NULL,p_huella text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path TO 'pg_catalog','public','pg_temp' AS $$
 DECLARE v public.ven_ventas%ROWTYPE; control sgi_asesores_privado.motor%ROWTYPE; prev sgi_asesores_privado.evaluaciones_venta%ROWTYPE; evaluacion jsonb; item jsonb; idregla bigint; idestado integer; idcalculo integer; cantidad integer:=0; origen text:=CASE WHEN p_historico THEN 'REGULARIZACION' ELSE 'AUTOMATICO' END;
 BEGIN
  SELECT * INTO control FROM sgi_asesores_privado.motor WHERE unico;
  IF NOT p_historico AND NOT control.habilitado THEN RETURN jsonb_build_object('estado','MOTOR_DESHABILITADO'); END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('asesores:venta:'||p_venta::text,0));
  SELECT * INTO v FROM public.ven_ventas WHERE id_venta=p_venta FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('estado','VENTA_INEXISTENTE'); END IF;
  IF NOT p_historico AND v.fecha_creacion<control.corte THEN RETURN jsonb_build_object('estado','HISTORICA'); END IF;
@@ -149,6 +150,7 @@ BEGIN
    RETURN jsonb_build_object('estado','INCIDENCIA','motivo','COMISION_PREEXISTENTE_REQUIERE_REVISION');
  END IF;
  evaluacion:=sgi_asesores_privado.previsualizar(p_venta,p_historico);
+ IF p_historico AND p_huella IS DISTINCT FROM encode(sha256(convert_to(evaluacion::text,'UTF8')),'hex') THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|La evaluación cambió; actualice la vista y confirme nuevamente.'; END IF;
  IF NOT coalesce((evaluacion->>'elegible')::boolean,false) THEN
    IF p_historico THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Venta no elegible: %',evaluacion->>'motivo'; END IF;
    INSERT INTO sgi_asesores_privado.evaluaciones_venta(id_venta,estado,detalle,origen) VALUES(p_venta,'PENDIENTE',evaluacion,origen)
@@ -188,13 +190,13 @@ BEGIN
  INSERT INTO sgi_asesores_privado.motor_eventos(habilitado,corte,actor,motivo) VALUES(control.habilitado,control.corte,p_actor,control.motivo);
  RETURN to_jsonb(control);
 END $$;
-CREATE OR REPLACE FUNCTION public.sp_asesores_regularizar_v1(p_actor bigint,p_venta bigint,p_motivo text,p_sin_pago_previo boolean) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.sp_asesores_regularizar_v1(p_actor bigint,p_venta bigint,p_motivo text,p_sin_pago_previo boolean,p_huella text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_temp' AS $$
 BEGIN
  PERFORM sgi_asesores_privado.exigir(p_actor,'advisors.commercial_configure');
- IF NOT coalesce(p_sin_pago_previo,false) OR p_motivo IS NULL OR length(trim(p_motivo)) NOT BETWEEN 20 AND 500 THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Confirme revisión del pago histórico y sustente la regularización.'; END IF;
+ IF p_huella IS NULL OR p_huella !~ '^[a-f0-9]{64}$' OR NOT coalesce(p_sin_pago_previo,false) OR p_motivo IS NULL OR length(trim(p_motivo)) NOT BETWEEN 20 AND 500 THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Confirme revisión del pago histórico y sustente la regularización.'; END IF;
  IF EXISTS(SELECT 1 FROM public.com_ventas_asesores va JOIN public.com_asesores a USING(id_asesor) JOIN public.seg_usuarios u USING(id_persona) WHERE va.id_venta=p_venta AND u.id_usuario=p_actor) THEN RAISE EXCEPTION 'ASESOR_DENEGADO|No regularice sus propias comisiones.'; END IF;
- RETURN sgi_asesores_privado.generar(p_venta,true,p_actor,trim(p_motivo));
+ RETURN sgi_asesores_privado.generar(p_venta,true,p_actor,trim(p_motivo),p_huella);
 END $$;
 CREATE OR REPLACE FUNCTION public.sp_asesores_revision_motor_v1(p_actor bigint) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_temp' AS $$
@@ -207,6 +209,7 @@ BEGIN
  (control.corte IS NULL OR v.fecha_creacion<control.corte) historica,
  e.estado "estadoEvaluacion",
  CASE WHEN e.estado IN ('GENERADA','SIN_COMISION') THEN e.detalle ELSE sgi_asesores_privado.previsualizar(v.id_venta,NOT control.habilitado OR v.fecha_creacion<control.corte) END evaluacion,
+ encode(sha256(convert_to(sgi_asesores_privado.previsualizar(v.id_venta,NOT control.habilitado OR v.fecha_creacion<control.corte)::text,'UTF8')),'hex') huella,
  EXISTS(SELECT 1 FROM public.com_comisiones c JOIN public.com_ventas_asesores va USING(id_venta_asesor) WHERE va.id_venta=v.id_venta) "conComision"
  FROM public.ven_ventas v JOIN public.cfg_estados_venta ev USING(id_estado_venta) JOIN public.cfg_modalidades_venta m USING(id_modalidad_venta) JOIN public.cfg_monedas mon USING(id_moneda)
  LEFT JOIN sgi_asesores_privado.evaluaciones_venta e USING(id_venta)
@@ -238,6 +241,7 @@ BEGIN
  SELECT va.id_venta,va.id_asesor INTO venta,asesor FROM public.com_comisiones co JOIN public.com_ventas_asesores va USING(id_venta_asesor) WHERE co.id_comision=p_id_comision;
  IF venta IS NULL THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Comisión inexistente.'; END IF;
  PERFORM sgi_asesores_privado.exigir(p_id_usuario,'advisors.approve',asesor);
+ PERFORM pg_advisory_xact_lock(hashtextextended('asesores:venta:'||venta::text,0));
  PERFORM 1 FROM public.ven_ventas WHERE id_venta=venta FOR UPDATE;
  SELECT * INTO c FROM public.com_comisiones WHERE id_comision=p_id_comision FOR UPDATE;
  SELECT id_estado_comision INTO STRICT pendiente FROM public.cfg_estados_comision WHERE codigo='PENDIENTE';
@@ -259,6 +263,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_t
 DECLARE venta bigint;
 BEGIN
  venta:=CASE WHEN TG_OP='DELETE' THEN OLD.id_venta ELSE NEW.id_venta END;
+ PERFORM pg_advisory_xact_lock(hashtextextended('asesores:venta:'||venta::text,0));
  IF TG_OP='UPDATE' AND ROW(OLD.id_venta,OLD.id_asesor,OLD.porcentaje_participacion,OLD.es_principal) IS NOT DISTINCT FROM ROW(NEW.id_venta,NEW.id_asesor,NEW.porcentaje_participacion,NEW.es_principal) THEN RETURN NEW; END IF;
  IF EXISTS(SELECT 1 FROM sgi_asesores_privado.evaluaciones_venta WHERE id_venta=venta AND estado IN ('GENERADA','SIN_COMISION'))
  OR (TG_OP='UPDATE' AND EXISTS(SELECT 1 FROM sgi_asesores_privado.evaluaciones_venta WHERE id_venta=OLD.id_venta AND estado IN ('GENERADA','SIN_COMISION'))) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Atribución económica congelada; requiere regularización.'; END IF;
@@ -294,5 +299,5 @@ CREATE CONSTRAINT TRIGGER trg_asesores_aplicacion AFTER INSERT OR UPDATE ON publ
 CREATE CONSTRAINT TRIGGER trg_asesores_movimiento AFTER INSERT OR UPDATE ON public.fin_movimientos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.evento_venta();
 CREATE CONSTRAINT TRIGGER trg_asesores_atribucion AFTER INSERT OR UPDATE ON public.com_ventas_asesores DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.evento_venta();
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_asesores_privado FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.sp_asesores_motor_configurar_v1(bigint,boolean,text),public.sp_asesores_regularizar_v1(bigint,bigint,text,boolean),public.sp_asesores_revision_motor_v1(bigint),public.sp_asesores_comisiones_listar_v2(bigint),public.sp_aprobar_devengo_comision(bigint,bigint) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.sp_asesores_motor_configurar_v1(bigint,boolean,text),public.sp_asesores_regularizar_v1(bigint,bigint,text,boolean),public.sp_asesores_revision_motor_v1(bigint),public.sp_asesores_comisiones_listar_v2(bigint),public.sp_aprobar_devengo_comision(bigint,bigint) TO sigi_app_user,sgi_backend_user,service_role;
+REVOKE ALL ON FUNCTION public.sp_asesores_motor_configurar_v1(bigint,boolean,text),public.sp_asesores_regularizar_v1(bigint,bigint,text,boolean,text),public.sp_asesores_revision_motor_v1(bigint),public.sp_asesores_comisiones_listar_v2(bigint),public.sp_aprobar_devengo_comision(bigint,bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_asesores_motor_configurar_v1(bigint,boolean,text),public.sp_asesores_regularizar_v1(bigint,bigint,text,boolean,text),public.sp_asesores_revision_motor_v1(bigint),public.sp_asesores_comisiones_listar_v2(bigint),public.sp_aprobar_devengo_comision(bigint,bigint) TO sigi_app_user,sgi_backend_user,service_role;

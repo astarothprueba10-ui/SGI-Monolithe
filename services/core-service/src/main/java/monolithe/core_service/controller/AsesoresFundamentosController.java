@@ -46,7 +46,7 @@ public class AsesoresFundamentosController {
     public record Inicio(@NotBlank String accion,@NotNull JsonNode datos){}
     public record Codigo(@NotNull UUID challengeId,@NotBlank @Pattern(regexp="[0-9]{6}") String codigo){}
     public record Comision(@NotNull @Positive Long idComision){}
-    public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=20,max=500) String motivo,@NotNull Boolean sinPagoPrevio){}
+    public record Regularizar(@NotNull @Positive Long idVenta,@NotBlank @Size(min=20,max=500) String motivo,@NotNull Boolean sinPagoPrevio,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
@@ -114,7 +114,7 @@ public class AsesoresFundamentosController {
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> regularizar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Regularizar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_REGULARIZAR",r,token);
-        return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio()));
+        return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio(),r.huella()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

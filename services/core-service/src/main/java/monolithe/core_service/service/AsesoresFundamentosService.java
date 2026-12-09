@@ -42,7 +42,7 @@ public class AsesoresFundamentosService {
     @Transactional
     public JsonNode configurarMotor(long actor,boolean habilitar,String motivo){return consultar("SELECT public.sp_asesores_motor_configurar_v1(CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",actor,habilitar,motivo);}
     @Transactional
-    public JsonNode regularizar(long actor,long venta,String motivo,boolean sinPagoPrevio){return consultar("SELECT public.sp_asesores_regularizar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean))::text",actor,venta,motivo,sinPagoPrevio);}
+    public JsonNode regularizar(long actor,long venta,String motivo,boolean sinPagoPrevio,String huella){return consultar("SELECT public.sp_asesores_regularizar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS boolean),CAST(? AS text))::text",actor,venta,motivo,sinPagoPrevio,huella);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

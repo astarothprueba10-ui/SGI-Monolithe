@@ -6,7 +6,7 @@ import {commercialMutation} from '../../services/commercialMfaService';
 import {ShieldCheck,History,RefreshCw} from 'lucide-react';
 type Item={idVentaAsesor:number;idAsesor:number;asesor:string;tipo:string;participacion:number;tasa:number;monto:number;origenRegla:string};
 type Evaluacion={elegible?:boolean;motivo:string;requerido?:number;conciliado?:number;fechaReferenciaPolitica?:string;politicaReferencia?:string;items?:Item[];totalComision?:number;asesor?:string};
-type Venta={idVenta:number;codigo:string;precio:number;modalidad:string;moneda:string;historica:boolean;estadoEvaluacion?:string|null;conComision:boolean;evaluacion:Evaluacion};
+type Venta={idVenta:number;codigo:string;precio:number;modalidad:string;moneda:string;historica:boolean;estadoEvaluacion?:string|null;conComision:boolean;huella:string;evaluacion:Evaluacion};
 type Datos={motor:{habilitado:boolean;corte:string|null};ventas:Venta[]};
 const ruta='/crm/asesores-fundamentos/motor';
 const mensajes:Record<string,string>={
@@ -26,7 +26,7 @@ export function MotorComisionesPanel({onCambio}:{onCambio:()=>void}){
     await commercialMutation(0,'ASESOR_ACTIVAR',ruta+'/configurar','POST',{habilitar:!datos.motor.habilitado,motivo:motivo.trim()});
     setMensaje('Configuración del motor guardada.');
    }else if(venta&&venta.historica&&!venta.conComision&&venta.evaluacion.elegible&&sinPago){
-    await commercialMutation(0,'ASESOR_REGULARIZAR',ruta+'/regularizar','POST',{idVenta:venta.idVenta,motivo:motivo.trim(),sinPagoPrevio:sinPago});
+    await commercialMutation(0,'ASESOR_REGULARIZAR',ruta+'/regularizar','POST',{idVenta:venta.idVenta,motivo:motivo.trim(),sinPagoPrevio:sinPago,huella:venta.huella});
     setMensaje('Regularización registrada. No se ha desembolsado dinero.');
    }else throw new Error('La operación no cumple los requisitos.');
    cerrar();setRevision(v=>v+1);onCambio();
