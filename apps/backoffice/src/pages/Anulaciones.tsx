@@ -116,6 +116,8 @@ export function Anulaciones() {
   useEffect(() => { const t = window.setTimeout(() => { setPagina(1); setBusquedaAplicada(busqueda.trim()); }, 350); return () => window.clearTimeout(t); }, [busqueda]);
   const [revision, setRevision] = useState(0);
   const [seleccion, setSeleccion] = useState<Expediente | null>(null);
+  const [politicaAplicable,setPoliticaAplicable]=useState<boolean|null>(null);
+  const requiereDesglose=seleccion?.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&politicaAplicable!==false;
   const [historial, setHistorial] = useState<EventoAnulacion[]>([]);
   const [documentosLegales, setDocumentosLegales] = useState<EvidenciaLegal[]>([]);
   const idEvidencia=seleccion?evidenciasValidas(documentosLegales,seleccion.idSolicitud,['SUSTENTO_CIERRE','ACUERDO_RESOLUCION'])[0]?.idEvidencia??null:null;
@@ -219,7 +221,7 @@ export function Anulaciones() {
     return true;
   });
   const abrirExpediente = (e: Expediente) => {
-    setSeleccion(e);
+    setPoliticaAplicable(null);setSeleccion(e);
     const preferida: AccionGerencia =
       e.estado === 'SOLICITADA' ? (e.requiereRevisionFinanciera?'DERIVAR_FINANZAS':e.requiereRevisionLegal?'DERIVAR_LEGAL':'APROBAR') : e.estado==='EN_REVISION'?'APROBAR':'DERIVAR_FINANZAS';
     const opciones = accionesDisponibles(e);
@@ -279,6 +281,7 @@ export function Anulaciones() {
     const s = seleccion; if (!s || !s.resumenFinanciero || guardando) return;
     const esCaducidad=tab==='regularizacion';
     const conforme=esCaducidad||resultado==='CONFORME';
+    if(conforme&&requiereDesglose){toast.error('Consulta la política aplicable y utiliza la propuesta desglosada si corresponde.');return;}
     if((conforme&&!retencionValida)||sustentoLiquidacion.trim().length<40){toast.error('Completa el sustento y, si corresponde, una retención válida.');return;}
     const d=devolucionCalculada,r=retencionCalculada;
     setGuardando(true);
@@ -652,7 +655,7 @@ export function Anulaciones() {
       description={seleccion ? `${seleccion.codigoOperacion} · ${etiquetaEstado(seleccion.estado)}` : ''}
       onClose={() => { if (!guardando) setSeleccion(null); }}>
       {seleccion && <div className="space-y-4">
-        {(finanzas||legal||can('annulments.approve'))&&seleccion.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&<VistaRetencionesPanel key={seleccion.idSolicitud+'-'+seleccion.version} id={seleccion.idSolicitud} version={seleccion.version} soloHistorial={legal||['EJECUTADA','RECHAZADA','CANCELADA'].includes(seleccion.estado)} puedeEnviar={finanzas&&tab==='finanzas'&&seleccion.estado==='PENDIENTE_FINANZAS'} onBusy={setGuardando} onDone={()=>{setSeleccion(null);setRevision(x=>x+1);toast.success('Propuesta desglosada enviada a revisión.');window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));}}/>}
+        {(finanzas||legal||can('annulments.approve'))&&seleccion.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&<VistaRetencionesPanel key={seleccion.idSolicitud+'-'+seleccion.version} id={seleccion.idSolicitud} version={seleccion.version} soloHistorial={legal||['EJECUTADA','RECHAZADA','CANCELADA'].includes(seleccion.estado)} puedeEnviar={finanzas&&tab==='finanzas'&&seleccion.estado==='PENDIENTE_FINANZAS'} onBusy={setGuardando} onPolitica={setPoliticaAplicable} onDone={()=>{setSeleccion(null);setRevision(x=>x+1);toast.success('Propuesta desglosada enviada a revisión.');window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));}}/>}
 
         <Card className="p-4">
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-brand-500">Cliente</p><p className="font-medium text-brand-900">{seleccion.comprador ?? '—'}</p></div><div><p className="text-xs text-brand-500">Proyecto / lote</p><p className="font-medium text-brand-900">{seleccion.proyecto ?? '—'} · {seleccion.codigoLote ?? '—'}</p></div></div>
@@ -692,7 +695,7 @@ export function Anulaciones() {
           </>}
           <label className="block text-xs font-medium">{tab==='finanzas'&&resultado!=='CONFORME'?'Motivo de la observación o no procedencia':'Sustento de la evaluación y liquidación'}<textarea className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm" rows={3} minLength={40} maxLength={2000} required value={sustentoLiquidacion} disabled={guardando} onChange={e => setSustentoLiquidacion(e.target.value)} /></label>
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Toda retención requiere sustento y validación jurídica cuando corresponda. Esta propuesta no autoriza retenciones, no acredita reembolsos ni genera movimientos de caja.</p>
-          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando || sustentoLiquidacion.trim().length<40 || ((tab==='regularizacion'||resultado==='CONFORME')&&(!retencionValida || seleccion.resumenFinanciero.importeConciliado !== seleccion.resumenFinanciero.importeConfirmado || seleccion.resumenFinanciero.importeEnRevision > 0 || seleccion.resumenFinanciero.declaracionesPendientes > 0 || seleccion.resumenFinanciero.desglosesPendientes > 0))}>{tab==='finanzas'?'Enviar evaluación financiera':'Enviar propuesta a revisión'}</Button></div>
+          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando || sustentoLiquidacion.trim().length<40 || ((tab==='regularizacion'||resultado==='CONFORME')&&(requiereDesglose||!retencionValida || seleccion.resumenFinanciero.importeConciliado !== seleccion.resumenFinanciero.importeConfirmado || seleccion.resumenFinanciero.importeEnRevision > 0 || seleccion.resumenFinanciero.declaracionesPendientes > 0 || seleccion.resumenFinanciero.desglosesPendientes > 0))}>{tab==='finanzas'?'Enviar evaluación financiera':'Enviar propuesta a revisión'}</Button></div>
         </form>}
         {seleccion.estado === 'APROBADA' && tab !== 'regularizacion' && accionesDisponibles(seleccion).length === 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Antes de ejecutar y liberar el lote se debe acreditar la resolución contractual cuando corresponda, la disponibilidad jurídica y la regularización financiera. La aprobación interna no sustituye estos requisitos.</p>}
         {tab !== 'regularizacion' && seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&

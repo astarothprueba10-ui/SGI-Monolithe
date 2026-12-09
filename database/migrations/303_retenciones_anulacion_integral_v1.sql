@@ -79,7 +79,7 @@ END $$;
 -- Reutiliza exactamente la evaluación financiera existente. Los montos no vienen del navegador.
 CREATE FUNCTION public.sp_crm_enviar_retencion_desglosada_v1(p_actor bigint,p_solicitud bigint,p_version integer,p_sustento text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $$
-DECLARE s public.crm_solicitudes_anulacion%ROWTYPE; p jsonb; r jsonb; resultado jsonb; li public.crm_anulaciones_liquidaciones%ROWTYPE;
+DECLARE s public.crm_solicitudes_anulacion%ROWTYPE; p jsonb; r jsonb; resultado jsonb; li public.crm_anulaciones_liquidaciones%ROWTYPE; huella text;
 BEGIN
  IF NOT coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.review_finance'::varchar),false) OR coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.approve'::varchar),false) OR coalesce(public.fn_usuario_tiene_permiso_seguridad(p_actor,'annulments.reject'::varchar),false) THEN RAISE EXCEPTION 'DENEGADO|Se requiere Finanzas independiente.'; END IF;
  SELECT * INTO s FROM public.crm_solicitudes_anulacion WHERE id_solicitud=p_solicitud;
@@ -93,13 +93,33 @@ BEGIN
  r:=public.sp_crm_previsualizar_retencion_v1(p_actor,p_solicitud,p_version,(p->>'idPolitica')::bigint);
  IF r->>'estado' IS DISTINCT FROM 'CALCULADA' THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Concilie todos los cobros y comisiones antes de enviar.'; END IF;
  IF length(btrim(coalesce(p_sustento,''))) NOT BETWEEN 40 AND 2000 THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Sustente la cláusula contractual y los conceptos.'; END IF;
+ huella:=public.fn_crm_resumen_financiero_anulacion_v1(s.tipo_operacion::varchar,s.id_venta)->>'huella';
+ IF huella IS NULL THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|No se pudo verificar la huella de cobros.'; END IF;
+ INSERT INTO sgi_asesores_privado.anulaciones_retenciones_desglose(id_solicitud,version_propuesta,id_politica,id_contrato,huella_cobros,calculo,actor)
+ VALUES(p_solicitud,p_version+1,(p->>'idPolitica')::bigint,(p->>'idContrato')::bigint,huella,r-'versionExpediente'-'habilitada'-'nota',p_actor);
  resultado:=public.sp_crm_enviar_evaluacion_financiera_anulacion_v1(p_actor,p_solicitud,p_version,'CONFORME'::varchar,(r->>'devolucionPropuesta')::numeric,(r->>'retencionTotal')::numeric,p_sustento);
  SELECT * INTO li FROM public.crm_anulaciones_liquidaciones WHERE id_solicitud=p_solicitud;
  IF li.id_solicitud IS NULL OR li.devolucion IS DISTINCT FROM (r->>'devolucionPropuesta')::numeric OR li.retencion IS DISTINCT FROM (r->>'retencionTotal')::numeric OR li.recibido IS DISTINCT FROM (r->>'abonado')::numeric OR li.moneda IS DISTINCT FROM r->>'moneda' OR li.id_revisor IS DISTINCT FROM p_actor THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|La propuesta no coincide con el cálculo.'; END IF;
- INSERT INTO sgi_asesores_privado.anulaciones_retenciones_desglose(id_solicitud,version_propuesta,id_politica,id_contrato,huella_cobros,calculo,actor)
- VALUES(p_solicitud,li.version_expediente,(p->>'idPolitica')::bigint,(p->>'idContrato')::bigint,li.huella,r-'versionExpediente'-'habilitada'-'nota',p_actor);
+ IF li.version_expediente IS DISTINCT FROM p_version+1 OR li.huella IS DISTINCT FROM huella THEN RAISE EXCEPTION 'REVISION_DESACTUALIZADA|Cambió la fuente de la propuesta.'; END IF;
  RETURN resultado;
 END $$;
+
+-- Impide que la evaluación manual conforme sustituya la propuesta estructurada.
+CREATE FUNCTION sgi_asesores_privado.guard_dictamen_retencion_v1() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','pg_temp' AS $$
+DECLARE p jsonb; li public.crm_anulaciones_liquidaciones%ROWTYPE; d sgi_asesores_privado.anulaciones_retenciones_desglose%ROWTYPE;
+BEGIN
+ IF OLD.estado<>'PENDIENTE_FINANZAS' OR NEW.estado NOT IN ('PENDIENTE_LEGAL','EN_REVISION') OR NEW.tipo_operacion<>'VENTA' OR NEW.categoria_motivo<>'DESISTIMIENTO_CLIENTE' THEN RETURN NEW; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.crm_anulaciones_revisiones r WHERE r.id_solicitud=NEW.id_solicitud AND r.tipo_revision='FINANCIERA' AND r.resultado='CONFORME' AND r.version_solicitud=OLD.version) THEN RETURN NEW; END IF;
+ p:=sgi_asesores_privado.politica_retencion_contrato_v1(NEW.id_venta);
+ IF p IS NULL THEN RETURN NEW; END IF;
+ SELECT * INTO li FROM public.crm_anulaciones_liquidaciones WHERE id_solicitud=NEW.id_solicitud;
+ SELECT * INTO d FROM sgi_asesores_privado.anulaciones_retenciones_desglose WHERE id_solicitud=NEW.id_solicitud AND version_propuesta=li.version_expediente;
+ IF d.id_solicitud IS NULL OR d.id_politica IS DISTINCT FROM (p->>'idPolitica')::bigint OR d.huella_cobros IS DISTINCT FROM li.huella OR li.retencion IS DISTINCT FROM (d.calculo->>'retencionTotal')::numeric OR li.devolucion IS DISTINCT FROM (d.calculo->>'devolucionPropuesta')::numeric THEN RAISE EXCEPTION 'REVISION_OBLIGATORIA|Use la propuesta desglosada de la política aprobada.'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_guard_dictamen_retencion BEFORE UPDATE OF estado ON public.crm_solicitudes_anulacion FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.guard_dictamen_retencion_v1();
+REVOKE ALL ON FUNCTION sgi_asesores_privado.guard_dictamen_retencion_v1() FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
 
 -- El cierre (incluidos accesos antiguos) no puede saltarse el desglose cuando existe una política aplicable.
 -- Se ejecuta en la transacción del cierre: un error revierte cualquier egreso anterior de esa misma operación.

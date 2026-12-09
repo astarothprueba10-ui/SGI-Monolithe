@@ -16,7 +16,9 @@ CREATE FUNCTION public.sp_crm_enviar_evaluacion_financiera_anulacion_v1(bigint,b
 BEGIN
  IF $1<>3 OR $4<>'CONFORME' OR NOT EXISTS(SELECT 1 FROM public.crm_solicitudes_anulacion WHERE id_solicitud=$2 AND version=$3 AND estado='PENDIENTE_FINANZAS') THEN RAISE EXCEPTION 'DENEGADO|Fixture invalid'; END IF;
  INSERT INTO public.crm_anulaciones_liquidaciones(id_solicitud,recibido,devolucion,retencion,moneda,sustento,huella,id_revisor,version_expediente) VALUES($2,$5+$6,$5,$6,'PEN',$7,md5(($5+$6)::text),$1,$3+1);
- UPDATE public.crm_solicitudes_anulacion SET estado='PENDIENTE_LEGAL',version=version+2 WHERE id_solicitud=$2;
+ UPDATE public.crm_solicitudes_anulacion SET version=version+1 WHERE id_solicitud=$2;
+ INSERT INTO public.crm_anulaciones_revisiones(id_solicitud,tipo_revision,resultado,version_solicitud,id_usuario_revisor) VALUES($2,'FINANCIERA','CONFORME',$3+1,$1);
+ UPDATE public.crm_solicitudes_anulacion SET estado='PENDIENTE_LEGAL',version=version+1 WHERE id_solicitud=$2;
  RETURN jsonb_build_object('success',true,'version',$3+2);
 END $$;
 CREATE FUNCTION public.sp_portal_cliente_lotes_contratos_v1(bigint) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('items',CASE WHEN $1=4 THEN jsonb_build_array(jsonb_build_object('idVenta',100,'esTitular',true)) WHEN $1=2 THEN jsonb_build_array(jsonb_build_object('idVenta',100,'esTitular',false)) ELSE '[]'::jsonb END) $$;
