@@ -86,6 +86,20 @@ public class AsesoresFundamentosService {
     public JsonNode decidirLiquidacion(long actor,long id,String accion,String huella,String motivo){
         return consultar("SELECT public.sp_asesores_liquidacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,huella,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode finanzas(long actor){return consultar("SELECT public.sp_asesores_fin_listar_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional
+    public JsonNode cuentaEgreso(long actor,long id,boolean habilitar,String motivo){return consultar("SELECT public.sp_asesores_fin_cuenta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",actor,id,habilitar,motivo);}
+    @Transactional
+    public JsonNode evidenciaFin(long actor,String tipo,long origen,String nombre,String mime,String base64){return consultar("SELECT public.sp_asesores_fin_evidencia_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,tipo,origen,nombre,mime,base64);}
+    @Transactional(readOnly=true)
+    public JsonNode leerEvidenciaFin(long actor,long id){return consultar("SELECT public.sp_asesores_fin_evidencia_leer_v1(CAST(? AS bigint),CAST(? AS bigint))::text",actor,id);}
+    @Transactional
+    public JsonNode registrarFin(long actor,String tipo,long origen,long cuenta,LocalDate fecha,String referencia,BigDecimal monto,java.util.UUID evidencia,String huella,String motivo){
+        return consultar("SELECT public.sp_asesores_fin_registrar_v1(CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS numeric),CAST(? AS uuid),CAST(? AS text),CAST(? AS text))::text",actor,tipo,origen,cuenta,fecha,referencia,monto,evidencia,huella,motivo);
+    }
+    @Transactional
+    public JsonNode decidirFin(long actor,long id,String accion,String motivo){return consultar("SELECT public.sp_asesores_fin_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,motivo);}
     private JsonNode consultar(String sql,Object... args) {
         try {
             String resultado=jdbc.queryForObject(sql,String.class,args);

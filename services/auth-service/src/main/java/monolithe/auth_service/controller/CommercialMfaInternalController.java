@@ -15,7 +15,7 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/auth/internal/commercial-mfa")
-@PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
+@PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_FINANZAS')")
 public class CommercialMfaInternalController {
     private final CommercialMfaService service;
     private final String key;

@@ -253,6 +253,10 @@ public class EmailService {
         case "ASESOR_LIQ_REVISAR" -> "Revisar preliquidación";
         case "ASESOR_LIQ_APROBAR" -> "Aprobar liquidación";
         case "ASESOR_LIQ_ANULAR" -> "Anular liquidación";
+        case "ASESOR_FIN_REGISTRAR" -> "Registrar operación financiera de asesor";
+        case "ASESOR_FIN_CONFIRMAR" -> "Confirmar operación financiera de asesor";
+        case "ASESOR_FIN_RECHAZAR" -> "Rechazar operación financiera de asesor";
+        case "ASESOR_FIN_CUENTA" -> "Autorizar cuenta para egresos";
         default -> "Confirmación comercial";
       };
       if(!codigo.matches("[0-9]{6}"))throw new IllegalArgumentException("Código inválido");

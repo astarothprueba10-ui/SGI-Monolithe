@@ -15,7 +15,7 @@ import java.util.*;
 
 @Service
 public class CommercialMfaService {
-    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS","ASESOR_POLITICA","ASESOR_LABORAL","ASESOR_ALTA","ASESOR_TASAS","ASESOR_APROBAR","ASESOR_REGULARIZAR","ASESOR_ACTIVAR","ASESOR_RECUPERAR","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_REVISAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR");
+    private static final Set<String> ACCIONES=Set.of("MATRIZ","TARIFA","DISPONIBILIDAD","IMPORTACION","PUBLICACION","ETAPAS","ASESOR_POLITICA","ASESOR_LABORAL","ASESOR_ALTA","ASESOR_TASAS","ASESOR_APROBAR","ASESOR_REGULARIZAR","ASESOR_ACTIVAR","ASESOR_RECUPERAR","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_REVISAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR","ASESOR_FIN_REGISTRAR","ASESOR_FIN_CONFIRMAR","ASESOR_FIN_RECHAZAR","ASESOR_FIN_CUENTA");
     private final JdbcTemplate db;
     private final PasswordEncoder passwords;
     private final EmailService correo;
@@ -34,13 +34,13 @@ public class CommercialMfaService {
     private long actor(Jwt jwt,String accion){
         long id=identidad(jwt); Number version=jwt.getClaim("session_version");
         if(accion!=null&&accion.startsWith("ASESOR_")){
-            String permiso=switch(accion){case "ASESOR_LABORAL","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_LIQ_REVISAR"->"advisors.labor_configure";case "ASESOR_APROBAR"->"advisors.approve";case "ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR","ASESOR_RECUPERAR","ASESOR_ACTIVAR","ASESOR_REGULARIZAR","ASESOR_POLITICA","ASESOR_ALTA","ASESOR_TASAS"->"advisors.commercial_configure";default->throw fallo(HttpStatus.BAD_REQUEST,"Acción inválida.");};
+            String permiso=switch(accion){case "ASESOR_FIN_REGISTRAR"->"finance.create";case "ASESOR_FIN_CONFIRMAR","ASESOR_FIN_RECHAZAR"->"finance.edit";case "ASESOR_FIN_CUENTA"->"advisors.commercial_configure";case "ASESOR_LABORAL","ASESOR_JORNADA","ASESOR_ASISTENCIA","ASESOR_JUSTIFICAR","ASESOR_LIQ_REVISAR"->"advisors.labor_configure";case "ASESOR_APROBAR"->"advisors.approve";case "ASESOR_BONO","ASESOR_BONO_ANULAR","ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR","ASESOR_RECUPERAR","ASESOR_ACTIVAR","ASESOR_REGULARIZAR","ASESOR_POLITICA","ASESOR_ALTA","ASESOR_TASAS"->"advisors.commercial_configure";default->throw fallo(HttpStatus.BAD_REQUEST,"Acción inválida.");};
             Boolean ok=db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM public.seg_usuarios u JOIN public.seg_usuarios_roles ur USING(id_usuario)
                 JOIN public.seg_roles r USING(id_rol) WHERE u.id_usuario=? AND u.version_sesiones=? AND NOT u.requiere_cambio_password
-                AND ur.activo AND ur.fecha_revocacion IS NULL AND r.activo AND (r.codigo='GERENCIA' OR (r.codigo='RRHH' AND ?='advisors.labor_configure'))
+                AND ur.activo AND ur.fecha_revocacion IS NULL AND r.activo AND (r.codigo='GERENCIA' OR (r.codigo='RRHH' AND ?='advisors.labor_configure') OR (r.codigo='FINANZAS' AND ? IN ('finance.create','finance.edit')))
                 AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,?::varchar))
-                """,Boolean.class,id,version.longValue(),permiso,permiso);
+                """,Boolean.class,id,version.longValue(),permiso,permiso,permiso);
             if(!Boolean.TRUE.equals(ok))throw fallo(HttpStatus.FORBIDDEN,"No tienes autorización económica vigente.");
             return id;
         }

@@ -24,10 +24,11 @@ import { crmBackend, type CrmHistorialFinanciero, type CrmHistorialCobro } from 
 import { SeparacionesFinanzasPanel } from '../components/finance/SeparacionesFinanzasPanel';
 import { CuotasFinanzasPanel } from '../components/finance/CuotasFinanzasPanel';
 import { VentasFinanzasPanel } from '../components/finance/VentasFinanzasPanel';
+import { AsesoresFinanzasPanel, descargarVoucherAsesor } from '../components/finance/AsesoresFinanzasPanel';
 import { AmortizacionesFinanzasPanel } from '../components/finance/AmortizacionesFinanzasPanel';
 
 const money=(n:number,moneda:string)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:moneda,minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
-const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado',PREPAGOS:'Amortizaciones y liquidaciones'};
+const conceptos:Record<string,string>={TODOS:'Todos',SEPARACION:'Separaciones',INICIAL:'Iniciales',CUOTA:'Cuotas',CONTADO:'Contado',PREPAGOS:'Amortizaciones y liquidaciones',INGRESO_RECUP_COMISION:'Recuperaciones de comisiones'};
 const nombresConcepto:Record<string,string>={...conceptos,SEPARACION:'Separación',INICIAL:'Inicial',CUOTA:'Cuota',FINANCIAMIENTO:'Financiamiento por clasificar',VENTA:'Venta por clasificar',OTRO:'Cobro por clasificar',AMORTIZACION_CUOTA:'Amortización · Reducir cuota',AMORTIZACION_PLAZO:'Amortización · Reducir plazo',LIQUIDACION_ANTICIPADA:'Liquidación anticipada'};
 const TAMANO_PAGINA=15;
 const hoyLima=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type==='year'||p.type==='month'||p.type==='day').reduce((a,p)=>({...a,[p.type]:p.value}),{} as Record<string,string>);
@@ -111,9 +112,10 @@ export function Finance() {
   const resumen=!cargandoGlobal&&rango?global?.resumen:null;
   const limpiar=()=>{setDireccion('TODOS');setBuscar('');setConsulta('');setConcepto('TODOS');setEstado('TODOS');setDesde('');setHasta('');setProyecto('');setMetodo('TODOS');setCuenta('');setPagina(1);setRevision(n=>n+1);};
   const abrirVoucher=async(item:CrmHistorialCobro)=>{
-    if(leyendo||(!item.idVoucher&&!(item.idSolicitud&&item.idEvidencia)))return;
+    const asesor=/^ASE-FIN-([0-9]+)$/.exec(item.codigo);if(leyendo||(!asesor&&!item.idVoucher&&!(item.idSolicitud&&item.idEvidencia)))return;
     setLeyendo(true);
     try{
+      if(asesor){await descargarVoucherAsesor(Number(asesor[1]),item.comprobante??'comprobante');return;}
       const descarga=item.direccion==='EGRESO'&&item.idSolicitud&&item.idEvidencia?(await anulacionesBackend.prepararLectura(item.idSolicitud,item.idEvidencia)).urlLectura:item.idVoucher?(item.tipo==='SEPARACION'?await crmBackend.prepararLecturaVoucherSeparacion(item.idVoucher):await crmBackend.prepararLecturaVoucherCuota(item.idVoucher))?.urlDescarga:null;
       if(!descarga)throw new Error('No hay archivo autorizado disponible.');
       const url=new URL(descarga);
@@ -131,7 +133,7 @@ export function Finance() {
   };
   const items=[
     {id:'movimientos',label:'Historial financiero'},
-    ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'}]:[])
+    ...(can('finance.view')?[{id:'ingresos',label:'Ingresos'},{id:'egresos',label:'Egresos'},{id:'asesores',label:'Pagos a asesores'}]:[])
   ];
   return <div>
     <PageHeader title="Finanzas" description="Historial financiero, gestión de ingresos y egresos. Los saldos por cobrar se consultan en Financiamiento y pagos."/>
@@ -139,6 +141,7 @@ export function Finance() {
       <CrmPeriodoGlobal descripcion="Actualiza indicadores y gráficos; las tablas conservan sus fechas propias." modo={periodoModo} onModoChange={setPeriodoModo} fechaReferencia={fechaReferencia} onFechaReferenciaChange={setFechaReferencia} fechaDesde={fechaDesde} onFechaDesdeChange={setFechaDesde} fechaHasta={fechaHasta} onFechaHastaChange={setFechaHasta}/>
     </div>
     <Tabs className="mb-5" active={tab} onChange={id=>{setTab(id);setDireccion('TODOS');limpiar();}} items={items}/>
+    {tab!=='asesores'&&<>
     <section className="mb-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-sm font-semibold text-brand-900">{tab==='ingresos'?'Resumen de ingresos':tab==='egresos'?'Resumen de egresos':'Resumen financiero'}</h2><p className="mt-1 text-xs text-brand-400">Indicadores en soles (PEN) del período seleccionado. Movimientos confirmados por fecha de confirmación.</p></div>
@@ -173,6 +176,8 @@ export function Finance() {
       </Card>
       {grafico&&rango&&!cargandoGlobal&&global&&<FinanzasGraficos datos={global} tab={tab} moneda={moneda}/>}
     </div>
+    </>}
+    {tab==='asesores'&&<AsesoresFinanzasPanel onCambio={actualizarResumen}/>}
     {(tab==='movimientos'||tab==='egresos')&&<>
       <Card>
         <CardHeader title={tab==='egresos'?'Historial de egresos':'Historial de movimientos'} description="Orden cronológico descendente por fecha de operación, confirmación o rechazo. Las tablas muestran todas las monedas y tienen sus propios filtros."
@@ -238,7 +243,7 @@ export function Finance() {
             ...(detalle.direccion==='EGRESO'?[]:[[detalle.tipo==='SEPARACION'?'Importe aplicado a venta':'Monto aplicado',money(detalle.montoAplicado,detalle.moneda)],['Estado del voucher',detalle.estadoVoucher],['Código voucher',detalle.comprobanteVisible??detalle.comprobante]])
           ].map(([label,value])=><div key={label} className="min-w-0 border-b border-brand-100 pb-2"><dt className="text-xs text-brand-500">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-brand-900">{value??'—'}</dd></div>)}
         </dl>
-        {((detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo))||(detalle.idSolicitud&&detalle.idEvidencia&&can('annulments.view')))?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible para consulta con los permisos actuales.</p>}
+        {(/^ASE-FIN-[0-9]+$/.test(detalle.codigo)||(detalle.idVoucher&&['SEPARACION','FINANCIAMIENTO'].includes(detalle.tipo))||(detalle.idSolicitud&&detalle.idEvidencia&&can('annulments.view')))?<Button icon={FileTextIcon} disabled={leyendo} onClick={()=>void abrirVoucher(detalle)}>{leyendo?'Consultando…':'Ver comprobante'}</Button>:<p className="text-xs text-brand-500">No hay comprobante disponible para consulta con los permisos actuales.</p>}
       </div>}
     </Modal>
     {tab==='ingresos'&&<Gate permission="finance.view">

@@ -73,9 +73,18 @@ public class AsesoresFundamentosController {
     public record DecisionLiquidacion(@NotNull @Positive Long idLiquidacion,
         @NotBlank @Pattern(regexp="APROBAR|ANULAR") String accion,
         @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record CuentaEgreso(@NotNull @Positive Long idCuenta,@NotNull Boolean habilitar,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record EvidenciaFin(@NotBlank @Pattern(regexp="LIQUIDACION|RECUPERACION") String tipo,@NotNull @Positive Long origen,
+        @NotBlank @Size(max=180) String nombre,@NotBlank @Pattern(regexp="application/pdf|image/jpeg|image/png") String mime,
+        @NotBlank @Size(max=1398104) String base64){}
+    public record RegistroFin(@NotBlank @Pattern(regexp="LIQUIDACION|RECUPERACION") String tipo,@NotNull @Positive Long origen,
+        @NotNull @Positive Long idCuenta,@NotNull LocalDate fecha,@NotBlank @Size(min=3,max=100) String referencia,
+        @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal monto,@NotNull UUID idEvidencia,
+        @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record DecisionFin(@NotNull @Positive Long id,@NotBlank @Pattern(regexp="CONFIRMAR|RECHAZAR") String accion,@NotBlank @Size(min=20,max=500) String motivo){}
     public record ControlMotor(@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     @PostMapping("/mfa/iniciar")
-    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_FINANZAS')")
     public Map<String,Object> iniciar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Inicio r){
         Object datos;
         try {
@@ -94,13 +103,16 @@ public class AsesoresFundamentosController {
                 case "ASESOR_BONO_ANULAR" -> mapper.treeToValue(r.datos(),AnularBono.class);
                 case "ASESOR_LIQ_REVISAR" -> mapper.treeToValue(r.datos(),RevisarLiquidacion.class);
                 case "ASESOR_LIQ_APROBAR","ASESOR_LIQ_ANULAR" -> mapper.treeToValue(r.datos(),DecisionLiquidacion.class);
+                case "ASESOR_FIN_CUENTA" -> mapper.treeToValue(r.datos(),CuentaEgreso.class);
+                case "ASESOR_FIN_REGISTRAR" -> mapper.treeToValue(r.datos(),RegistroFin.class);
+                case "ASESOR_FIN_CONFIRMAR","ASESOR_FIN_RECHAZAR" -> mapper.treeToValue(r.datos(),DecisionFin.class);
                 default -> throw new IllegalArgumentException();
             };
         }catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Datos de autorización inválidos.");}
         return mfa.iniciar(jwt,0,r.accion(),datos);
     }
     @PostMapping("/mfa/verificar")
-    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH')")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') or hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_FINANZAS')")
     public Map<String,Object> verificar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Codigo r){return mfa.verificar(jwt,r.challengeId(),r.codigo());}
 
     @GetMapping
@@ -216,6 +228,42 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> decidirLiquidacion(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionLiquidacion r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"APROBAR".equals(r.accion())?"ASESOR_LIQ_APROBAR":"ASESOR_LIQ_ANULAR",r,token);
         return privada(servicio.decidirLiquidacion(actor(jwt),r.idLiquidacion(),r.accion(),r.huella(),r.motivo()));
+    }
+    @GetMapping("/finanzas")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<JsonNode> finanzas(@AuthenticationPrincipal Jwt jwt){return privada(servicio.finanzas(actor(jwt)));}
+    @PostMapping("/finanzas/cuenta")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('finance.edit') and hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> cuentaEgreso(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody CuentaEgreso r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_FIN_CUENTA",r,token);
+        return privada(servicio.cuentaEgreso(actor(jwt),r.idCuenta(),r.habilitar(),r.motivo()));
+    }
+    @PostMapping("/finanzas/evidencia")
+    @PreAuthorize("hasAuthority('finance.create')")
+    public ResponseEntity<JsonNode> evidenciaFin(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody EvidenciaFin r){
+        return privada(servicio.evidenciaFin(actor(jwt),r.tipo(),r.origen(),r.nombre(),r.mime(),r.base64()));
+    }
+    @GetMapping("/finanzas/evidencia/{id}")
+    @PreAuthorize("hasAuthority('finance.view')")
+    public ResponseEntity<byte[]> descargarEvidenciaFin(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id){
+        JsonNode r=servicio.leerEvidenciaFin(actor(jwt),id);
+        byte[] bytes=Base64.getMimeDecoder().decode(r.path("base64").asString());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .header("Content-Disposition","attachment; filename=Comprobante-ASE-FIN-"+id+".bin")
+            .header("X-Content-Type-Options","nosniff")
+            .contentType(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM).body(bytes);
+    }
+    @PostMapping("/finanzas/registrar")
+    @PreAuthorize("hasAuthority('finance.create')")
+    public ResponseEntity<JsonNode> registrarFin(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody RegistroFin r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_FIN_REGISTRAR",r,token);
+        return privada(servicio.registrarFin(actor(jwt),r.tipo(),r.origen(),r.idCuenta(),r.fecha(),r.referencia(),r.monto(),r.idEvidencia(),r.huella(),r.motivo()));
+    }
+    @PostMapping("/finanzas/decidir")
+    @PreAuthorize("hasAuthority('finance.edit')")
+    public ResponseEntity<JsonNode> decidirFin(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionFin r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"CONFIRMAR".equals(r.accion())?"ASESOR_FIN_CONFIRMAR":"ASESOR_FIN_RECHAZAR",r,token);
+        return privada(servicio.decidirFin(actor(jwt),r.id(),r.accion(),r.motivo()));
     }
     private static ResponseEntity<JsonNode> privada(JsonNode resultado){
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);

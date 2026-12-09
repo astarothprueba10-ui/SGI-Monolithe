@@ -763,7 +763,7 @@ export interface CrmMovimientosFinanzasReal {
 }
 
 export interface CrmHistorialCobro extends Omit<CrmMovimientoFinanzasReal,'idPago'|'tipo'> {
-  idPago:number|null; tipo:CrmMovimientoFinanzasReal['tipo']|'EGRESO'; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'|'RECHAZO_VENTA'; idVenta?:number|null;
+  idPago:number|null; tipo:CrmMovimientoFinanzasReal['tipo']|'EGRESO'; claveFila?:string; origen?:'PAGO'|'DECLARADO_VENTA'|'MOVIMIENTO_EGRESO'|'MOVIMIENTO_INGRESO'|'RECHAZO_VENTA'; idVenta?:number|null;
   codigoVisible?:string|null; comprobanteVisible?:string|null;
   concepto:string; cliente:string|null; proyecto:string|null; lote:string|null;
   reserva:string|null; metodoPago:string|null; cuentaReceptora:string|null;
