@@ -441,7 +441,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
             eyebrow="Contacto"
             title="Encuentra el lote ideal para ti"
             description="Solicita información sobre disponibilidad de lotes, precios vigentes, visitas al proyecto y alternativas de financiamiento."/>
-          <LeadForm />
+          <LeadForm idProyecto={idProyecto} />
         </div>
       </section>
 
