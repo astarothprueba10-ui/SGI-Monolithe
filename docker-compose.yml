@@ -144,6 +144,12 @@ services:
         source: ${JWT_PUBLIC_KEY_PATH_HOST:-./.secret/keys/jwt-public.pem}
         target: /run/secrets/jwt-public.pem
         read_only: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
     restart: unless-stopped
 
   pagina-web-frontend:
@@ -164,5 +170,6 @@ services:
     volumes:
       - ./apps/pagina-web/src:/app/src
     depends_on:
-      - pagina-web-backend
+      pagina-web-backend:
+        condition: service_healthy
     restart: unless-stopped
