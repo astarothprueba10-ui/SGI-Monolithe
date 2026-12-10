@@ -103,6 +103,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/cms/borradores/{idBorrador}/paginas/publicar")
                         .hasAuthority("web_content.publish")
 
+                        .requestMatchers(HttpMethod.POST, "/api/cms/proyectos/{proyecto}/imagenes")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
+                        .requestMatchers(HttpMethod.DELETE, "/api/cms/proyectos/{proyecto}/imagenes/{imagen}")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
                         .requestMatchers(HttpMethod.GET, "/api/cms/**")
                         .hasAuthority("web_content.view")
 
