@@ -15,21 +15,21 @@ const filters = [{ id: 'todos', label: 'Todos' }]; // El estado comercial requie
 export function Projects() {
   const [active, setActive] = useState('todos');
   const { proyectos, cargando, error } = usePublicProjects();
-  const listaProyectos = useMemo(() => proyectos.map(mapearProyectoApi), [proyectos]);
+  const listaProyectos = useMemo(() => [...proyectos].sort((a,b)=>(a.orden??9999)-(b.orden??9999)).map(mapearProyectoApi), [proyectos]);
 
   function mapearProyectoApi(dto: ProyectoDto): Project {
     const ubicacion = [dto.distrito, dto.provincia].filter(Boolean).join(', ') || 'Lambayeque, Perú';
     return {
       slug: dto.codigo.toLowerCase(),
-      name: dto.nombre,
+      name: dto.nombreComercial || dto.nombre,
       location: ubicacion,
       status: 'Estado por confirmar',
       type: 'Proyecto inmobiliario',
       priceFrom: 'Consultar precio',
       areaFrom: dto.areaTotal ? `${dto.areaTotal} m²` : 'Consultar área',
       areaLabel: 'Área total',
-      shortDescription: dto.descripcion || 'Solicita más información sobre este proyecto.',
-      description: dto.descripcion || 'Consulta información del proyecto con un asesor.',
+      shortDescription: dto.resumenComercial || dto.descripcion || 'Solicita más información sobre este proyecto.',
+      description: dto.descripcionComercial || dto.descripcion || 'Consulta información del proyecto con un asesor.',
       // Hasta que el CMS asigne una imagen específica, no atribuir el masterplan
       // de Los Cocos a un proyecto distinto.
       cover: dto.codigo === 'PROY-001' ? IMAGES.masterplan : '',
