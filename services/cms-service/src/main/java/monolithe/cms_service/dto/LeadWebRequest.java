@@ -13,5 +13,6 @@ public record LeadWebRequest(
     @Size(max=100) String utmMedio,
     @Size(max=150) String utmCampana,
     @Size(max=150) String utmContenido,
-    @Size(max=150) String utmTermino
+    @Size(max=150) String utmTermino,
+    @Positive Long idLote
 ) {}
