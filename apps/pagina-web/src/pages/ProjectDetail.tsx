@@ -13,6 +13,7 @@ import { Badge, Breadcrumbs, Modal, SectionHeading, Tabs, statusTone } from '../
 import { AnchorButton, Button, LinkButton } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/Feedback';
 import { LeadForm } from '../components/public/LeadForm';
+import { PublicLotMap } from '../components/public/PublicLotMap';
 import { getProject } from '../data/projects';
 import { obtenerProyectoPublicoPorCodigo, type ProyectoDto } from '../services/api';
 import type { Project } from '../types/content';
@@ -106,6 +107,7 @@ export function ProjectDetail() {
 /** Ficha para proyectos sin presentación editorial propia: solo datos oficiales. */
 function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
   return (
+    <>
     <div className="shell py-16 lg:py-24">
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Proyectos', to: '/proyectos' }, { label: proyecto.nombre }]} />
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1fr]">
@@ -122,6 +124,8 @@ function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
         <LeadForm idProyecto={proyecto.idProyecto} />
       </div>
     </div>
+    <PublicLotMap key={proyecto.idProyecto} idProyecto={proyecto.idProyecto}/>
+    </>
   );
 }
 
@@ -180,6 +184,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
                 {project.location}
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <a href="#plano-lotes" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 px-5 py-3 font-semibold text-white hover:bg-white/10"><MapIcon size={18}/> Ver lotes disponibles</a>
                 <Button size="lg" onClick={() => setModalOpen(true)}>
                   Solicitar información
                 </Button>
@@ -219,6 +224,8 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
           </div>
         </div>
       </section>
+
+      <PublicLotMap key={idProyecto} idProyecto={idProyecto}/>
 
       {/* Galería */}
       <section className="bg-white py-16 lg:py-20">
