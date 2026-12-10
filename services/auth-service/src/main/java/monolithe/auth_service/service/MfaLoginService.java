@@ -1,6 +1,10 @@
 package monolithe.auth_service.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import monolithe.auth_service.repository.MfaInvitationRepository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import monolithe.auth_service.dto.MfaChallenge;
 import monolithe.auth_service.dto.MfaCodeRequest;
 import monolithe.auth_service.dto.MfaEnrollment;
@@ -29,6 +33,7 @@ import static monolithe.auth_service.security.MfaCrypto.digest;
 /** Completa un inicio de sesión solamente después de comprobar el segundo factor. */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MfaLoginService {
     private static final int CHALLENGE_SECONDS = 300;
     private static final int MAX_ATTEMPTS = 5;
@@ -38,6 +43,8 @@ public class MfaLoginService {
     private final MfaCrypto crypto;
     private final MfaQrCode qrCode;
     private final LoginDeviceService devices;
+    private final MfaInvitationRepository contactos;
+    private final EmailService email;
 
     private record Pending(MfaRepository.Account account, MfaRepository.State state,
                            UserPrincipal principal, OffsetDateTime now) {}
@@ -110,8 +117,30 @@ public class MfaLoginService {
         if (encrypted == null) throw recordFailure(pending);
         long lastStep = enrolling ? -1 : state.lastStep();
         long step = matchStep(pending, encrypted, request.codigo(), lastStep);
+        if (enrolling && state.portal() == MfaPortal.BACKOFFICE && request.codigoRespaldo() != null
+                && repository.coincideRespaldoPendiente(pending.account().id(), MfaCrypto.codeHash(request.codigoRespaldo()))) {
+            enviarRespaldoTrasConfirmacion(pending.account().id(), request.codigoRespaldo());
+        }
         repository.consume(pending.account().id(), step);
         return new Verified(pending.principal(), enrolling, state.portal());
+    }
+
+    // No se envía antes de verificar TOTP ni en un inicio de sesión ordinario.
+    // La dirección se obtiene del contacto principal verificado, nunca de la petición.
+    private void enviarRespaldoTrasConfirmacion(long id, String codigo) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        var destino = contactos.correoVerificado(id);
+        if (destino.isEmpty()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                try {
+                    email.enviarCodigoRespaldoMfa(destino.get(), codigo);
+                } catch (RuntimeException e) {
+                    // El titular ya pudo guardar su código en pantalla; no revocar un acceso confirmado.
+                    log.warn("ENVIO_RESPALDO_MFA_FALLIDO idUsuario={} tipo={}", id, e.getClass().getSimpleName());
+                }
+            }
+        });
     }
 
     private Pending resolve(String challenge) {
