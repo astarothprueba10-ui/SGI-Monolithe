@@ -29,18 +29,22 @@ async function all<T>(load:(page:number)=>Promise<{items:T[];total:number}>,key:
 }
 async function sales(s:Scope):Promise<Section>{
  const raw=await all<CrmOperacionItem>(pagina=>crmBackend.listarOperaciones({pagina,tamano:100}),x=>x.tipo+':'+x.id);
- const scoped=raw.filter(x=>!s.project||x.proyecto===s.project.name);
+ // La bandeja comercial agrupa reservas: una operación puede abarcar más de un proyecto.
+ const scoped=raw.filter(x=>!s.project||x.proyecto===s.project.name||
+   (x.lotes_grupo??[]).some(l=>(l as typeof l & {proyecto?:string}).proyecto===s.project?.name));
  const period=scoped.filter(x=>inRange(x.fecha,s.rango));
  const sales=period.filter(x=>x.tipo==='VENTA'),reservas=period.filter(x=>x.tipo==='SEPARACION');
  const formal=sales.filter(x=>['CONTRATADA','COMPLETADA'].includes(code(x.estado)));
- const active=scoped.filter(x=>x.tipo==='SEPARACION'&&code(x.estado)==='VIGENTE');
+ const active=scoped.filter(x=>x.tipo==='SEPARACION'&&(x.lotes_grupo?.length
+   ?x.lotes_grupo.some(l=>code(l.estado)==='VIGENTE'&&(!s.project||(l as typeof l & {proyecto?:string}).proyecto===s.project.name))
+   :code(x.estado)==='VIGENTE'));
  const time=new Map<string,{label:string;value:number;second:number}>();
  for(const x of period){const label=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit'}).format(new Date(x.fecha.length===10?x.fecha+'T00:00:00-05:00':x.fecha));const row=time.get(label)??{label,value:0,second:0};if(x.tipo==='VENTA')row.value++;else row.second++;time.set(label,row);}
  return {title:s.role==='Asesor'?'Mis operaciones comerciales':'Operaciones comerciales',href:'/ventas',metrics:[
- metric('Ventas formalizadas',formal.length,'Registradas en el periodo; estado contratado o completado'),
+ metric('Ventas formalizadas',formal.length,'Fecha de registro y estado actual contratado o completado'),
  metric('Ventas registradas',sales.length,'Todos los estados, fecha de registro'),
- metric('Separaciones registradas',reservas.length,'Fecha de registro en el periodo'),
- metric('Separaciones vigentes',active.length,'Situación actual, no histórica')
+ metric('Operaciones de separación',reservas.length,'Grupos según bandeja comercial; fecha de registro'),
+ metric('Operaciones con separación vigente',active.length,'Incluye grupos con al menos una reserva vigente; situación actual')
  ],plots:[plot('Ventas y separaciones por mes',[...time.values()].sort((a,b)=>a.label.localeCompare(b.label)),undefined,['Ventas registradas','Separaciones']),plot('Ventas por estado',group(sales,x=>x.estado_visible??x.estado)),...(s.role==='Asesor'?[]:[plot('Ventas formalizadas por asesor',group(formal,x=>x.asesor??'Sin asesor'))]),plot('Ventas formalizadas por proyecto',group(formal,x=>x.proyecto))]};
 }
 async function crm(s:Scope):Promise<Section>{
@@ -77,8 +81,8 @@ async function finance(s:Scope):Promise<Section>{
 }
 async function debt(s:Scope):Promise<Section>{
  const r=await crmBackend.listarCarteraFinancieraReal({vista:'PLANES',...s.rango,proyecto:s.project?.name,pagina:1,tamano:1});
- const v=r.resumen;if(!v)throw Error('No se obtuvo el resumen de cartera.');
- return {title:'Cartera de financiamiento',href:'/financiamiento',metrics:[metric('Saldo de cuotas',v.saldoCuotas,'Saldo actual de ventas del periodo','PEN'),metric('Saldo vencido',v.montoVencido,'Saldo pendiente real, incluidos abonos parciales','PEN'),metric('Próximo a vencer',v.montoProximo,'Según cartera financiera','PEN'),metric('Morosidad',v.saldoCuotas>0?v.montoVencido/v.saldoCuotas*100:null,'Saldo vencido / saldo de cuotas','%'),metric('Planes de pago',v.planes,'Ventas del periodo'),metric('Inicial por conciliar',v.inicialPorConciliar,'Saldo actual','PEN')],plots:[plot('Composición de la cartera',[{label:'Vencido',value:v.montoVencido},{label:'No vencido',value:Math.max(0,v.saldoCuotas-v.montoVencido)}],'PEN')]};
+ const v=r.resumen;if(!v||v.montoVencido<0||v.saldoCuotas<0||v.montoVencido>v.saldoCuotas)throw Error('No se obtuvo un resumen de cartera coherente.');
+ return {title:'Cartera de financiamiento',href:'/financiamiento',metrics:[metric('Saldo de cuotas',v.saldoCuotas,'Saldo actual de ventas del periodo','PEN'),metric('Saldo vencido',v.montoVencido,'Saldo pendiente real, incluidos abonos parciales','PEN'),metric('Próximo a vencer',v.montoProximo,'Según cartera financiera','PEN'),metric('Morosidad',v.saldoCuotas>0?v.montoVencido/v.saldoCuotas*100:null,'Saldo vencido / saldo de cuotas','%'),metric('Planes de pago',v.planes,'Ventas del periodo'),metric('Inicial por conciliar',v.inicialPorConciliar,'Saldo actual','PEN')],plots:[plot('Composición de la cartera',[{label:'Vencido',value:v.montoVencido},{label:'No vencido',value:v.saldoCuotas-v.montoVencido}],'PEN')]};
 }
 async function advisorReport(s:Scope):Promise<Section>{
  if(s.project)throw Error('El reporte de asesores no admite proyecto. Selecciona todos los proyectos para consultarlo.');
@@ -87,9 +91,10 @@ async function advisorReport(s:Scope):Promise<Section>{
  const r=await coreApi.get<Reporte>('/crm/asesores-fundamentos/reportes?'+new URLSearchParams({desde,hasta}).toString(),{cache:'no-store'});
  const range=(v:unknown)=>typeof v==='string'&&v.slice(0,10)>=desde&&v.slice(0,10)<=hasta;
  const generated=r.comisiones.filter(x=>x.estado!=='ANULADA'&&range(x.fecha)),paid=r.comisiones.filter(x=>x.estado==='PAGADA'&&range(x.pagado));
- const metrics=[metric('Comisiones generadas',sum(generated,'monto'),'Por fecha de generación; excluye anuladas'),metric('Comisiones pagadas',sum(paid,'monto'),'Por fecha de pago'),metric('Comisiones en el reporte',r.comisiones.length,'Generadas o pagadas dentro del rango')];
- const plots=[plot('Comisiones por situación',group(r.comisiones,x=>String(x.situacion??'Sin estado')))];
- if(r.laboral&&s.role!=='Asesor'){metrics.push(metric('Asesores operativos',r.asesores.filter(x=>x.operativo).length,'Situación actual'),metric('Asistencias registradas',r.asistencias.length,'Periodo seleccionado'),metric('Incidencias laborales',r.incidenciasLaborales?.length??null,'Periodo seleccionado'),metric('Liquidaciones',r.liquidaciones.length,'Quincenas del periodo'));plots.push(plot('Asistencia por estado',group(r.asistencias,x=>String(x.estado??'Sin estado'))),plot('Liquidaciones por estado',group(r.liquidaciones,x=>String(x.estado??'Sin estado'))));}
+ const metrics=[metric('Comisiones generadas',sum(generated,'monto'),'Por fecha de generación; excluye anuladas'),metric('Comisiones pagadas',sum(paid,'monto'),'Por fecha de pago'),metric('Comisiones aprobadas disponibles',sum(r.comisiones.filter(x=>x.situacion==='APROBADA'),'monto'),'Situación actual de las comisiones del reporte'),metric('Comisiones en el reporte',r.comisiones.length,'Generadas o pagadas dentro del rango')];
+ const plots=[plot('Comisiones por situación',group(r.comisiones,x=>String(x.situacion??'Sin estado')))]; 
+ if(s.role==='Gerencia'){const signed=r.ventas.filter(x=>x.estado!=='ANULADA'&&x.elegible===true&&range(x.firma));const distinct=[...new Map(signed.map(x=>[x.id,x])).values()];metrics.unshift(metric('Importe de ventas elegibles para comisión',sum(distinct,'precio'),'Firma contractual en el periodo y elegibilidad actual; no es total de ventas'));}
+ if(r.laboral&&s.role!=='Asesor'){metrics.push(metric('Asesores operativos',r.asesores.filter(x=>x.operativo).length,'Situación actual'),metric('Asistencias registradas',r.asistencias.length,'Periodo seleccionado'),metric('Incidencias laborales',r.incidenciasLaborales?.length??null,'Periodo seleccionado'),metric('Liquidaciones',r.liquidaciones.length,'Quincenas del periodo'),metric('Bonos que cumplen meta',sum(r.bonos.filter(x=>x.estado==='CUMPLE'),'monto'),'Según reporte de asesores'),metric('Descuentos propuestos',sum(r.asistencias.filter(x=>Number(x.descuento)>0),'descuento'),'Propuestas de asistencia; no equivalen a egresos'));plots.push(plot('Asistencia por estado',group(r.asistencias,x=>String(x.estado??'Sin estado'))),plot('Liquidaciones por estado',group(r.liquidaciones,x=>String(x.estado??'Sin estado'))));}
  return {title:'Asesores y comisiones',href:'/asesores?tab=reportes',metrics,plots};
 }
 async function workers():Promise<Section>{const r=await coreService.getWorkers();return {title:'Equipo humano',href:'/trabajadores',metrics:[metric('Trabajadores activos',r.filter(x=>x.informacionLaboral.codigoEstadoTrabajador==='ACTIVO').length,'Situación actual'),metric('Trabajadores registrados',r.length,'Situación actual')],plots:[plot('Trabajadores por estado',group(r,x=>x.informacionLaboral.estadoTrabajador)),plot('Activos por área',group(r.filter(x=>x.informacionLaboral.codigoEstadoTrabajador==='ACTIVO'),x=>x.informacionLaboral.area))]};}
@@ -116,6 +121,7 @@ export async function loadDashboard(s:Scope):Promise<Section[]>{
  if(s.role==='Asesoría Legal'||(['Gerencia','Finanzas'].includes(s.role)&&s.can('annulments.view')))add('Expedientes','/anulaciones',()=>legal(s));
  if(s.role==='Administrador'&&s.can('users.view'))add('Usuarios y seguridad','/usuarios',()=>admin(s));
  if(s.role==='Administrador'&&s.can('audit.view'))add('Auditoría','/auditoria',async()=>{const r=await securityApi.listarAuditoria();const period=r.filter(x=>inRange(x.fechaEvento,s.rango));return {title:'Auditoría reciente',href:'/auditoria',metrics:[metric('Eventos consultados',period.length,'Solo registros devueltos por la API de auditoría')],plots:[plot('Resultados de los eventos consultados',group(period,x=>x.resultado))]};});
- if(s.role==='Administrador')add('Soporte al cliente','/dashboard',async()=>{const r=await coreApi.get<{items:{estado:string}[]}>('/gestion-soporte/tickets',{cache:'no-store'});return {title:'Soporte al cliente',href:'/dashboard',metrics:[metric('Tickets consultados',r.items.length,'Bandeja devuelta por el servicio; no es total histórico')],plots:[plot('Tickets por estado',group(r.items,x=>x.estado))]};});
+ if(s.role==='Asesor'&&s.can('advisors.attendance_self'))add('Mi asistencia','/mi-asistencia',async()=>{const r=await coreApi.get<{fecha:string;minutos:number|null;marcaciones:{tipo:string}[]}>('/crm/asesores-fundamentos/marcaciones/mias',{cache:'no-store'});return {title:'Mi asistencia de hoy',href:'/mi-asistencia',metrics:[metric('Minutos programados',r.minutos,'Jornada actual'),metric('Marcaciones',r.marcaciones.length,'Hoy, hora de Lima')],plots:[plot('Marcaciones de hoy',group(r.marcaciones,x=>x.tipo))]};});
+ if(s.role==='Administrador')add('Soporte al cliente','/mesa-ayuda',async()=>{const r=await coreApi.get<{items:{estado:string}[]}>('/gestion-soporte/tickets',{cache:'no-store'});return {title:'Soporte al cliente',href:'/mesa-ayuda',metrics:[metric('Tickets consultados',r.items.length,'Bandeja devuelta por el servicio; no es total histórico')],plots:[plot('Tickets por estado',group(r.items,x=>x.estado))]};});
  return Promise.all(jobs.map(async j=>{try{return await j.run();}catch{return {title:j.title,href:j.href,metrics:[],plots:[],error:'No se pudo consultar esta sección con los filtros y permisos actuales.'};}}));
 }
