@@ -91,12 +91,12 @@ export async function registrarLeadWeb(payload:LeadWebPayload):Promise<void>{
  * Un catálogo vacío es una respuesta válida: no se consulta inm_proyectos
  * directamente para evitar mostrar proyectos ocultos.
  */
-export async function obtenerProyectosPublicos(): Promise<ProyectoDto[]> {
+export async function obtenerProyectosPublicos(signal?:AbortSignal): Promise<ProyectoDto[]> {
   const response = await fetch(`${API_BASE_URL}/api/public/proyectos`, {
     headers: { Accept: 'application/json' },
-    cache: 'no-store'
+    cache: 'no-store', credentials:'omit', signal
   });
-  if (!response.ok) throw new Error('No se pudo consultar el catálogo público');
+  if (!response.ok) throw new Error('Catálogo público: HTTP '+response.status);
   const data: unknown = await response.json();
   if (!Array.isArray(data)) throw new Error('Respuesta inválida del catálogo público');
   return data as ProyectoDto[];
