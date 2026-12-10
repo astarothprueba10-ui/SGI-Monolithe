@@ -17,13 +17,11 @@ import { Alert } from '../components/ui/Feedback';
 import { Button } from '../components/ui/Button';
 import { FieldLabel, Input, Select } from '../components/ui/Field';
 
-type TipoDocumento = 'DNI' | 'CE' | 'PASAPORTE' | 'RUC';
+type TipoDocumento = 'DNI' | 'CE';
 
 const TIPOS_DOCUMENTO: { value: TipoDocumento; label: string }[] = [
     { value: 'DNI', label: 'DNI' },
-    { value: 'CE', label: 'CE' },
-    { value: 'PASAPORTE', label: 'PASAPORTE' },
-    { value: 'RUC', label: 'RUC' }
+    { value: 'CE', label: 'CE' }
 ];
 
 
@@ -51,9 +49,7 @@ function resolverMensajeErrorLogin(error: ApiError): string {
 const CONTROL_CHARS_REGEX = /[\x00-\x1F\x7F]/;
 const DOC_REGEX: Record<TipoDocumento, RegExp> = {
     DNI: /^\d{8}$/,
-    CE: /^[a-zA-Z0-9]{8,12}$/,
-    PASAPORTE: /^[a-zA-Z0-9]{6,20}$/,
-    RUC: /^\d{11}$/
+    CE: /^\d{8,12}$/
 };
 
 function obtenerMaxLength(tipo: TipoDocumento): number {
@@ -62,10 +58,6 @@ function obtenerMaxLength(tipo: TipoDocumento): number {
             return 8;
         case 'CE':
             return 12;
-        case 'PASAPORTE':
-            return 20;
-        case 'RUC':
-            return 11;
     }
 }
 
@@ -105,13 +97,7 @@ export function Login() {
 
     const usuarioRef = useRef<HTMLInputElement>(null);
 
-    const placeholderDocumento = tipoDocumento === 'DNI'
-        ? '12345678'
-        : tipoDocumento === 'RUC'
-            ? '20123456789'
-            : tipoDocumento === 'CE'
-                ? 'AB123456'
-                : 'PA1234567';
+    const placeholderDocumento = tipoDocumento === 'DNI' ? '12345678' : '123456789';
 
     function handleTipoDocumentoChange(event: ChangeEvent<HTMLSelectElement>) {
         setTipoDocumento(event.target.value as TipoDocumento);
@@ -258,17 +244,14 @@ export function Login() {
                                     id="usuario"
                                     value={usuario}
                                     onChange={(event) =>
-                                        setUsuario(event.target.value)
+                                        setUsuario(event.target.value.replace(/[^0-9]/g, '').slice(0, obtenerMaxLength(tipoDocumento)))
                                     }
                                     maxLength={obtenerMaxLength(tipoDocumento)}
                                     placeholder={placeholderDocumento}
                                     autoComplete="off"
                                     disabled={loading}
-                                    inputMode={
-                                        tipoDocumento === 'DNI' || tipoDocumento === 'RUC'
-                                            ? 'numeric'
-                                            : 'text'
-                                    }
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
                                     className="flex-1"
                                 />
                             </div>
