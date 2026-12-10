@@ -183,15 +183,15 @@ export function ForgotPassword() {
 
                             {error ? (
 
-                                <Alert
-                                    tone="danger"
-                                    title="No pudimos continuar"
-                                    className="mb-5"
-                                >
-
-                                    {error}
-
-                                </Alert>
+                                <div role="alert">
+                                    <Alert
+                                        tone="danger"
+                                        title="No pudimos continuar"
+                                        className="mb-5"
+                                    >
+                                        {error}
+                                    </Alert>
+                                </div>
 
                             ) : null}
 
