@@ -1,6 +1,5 @@
 package monolithe.cms_service.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import monolithe.cms_service.dto.LeadWebRequest;
@@ -18,24 +17,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class LeadPublicController {
     private final JdbcTemplate jdbc;
-    private static final int MAX_PER_MINUTE=60;
-    private long minute=-1;
-    private int total;
-    private final java.util.HashMap<String,Integer> sources=new java.util.HashMap<>();
-
-    // Bounded per-process defense. Do not trust spoofable X-Forwarded-For.
-    private synchronized void checkRate(String source) {
-        long current=System.currentTimeMillis()/60000L;
-        if(current!=minute){minute=current;total=0;sources.clear();}
-        if(total>=MAX_PER_MINUTE || sources.getOrDefault(source,0)>=20)
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Demasiadas solicitudes.");
-        total++;sources.merge(source,1,Integer::sum);
-    }
-
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE,produces=MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Map<String,Boolean>> registrar(@Valid @RequestBody LeadWebRequest data,HttpServletRequest request){
-        checkRate(request.getRemoteAddr());
-        if(request.getContentLengthLong()>8192)throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Solicitud demasiado extensa.");
+    public ResponseEntity<Map<String,Boolean>> registrar(@Valid @RequestBody LeadWebRequest data){
         String name=Normalizer.normalize(data.nombre().trim().replaceAll(" +"," "),Normalizer.Form.NFC);
         try{
             Boolean ok=jdbc.queryForObject(
