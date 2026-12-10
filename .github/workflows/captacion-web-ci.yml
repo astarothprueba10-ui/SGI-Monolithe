@@ -8,6 +8,7 @@ on:
       - 'apps/backoffice/src/data/notifications.ts'
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'
+      - 'database/migrations/314_captacion_referencia_generada_v1.sql'
       - 'database/tests/**captacion_web_313**'
       - '.github/workflows/captacion-web-ci.yml'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - 'apps/pagina-web/**'
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'
+      - 'database/migrations/314_captacion_referencia_generada_v1.sql'
       - '.github/workflows/captacion-web-ci.yml'
   workflow_dispatch:
 permissions:
