@@ -1,291 +1,48 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { CalendarIcon, DownloadIcon, MapIcon } from 'lucide-react';
-import { PageHeader } from '../components/ui/PageHeader';
-import { Card, CardHeader } from '../components/ui/Card';
-import { KpiCard } from '../components/ui/KpiCard';
-import { Button } from '../components/ui/Button';
-import { Select } from '../components/ui/Field';
-import { Alert } from '../components/ui/Feedback';
-import { Badge } from '../components/ui/Badge';
-import { Gate } from '../components/auth/PermissionRoute';
-import { TrendChart } from '../components/dashboard/TrendChart';
-import type { SeriesConfig } from '../components/dashboard/TrendChart';
-import { ActivityFeed } from '../components/dashboard/ActivityFeed';
-import { PendingOperations } from '../components/dashboard/PendingOperations';
-import { LotMixSummary } from '../components/dashboard/LotMixSummary';
-import { useAuth } from '../contexts/AuthContext';
-import { ROLE_KPIS } from '../data/kpis';
-import { COLLECTION_TREND, DASHBOARD_INTRO, SALES_TREND } from '../data/dashboard';
-import { LEAD_SOURCES } from '../data/crm';
-import { ADVISORS } from '../data/people';
-import type { ManagerialKpis } from '../services/commissionsService';
-import { dashboardService } from '../services/dashboardService';
-import type { DashboardSummary } from '../services/dashboardService';
-import type { RoleName } from '../types';
-import type { Kpi } from '../components/ui/KpiCard';
 
-interface ChartConfig {
-  title: string;
-  description: string;
-  data: Array<Record<string, string | number>>;
-  series: SeriesConfig[];
-  valuePrefix?: string;
-}
-
-const CHART_BY_ROLE: Record<Exclude<RoleName, 'Asesoría Legal'>, ChartConfig> = {
-  Administrador: {
-    title: 'Ventas y separaciones por mes',
-    description: 'Operaciones cerradas frente a separaciones registradas',
-    data: SALES_TREND,
-    series: [
-      { key: 'separaciones', label: 'Separaciones', type: 'bar', color: '#C7D8E8' },
-      { key: 'ventas', label: 'Ventas', type: 'line', color: '#1E3A5C' }]
-
-  },
-  Gerencia: {
-    title: 'Ventas y separaciones por mes',
-    description:'Operaciones cerradas frente a separaciones registradas',
-    data: SALES_TREND,
-    series: [
-      { key: 'separaciones', label: 'Separaciones', type: 'bar', color: '#C7D8E8'},
-      { key: 'ventas', label: 'Ventas', type: 'line', color: '#1E3A5C'}
-    ]
-  },
-  Asesor: {
-    title: 'Mi embudo comercial por mes',
-    description: 'Separaciones generadas y ventas concretadas',
-    data: SALES_TREND,
-    series: [
-      { key: 'separaciones', label: 'Separaciones', type: 'bar', color: '#C7D8E8' },
-      { key: 'ventas', label: 'Ventas', type: 'line', color: '#1E3A5C' }]
-
-  },
-  Finanzas: {
-    title: 'Cobranza vs. proyección',
-    description: 'Miles de soles cobrados frente al cronograma proyectado',
-    data: COLLECTION_TREND,
-    series: [
-      { key: 'proyectado', label: 'Proyectado', type: 'bar', color: '#C7D8E8' },
-      { key: 'cobrado', label: 'Cobrado', type: 'line', color: '#1E3A5C' }],
-
-    valuePrefix: 'S/ '
-  },
-  Marketing: {
-    title: 'Leads por fuente de captación',
-    description: 'Volumen captado y leads convertidos a separación',
-    data: LEAD_SOURCES,
-    series: [
-      { key: 'leads', label: 'Leads', type: 'bar', color: '#C7D8E8' },
-      { key: 'converted', label: 'Convertidos', type: 'line', color: '#1E3A5C' }]
-
-  },
-  RRHH: {
-    title: 'Comisiones por asesor',
-    description: 'Comisión y bono del cierre de agosto 2026',
-    data: ADVISORS.map((a) => ({
-      name: a.name.split(' ')[0],
-      comision: a.commission,
-      bono: a.bonus
-    })),
-    series: [
-      { key: 'comision', label: 'Comisión', type: 'bar', color: '#C7D8E8' },
-      { key: 'bono', label: 'Bono', type: 'line', color: '#1E3A5C' }],
-
-    valuePrefix: 'S/ '
-  },
-  'Supervisor comercial': {
-    title: 'Ventas y separaciones comerciales',
-    description: 'Desempeño del equipo y avance de ventas',
-    data: SALES_TREND,
-    series: [
-      { key: 'separaciones', label: 'Separaciones', type: 'bar', color: '#C7D8E8' },
-      { key: 'ventas', label: 'Ventas', type: 'line', color: '#1E3A5C' }
-    ]
-  }
-};
-
-function buildDynamicKpis(
-  baseKpis: Kpi[],
-  data: (ManagerialKpis & {
-    clientesActivos?: number;
-    cuotasVencidasMonto?: number;
-    cuotasVencidasCantidad?: number;
-  }) | null
-): Kpi[] {
-  if (!data) return baseKpis;
-  return baseKpis.map((kpi) => {
-    if (kpi.label.includes('Ventas')) {
-      return { ...kpi, value: `S/ ${(data.totalVentas / 1000).toFixed(1)}k`, hint: `S/ ${data.totalVentas.toLocaleString('es-PE')} total` };
-    }
-    if (kpi.label.includes('disponibles')) {
-      return { ...kpi, value: String(data.lotesDisponibles), hint: `de ${data.totalLotes} totales` };
-    }
-    if (kpi.label.includes('separados')) return { ...kpi, value: String(data.lotesReservados) };
-    if (kpi.label.includes('vendidos')) return { ...kpi, value: String(data.lotesVendidos) };
-    if (kpi.label.includes('Clientes activos') && data.clientesActivos !== undefined) {
-      return { ...kpi, value: String(data.clientesActivos), hint: 'con registro vigente' };
-    }
-    if (kpi.label.includes('Cuotas vencidas') && data.cuotasVencidasMonto !== undefined) {
-      return { ...kpi, value: `S/ ${data.cuotasVencidasMonto.toLocaleString('es-PE')}`, hint: `${data.cuotasVencidasCantidad ?? 0} cuotas` };
-    }
-    if (kpi.label.includes('Recaudación') || kpi.label.includes('Cobranza') || kpi.label.includes('cobrados')) {
-      return { ...kpi, value: `S/ ${(data.totalRecaudado / 1000).toFixed(1)}k`, hint: `S/ ${data.totalRecaudado.toLocaleString('es-PE')} cobrado` };
-    }
-    if (kpi.label.includes('Comisiones') || kpi.label.includes('comisión')) {
-      return { ...kpi, value: `S/ ${data.comisionesGeneradas.toLocaleString('es-PE')}`, hint: `S/ ${data.comisionesAprobadas.toLocaleString('es-PE')} aprobadas` };
-    }
-    return kpi;
-  });
-}
-
-export function Dashboard() {
-  const { role, user, hasModule } = useAuth();
-  const [dashboardSummary, setDashboardSummary] = React.useState<DashboardSummary | null>(null);
-
-  React.useEffect(() => {
-    if (role === 'Asesoría Legal') return;
-    dashboardService.getDashboardSummary().then((res) => {
-      if (res) setDashboardSummary(res);
-    });
-  }, [role]);
-
-  const kpis = buildDynamicKpis(ROLE_KPIS[role], dashboardSummary?.kpis ?? null);
-  const intro = DASHBOARD_INTRO[role];
-
-  if (role === 'Asesoría Legal') {
-    return (
-      <div>
-        <PageHeader title={intro.title} description={intro.description} />
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-brand-900">Expedientes legales</h2>
-          <p className="mt-2 text-sm text-brand-600">
-            Consulta las solicitudes derivadas y sus evidencias jurídicas.
-          </p>
-          <Link to="/anulaciones">
-            <Button className="mt-4">Abrir bandeja de anulaciones</Button>
-          </Link>
-        </Card>
-      </div>
-    );
-  }
-  const chart = CHART_BY_ROLE[role];
-  const trendData = dashboardSummary?.tendenciaMensual && dashboardSummary.tendenciaMensual.length > 0
-    ? dashboardSummary.tendenciaMensual.map(item => ({ ...item }))
-    : chart.data;
-
-  return (
-    <div>
-      <PageHeader
-        title={intro.title}
-        description={intro.description}
-        meta={
-          <>
-            <Badge tone="brand">{role}</Badge>
-            <span className="text-[12px] text-brand-400">
-              {kpis.length} indicadores habilitados para tu rol
-            </span>
-          </>
-        }
-        actions={
-          <>
-            <Select defaultValue="nov" aria-label="Periodo" className="w-[168px]">
-              <option value="nov">Noviembre 2026</option>
-              <option value="oct">Octubre 2026</option>
-              <option value="q4">Trimestre IV 2026</option>
-            </Select>
-            <Button icon={CalendarIcon}>Comparar periodo</Button>
-            <Gate permission="dashboard.export">
-              <Button icon={DownloadIcon} variant="primary">
-                Exportar
-              </Button>
-            </Gate>
-          </>
-        } />
-
-
-      {role === 'Finanzas' && (dashboardSummary?.kpis.cuotasVencidasCantidad ?? 0) > 0 ?
-        <Alert
-          tone="danger"
-          title={`${dashboardSummary?.kpis.cuotasVencidasCantidad} cuotas vencidas superan los 15 días de mora`}
-          className="mb-5"
-          actions={
-            <Link to="/financiamiento">
-              <Button size="sm">Ver cartera</Button>
-            </Link>
-          }>
-
-          Representan S/ {dashboardSummary?.kpis.cuotasVencidasMonto.toLocaleString('es-PE')} de la cartera de cobranzas.
-        </Alert> :
-        null}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="sm:col-span-2 xl:col-span-1 xl:row-span-2">
-          <KpiCard kpi={kpis[0]} featured />
-        </div>
-        {kpis.slice(1).map((kpi) =>
-          <KpiCard key={kpi.id} kpi={kpi} />
-        )}
-      </div>
-
-      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader
-            title={chart.title}
-            description={chart.description}
-            actions={<Badge tone="neutral">Últimos 6 meses</Badge>} />
-
-          <div className="px-3 py-4">
-            <TrendChart
-              data={trendData}
-              series={chart.series}
-              valuePrefix={chart.valuePrefix}
-              height={280} />
-
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Operaciones pendientes"
-            description="Solo lo que puedes resolver con tus permisos" />
-
-          <PendingOperations counts={dashboardSummary?.operacionesPendientes} />
-        </Card>
-      </div>
-
-      <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        {hasModule('projects') || hasModule('lots') ?
-          <Card className="xl:col-span-2">
-            <CardHeader
-              title="Resumen de lotes por proyecto"
-              description="Distribución de disponibilidad del inventario activo"
-              actions={
-                <Gate permission="lots.view">
-                  <Link to="/plano">
-                    <Button size="sm" icon={MapIcon}>
-                      Abrir plano
-                    </Button>
-                  </Link>
-                </Gate>
-              } />
-
-            <LotMixSummary projects={dashboardSummary?.proyectos} />
-          </Card> :
-          null}
-
-        <Card
-          className={
-            hasModule('projects') || hasModule('lots') ? '' : 'xl:col-span-3'
-          }>
-
-          <CardHeader
-            title="Actividad reciente"
-            description={`Trazabilidad visible para ${user.primaryRole}`} />
-
-          <ActivityFeed items={dashboardSummary?.actividadReciente} />
-        </Card>
-      </div>
-    </div>);
-
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {Activity,ArrowRight,Building2,ChartNoAxesCombined,Download,RefreshCw,ShieldCheck} from 'lucide-react';
+import {PageHeader} from '../components/ui/PageHeader';
+import {Button} from '../components/ui/Button';
+import {Select} from '../components/ui/Field';
+import {CrmPeriodoGlobal,type PeriodoCrmModo} from '../components/crm/CrmPeriodoGlobal';
+import {calcularRangoCrm} from '../utils/crmPeriodo';
+import {useAuth} from '../contexts/AuthContext';
+import {coreService} from '../services/coreService';
+import {crmBackend} from '../services/crmBackend';
+import {loadDashboard,limaToday,type Metric,type Plot,type Section} from '../services/dashboardLive';
+import {TrendChart} from '../components/dashboard/TrendChart';
+import type {RoleName} from '../types';
+const titles:Record<RoleName,string>={Gerencia:'Dashboard gerencial',Administrador:'Dashboard de administración',Asesor:'Mi dashboard comercial','Supervisor comercial':'Dashboard de supervisión comercial',Finanzas:'Dashboard financiero',Marketing:'Dashboard de marketing',RRHH:'Dashboard de recursos humanos','Asesoría Legal':'Dashboard jurídico'};
+const colors=['#2563eb','#059669','#d97706','#7c3aed','#e11d48','#0891b2'];
+function display(v:Metric['value'],u?:Metric['unit']){if(v===null||v===undefined)return '—';if(typeof v==='string')return v;if(!Number.isFinite(v))return '—';return u==='PEN'?new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(v):u==='%'?v.toLocaleString('es-PE',{maximumFractionDigits:2})+'%':v.toLocaleString('es-PE');}
+function MetricCard({m,i}:{m:Metric;i:number}){return <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-600">{m.label}</p><span className="rounded-lg p-2" style={{color:colors[i%colors.length],background:colors[i%colors.length]+'15'}}><Activity size={17}/></span></div><p className="mt-3 break-words text-xl font-bold tracking-tight text-brand-900">{display(m.value,m.unit)}</p><p className="mt-2 text-xs leading-relaxed text-slate-500">{m.note}</p></article>;}
+function Graph({p}:{p:Plot}){const max=Math.max(0,...p.rows.map(x=>Math.abs(x.value)));return <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><h3 className="text-sm font-semibold text-brand-900">{p.title}</h3>{!p.rows.length?<p className="py-10 text-center text-sm text-slate-500">Sin registros para esta consulta.</p>:p.legend?<TrendChart data={p.rows.map(x=>({periodo:x.label,primero:x.value,segundo:x.second??0}))} series={[{key:'primero',label:p.legend[0],type:'bar',color:'#5b8fd1'},{key:'segundo',label:p.legend[1],type:'line',color:'#059669'}]} valuePrefix={p.unit==='PEN'?'S/ ':''} height={245}/>:<div className="mt-5 max-h-72 space-y-3 overflow-y-auto">{p.rows.map((r,i)=><div key={r.label}><div className="mb-1 flex justify-between gap-3 text-xs"><span className="min-w-0 break-words text-slate-600">{r.label}</span><span className="shrink-0 font-semibold text-brand-900">{display(r.value,p.unit)}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{width:(max?Math.abs(r.value)/max*100:0)+'%',background:colors[i%colors.length]}}/></div></div>)}</div>}</article>;}
+async function exportExcel(sections:Section[],role:RoleName,period:string,project:string){const {default:ExcelJS}=await import('exceljs');const wb=new ExcelJS.Workbook();wb.creator='MONOLITHE';const ws=wb.addWorksheet('Indicadores');ws.addRows([['MONOLITHE',titles[role]],['Periodo',period],['Proyecto',project],['Sección','Indicador','Valor','Unidad','Definición']]);for(const s of sections){if(s.error){ws.addRow([s.title,'No disponible',null,null,s.error]);continue;}for(const m of s.metrics)ws.addRow([s.title,m.label,m.value,m.unit??'',m.note]);}ws.columns=[{width:30},{width:45},{width:28},{width:12},{width:65}];ws.getRow(4).font={bold:true};const charts=wb.addWorksheet('Gráficos');charts.addRow(['Sección','Gráfico','Categoría','Valor','Segunda serie','Unidad']);for(const s of sections)for(const p of s.plots)for(const r of p.rows)charts.addRow([s.title,p.title,r.label,r.value,r.second??null,p.unit??'']);charts.columns=[{width:30},{width:45},{width:45},{width:18},{width:18},{width:12}];charts.getRow(1).font={bold:true};const data=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='Monolithe-Dashboard-'+limaToday()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+export function Dashboard(){
+ const {role,user,can}=useAuth();
+ const [mode,setMode]=useState<PeriodoCrmModo>('MES'),[reference,setReference]=useState(limaToday),[from,setFrom]=useState(()=>limaToday().slice(0,7)+'-01'),[to,setTo]=useState(limaToday);
+ const [projects,setProjects]=useState<{id:number;name:string}[]>([]),[selected,setSelected]=useState(''),[projectError,setProjectError]=useState('');
+ const [sections,setSections]=useState<Section[]>([]),[loading,setLoading]=useState(true),[last,setLast]=useState<string|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0),[exporting,setExporting]=useState(false);
+ const canRef=useRef(can);canRef.current=can;
+ const projectEnabled=['Gerencia','Asesor','Supervisor comercial','Finanzas','Marketing'].includes(role);
+ const range=useMemo(()=>calcularRangoCrm(mode,reference,from,to),[mode,reference,from,to]);
+ const project=projects.find(p=>String(p.id)===selected);
+ const scopeKey=role+'|'+user.id+'|'+(range?.desde??'')+'|'+(range?.hastaExclusivo??'')+'|'+selected;
+ const [loadedKey,setLoadedKey]=useState('');
+ useEffect(()=>{let live=true;setProjects([]);setSelected('');setProjectError('');if(!projectEnabled)return;const request=canRef.current('projects.view')?coreService.getActiveProjects().then(r=>r.filter(p=>p.activo).map(p=>({id:p.idProyecto,name:p.nombre}))):canRef.current('crm.view')?crmBackend.catalogos().then(r=>r.proyectos.map(p=>({id:p.id,name:p.nombre}))):Promise.resolve([]);request.then(p=>{if(live)setProjects(p);}).catch(()=>{if(live)setProjectError('No se pudo cargar el catálogo de proyectos.');});return()=>{live=false;};},[role,user.id,projectEnabled]);
+ useEffect(()=>{let live=true;let running=false;setLoading(true);setError('');setSections([]);setLast(null);setLoadedKey('');if(!range||selected&&!project){setLoading(false);return;}const load=async()=>{if(running||!live)return;running=true;try{const r=await loadDashboard({role,can:canRef.current,rango:range,project});if(live){setSections(r);setLoadedKey(scopeKey);setLast(new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima'}));}}catch{if(live){setSections([]);setError('No se pudo actualizar el dashboard.');}}finally{running=false;if(live)setLoading(false);}};void load();const refresh=()=>{if(document.visibilityState==='visible')void load();};const timer=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{live=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[scopeKey,revision,range,project,role,selected]);
+ const visible=loadedKey===scopeKey?sections:[];
+ const period=range?range.desde.slice(0,10)+' / '+range.hastaExclusivo.slice(0,10)+' (fin exclusivo)':'';
+ const exportNow=async()=>{setExporting(true);try{await exportExcel(visible,role,period,project?.name??'Todos');}catch{setError('No se pudo exportar el archivo.');}finally{setExporting(false);}};
+ return <div className="space-y-4">
+ <PageHeader title={titles[role]} description={'Información operativa de '+role+' · datos de las API del sistema'} actions={<><Button icon={RefreshCw} onClick={()=>setRevision(x=>x+1)} disabled={loading}>Actualizar</Button>{can('dashboard.export')&&<Button icon={Download} variant="primary" disabled={loading||exporting||!visible.length} onClick={()=>void exportNow()}>Exportar Excel</Button>}</>}/>
+ {projectEnabled&&<section className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-brand-900 p-4 text-white shadow-sm"><div className="flex items-center gap-3"><span className="rounded-lg bg-white/10 p-3"><Building2 size={21}/></span><div><h2 className="text-sm font-semibold">Proyecto inmobiliario</h2><p className="text-xs text-white/75">Filtra las secciones que admiten proyecto.</p></div></div><Select aria-label="Proyecto inmobiliario" className="w-full bg-white text-brand-900 sm:w-80" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Todos los proyectos</option>{projects.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</Select>{projectError&&<p role="alert" className="text-xs">{projectError}</p>}</section>}
+ <CrmPeriodoGlobal descripcion="Actualiza los indicadores y gráficos del periodo; el inventario y los saldos actuales se identifican por separado." modo={mode} onModoChange={setMode} fechaReferencia={reference} onFechaReferenciaChange={setReference} fechaDesde={from} onFechaDesdeChange={setFrom} fechaHasta={to} onFechaHastaChange={setTo}/>
+ <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-xs text-sky-900"><span className="flex items-center gap-2"><ShieldCheck size={16}/> Consultas con permisos del usuario · sin datos de demostración</span><span>{last&&loadedKey===scopeKey?'Última consulta: '+last+' · ':''}Actualización cada 30 s mientras esta vista está activa</span></div>
+ {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+ {!range?<p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm">Selecciona un periodo válido.</p>:loading||loadedKey!==scopeKey?<div role="status" className="rounded-xl border bg-white p-10 text-center text-sm text-slate-500">Consultando información del sistema…</div>:!visible.length?<p className="rounded-xl border bg-white p-8 text-sm text-slate-500">No hay indicadores disponibles para este rol y sus permisos.</p>:visible.map(s=><section key={s.title} className="space-y-3"><div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-base font-semibold text-brand-900"><ChartNoAxesCombined size={19} className="text-sky-700"/>{s.title}</h2>{s.href!=='/dashboard'&&<Link className="flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline" to={s.href}>Abrir módulo <ArrowRight size={13}/></Link>}</div>{s.error?<div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{s.error}</div>:<><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{s.metrics.map((m,i)=><MetricCard key={m.label} m={m} i={i}/>)}</div><div className="grid gap-3 xl:grid-cols-2">{s.plots.map(p=><Graph key={p.title} p={p}/>)}</div></>}</section>)}
+ {role==='Asesor'&&<p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">Comisiones personales y asistencia: pendientes de una consulta específica de alcance individual. No se muestran totales de otros asesores.</p>}
+ {role==='Administrador'&&<p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">Disponibilidad e incidentes TI: sin medición centralizada configurada.</p>}
+ </div>;
 }
