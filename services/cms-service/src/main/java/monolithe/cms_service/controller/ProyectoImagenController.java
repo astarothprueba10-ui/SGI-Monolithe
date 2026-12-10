@@ -22,6 +22,10 @@ public class ProyectoImagenController {
     private final ImagenBorradorValidador validador;
     private static final String SCHEMA="sgi_media_proyecto_privado.";
 
+    @GetMapping("/api/cms/proyectos/galeria/catalogo")
+    public java.util.List<Map<String,Object>> catalogo(){
+       return jdbc.queryForList("SELECT id_proyecto AS \"idProyecto\",codigo,nombre FROM public.inm_proyectos WHERE activo ORDER BY CASE WHEN codigo='PROY-001' THEN 0 ELSE 1 END,nombre");
+    }
     @GetMapping(value="/api/public/proyectos/{proyecto}/imagenes",produces=MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> publicas(@PathVariable Long proyecto){return lista(proyecto,null);}
     @GetMapping(value="/api/cms/proyectos/{proyecto}/imagenes",produces=MediaType.APPLICATION_JSON_VALUE)
