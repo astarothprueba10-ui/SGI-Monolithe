@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 \ir fixtures/captacion_web_313_fixture.sql
 \ir ../migrations/313_captacion_web_preliminar_v1.sql
+\ir ../migrations/314_captacion_referencia_generada_v1.sql
 SET ROLE sigi_cms_user;
 SELECT sgi_captacion_privada.registrar_v1('00000000-0000-4000-8000-000000000001','María','987654321',NULL,true,'meta','paid','campaña',NULL,NULL);
 SELECT sgi_captacion_privada.registrar_v1('00000000-0000-4000-8000-000000000001','María','987654321',NULL,true,'meta','paid','campaña',NULL,NULL);
