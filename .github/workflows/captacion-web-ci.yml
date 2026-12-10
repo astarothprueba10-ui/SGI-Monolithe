@@ -4,6 +4,9 @@ on:
     branches: [correcciones-generales]
     paths:
       - 'apps/pagina-web/**'
+      - 'apps/backoffice/src/components/ProjectMediaEditor.tsx'
+      - 'apps/backoffice/src/pages/WebContent.tsx'
+      - 'database/migrations/317_galeria_publica_proyectos_v1.sql'
       - 'apps/backoffice/src/hooks/useFinanceAlertsBell.ts'
       - 'apps/backoffice/src/data/notifications.ts'
       - 'services/cms-service/**'
@@ -17,6 +20,9 @@ on:
   pull_request:
     paths:
       - 'apps/pagina-web/**'
+      - 'apps/backoffice/src/components/ProjectMediaEditor.tsx'
+      - 'apps/backoffice/src/pages/WebContent.tsx'
+      - 'database/migrations/317_galeria_publica_proyectos_v1.sql'
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'
       - 'database/migrations/314_captacion_referencia_generada_v1.sql'
