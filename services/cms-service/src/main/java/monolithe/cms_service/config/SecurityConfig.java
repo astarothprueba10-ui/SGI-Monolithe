@@ -55,7 +55,7 @@ public class SecurityConfig {
 
                         // Solo la recepcion de consultas/leads es POST publico.
                         // Nuevas rutas publicas de escritura deben revisarse expresamente.
-                        .requestMatchers(HttpMethod.POST, "/api/public/consultas")
+                        .requestMatchers(HttpMethod.POST, "/api/public/consultas", "/api/public/leads")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/**")
                         .denyAll()
