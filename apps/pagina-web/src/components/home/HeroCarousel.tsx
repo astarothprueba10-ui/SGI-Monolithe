@@ -108,7 +108,7 @@ export function HeroCarousel() {
           </div>
         </div>
 
-        <div className="w-full max-w-[480px] lg:justify-self-end"><LeadForm /></div>
+        <div className="order-first w-full max-w-[480px] lg:order-none lg:justify-self-end"><LeadForm /></div>
         </div>
         <div className="mt-8 flex items-center gap-5">
           <div className="flex gap-2" role="tablist" aria-label="Diapositivas del hero">
