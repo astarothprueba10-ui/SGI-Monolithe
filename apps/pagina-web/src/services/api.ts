@@ -162,3 +162,14 @@ export async function obtenerPlanoPublico(idProyecto:number,signal?:AbortSignal)
   if(data.idProyecto!==idProyecto||!Array.isArray(data.lotes)||!Array.isArray(data.planos))throw new Error('Inventario inválido');
   return data;
 }
+
+export interface ImagenProyectoPublica {id:number;categoria:'GALERIA'|'AREA';titulo:string;detalle:string;tipo:'FOTO'|'RENDER';orden:number}
+export function urlImagenProyecto(idProyecto:number,id:number):string {
+  return `${API_BASE_URL}/api/public/proyectos/${idProyecto}/imagenes/${id}`;
+}
+export async function obtenerImagenesProyecto(idProyecto:number,signal?:AbortSignal):Promise<ImagenProyectoPublica[]>{
+  const r=await fetch(`${API_BASE_URL}/api/public/proyectos/${idProyecto}/imagenes`,{signal,cache:'no-store',headers:{Accept:'application/json'},credentials:'omit'});
+  if(!r.ok)throw new Error('No se pudo consultar la galería');
+  const data:unknown=await r.json();if(!Array.isArray(data))throw new Error('Galería inválida');
+  return data as ImagenProyectoPublica[];
+}
