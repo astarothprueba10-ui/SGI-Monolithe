@@ -209,6 +209,7 @@ public class AuthController {
 
                 String mensajeGenerico = "Si la cuenta esta registrada, recibiras un correo con las instrucciones.";
 
+                boolean backoffice = "BACKOFFICE".equals(solicitud.getOrigen());
                 Optional<RecoveryRequestResult> recuperacion = Optional.empty();
 
                 try {
@@ -221,6 +222,11 @@ public class AuthController {
                         log.error(
                                         "Fallo SMTP al enviar correo de recuperacion",
                                         e);
+                        if (backoffice) {
+                                return ResponseEntity.ok(new ForgotPasswordResponse(
+                                                "No pudimos enviar el correo de recuperación. Inténtalo más tarde.",
+                                                null, false));
+                        }
                 }
 
                 if (recuperacion.isPresent()) {
@@ -243,12 +249,23 @@ public class AuthController {
                                                 e);
                         }
 
+                        if (backoffice) {
+                                return ResponseEntity.ok(new ForgotPasswordResponse(
+                                                "Correo de recuperación enviado.", null, true));
+                        }
                         return ResponseEntity.ok(
                                         new ForgotPasswordResponse(
                                                         mensajeGenerico,
                                                         enmascararCorreo(resultado.correo())));
                 }
 
+                if (backoffice) {
+                        // No distinguir estados privados de cuenta ni revelar su correo.
+                        String mensaje = solicitud.getUsuario().contains("@")
+                                        ? "No existe una cuenta habilitada asociada a ese correo electrónico o el correo no está disponible para recuperación."
+                                        : "El usuario no existe, no está habilitado o no tiene un correo electrónico asociado disponible para recuperación.";
+                        return ResponseEntity.ok(new ForgotPasswordResponse(mensaje, null, false));
+                }
                 return ResponseEntity.ok(
                                 new ForgotPasswordResponse(
                                                 mensajeGenerico,
