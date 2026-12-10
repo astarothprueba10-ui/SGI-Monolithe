@@ -54,75 +54,30 @@ export interface ProyectoDto {
   activo: boolean;
 }
 
-/**
- * Registra una consulta o lead comercial desde la web pública.
- * Soporta envío directo por API REST Spring Boot o Supabase BaaS.
- */
+/** Solo el backend valida y registra solicitudes; nunca insertar desde el navegador. */
 export async function enviarConsulta(payload: ConsultaPayload): Promise<ConsultaResponse> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/public/consultas`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      body: JSON.stringify(payload)
-    });
-
-    if (response.ok) {
-      return await response.json();
-    }
-  } catch {
-  }
-
-  return enviarConsultaDirectoSupabase(payload);
+  const response = await fetch(`${API_BASE_URL}/api/public/consultas`, {
+    method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    credentials:'omit',body:JSON.stringify(payload)
+  });
+  if(!response.ok) throw new Error('No se pudo confirmar la consulta');
+  return await response.json();
 }
 
-async function enviarConsultaDirectoSupabase(payload: ConsultaPayload): Promise<ConsultaResponse> {
-  const codigo = generarCodigoSeguimiento();
-  const fechaRecepcion = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from('cms_consultas_web')
-    .insert([
-      {
-        id_estado_consulta_web: 6,
-        codigo: codigo,
-        nombres: payload.nombre.trim(),
-        correo: payload.correo?.trim() || null,
-        telefono: payload.telefono?.trim() || null,
-        asunto: payload.asunto?.trim() || 'Consulta Web',
-        mensaje: payload.mensaje.trim(),
-        acepta_privacidad: Boolean(payload.aceptaPrivacidad),
-        id_proyecto: payload.idProyecto || null,
-        id_pagina: payload.idPagina || null,
-        fecha_recepcion: fechaRecepcion
-      }
-    ])
-    .select('id_consulta_web, codigo, nombres, correo, telefono, id_proyecto, fecha_recepcion')
-    .single();
-
-  if (error) {
-    throw new Error('No se pudo registrar la consulta: ' + error.message);
-  }
-
-  return {
-    idConsulta: Number(data.id_consulta_web),
-    codigo: data.codigo,
-    nombre: data.nombres,
-    correo: data.correo || undefined,
-    telefono: data.telefono || undefined,
-    idProyecto: data.id_proyecto ? Number(data.id_proyecto) : undefined,
-    fechaRecepcion: data.fecha_recepcion,
-    mensaje: '¡Gracias por contactarnos! Tu consulta ha sido recibida con éxito.'
-  };
+export interface LeadWebPayload {
+  idSolicitud:string; nombre:string; telefono:string; idProyecto?:number;
+  autorizaContacto:boolean; utmOrigen?:string; utmMedio?:string; utmCampana?:string;
+  utmContenido?:string; utmTermino?:string;
 }
-
-function generarCodigoSeguimiento(): string {
-  const now = new Date();
-  const fecha = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `CW-${fecha}-${rand}`;
+export async function registrarLeadWeb(payload:LeadWebPayload):Promise<void>{
+  const response=await fetch(`${API_BASE_URL}/api/public/leads`,{
+    method:'POST',credentials:'omit',cache:'no-store',
+    headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify(payload)
+  });
+  if(!response.ok)throw new Error('No se pudo confirmar el registro');
+  const data:unknown=await response.json();
+  if(!data||typeof data!=='object'||!('recibido' in data)||data.recibido!==true)throw new Error('Respuesta de captación inválida');
 }
 
 /**
