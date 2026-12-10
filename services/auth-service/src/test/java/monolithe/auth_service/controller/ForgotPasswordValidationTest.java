@@ -140,12 +140,10 @@ class ForgotPasswordValidationTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"DNI\"}",
-        "{\"usuario\":\"AB123456\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
-        "{\"usuario\":\"AB1234\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"PASAPORTE\"}",
-        "{\"usuario\":\"12345678901\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"RUC\"}",
-        "{\"usuario\":\"persona@example.com\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CORREO\"}"
+        "{\"usuario\":\"123456789\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"123456789012\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}"
     })
-    void debeAceptarFormatosDocumentalesYCorreo(String body) throws Exception {
+    void debeAceptarFormatosDniYCe(String body) throws Exception {
         mockMvc.perform(post("/api/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enviado").value(false));
@@ -162,7 +160,7 @@ class ForgotPasswordValidationTest {
     }
 
     @Test
-    void soloConfirmaCuandoElServicioEnviaCorreoYNoExponeDireccion() throws Exception {
+    void soloConfirmaCuandoElServicioEnviaCorreoYEnmascaraDireccion() throws Exception {
         when(passwordResetService.solicitarRecuperacion(any(), any(), any(), any()))
                 .thenReturn(Optional.of(new RecoveryRequestResult(1L, "persona@example.com")));
         mockMvc.perform(post("/api/auth/forgot-password")
@@ -170,6 +168,22 @@ class ForgotPasswordValidationTest {
                         .content("{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"DNI\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enviado").value(true))
-                .andExpect(jsonPath("$.correoEnmascarado").doesNotExist());
+                .andExpect(jsonPath("$.correoEnmascarado").value("pe****@example.com"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"usuario\":\"AB123456\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"1234567\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"1234567890123\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"AB1234\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"PASAPORTE\"}",
+        "{\"usuario\":\"12345678901\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"RUC\"}",
+        "{\"usuario\":\"persona@example.com\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CORREO\"}"
+    })
+    void debeRechazarTiposYFormatosNoPermitidosBackoffice(String body) throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verify(passwordResetService, never()).solicitarRecuperacion(any(), any(), any(), any());
     }
 }
