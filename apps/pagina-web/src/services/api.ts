@@ -70,7 +70,7 @@ export async function enviarConsulta(payload: ConsultaPayload): Promise<Consulta
 }
 
 export interface LeadWebPayload {
-  idSolicitud:string; nombre:string; telefono:string; idProyecto?:number;
+  idSolicitud:string; nombre:string; telefono:string; idProyecto?:number; idLote?:number;
   autorizaContacto:boolean; utmOrigen?:string; utmMedio?:string; utmCampana?:string;
   utmContenido?:string; utmTermino?:string;
 }
@@ -80,6 +80,7 @@ export async function registrarLeadWeb(payload:LeadWebPayload):Promise<void>{
     headers:{'Content-Type':'application/json',Accept:'application/json'},
     body:JSON.stringify(payload)
   });
+  if(response.status===409&&payload.idLote){const body=await response.json().catch(()=>null);if(body?.loteNoDisponible===true)throw new Error('LOTE_NO_DISPONIBLE');}
   if(!response.ok)throw new Error('No se pudo confirmar el registro');
   const data:unknown=await response.json();
   if(!data||typeof data!=='object'||!('recibido' in data)||data.recibido!==true)throw new Error('Respuesta de captación inválida');
@@ -147,4 +148,17 @@ export async function obtenerPaginasPublicadas(): Promise<PaginaDto[]> {
     mostrarMenu: Boolean(p.mostrar_menu),
     activo: Boolean(p.activo)
   }));
+}
+
+export type EstadoLotePublico='DISPONIBLE'|'RESERVADO'|'VENDIDO'|'NO_DISPONIBLE';
+export interface LotePublico {idLote:number;codigo:string;numero:string;manzana:string;etapa:string;areaM2:number;estado:EstadoLotePublico}
+export interface FiguraLotePublico {idLote:number;puntos:{x:number;y:number}[];etiquetaX:number|null;etiquetaY:number|null;rotacion:number}
+export interface PlanoPublico {idPlano:number;nombre:string;ancho:number;alto:number;figuras:FiguraLotePublico[]}
+export interface InventarioPublico {idProyecto:number;lotes:LotePublico[];planos:PlanoPublico[]}
+export async function obtenerPlanoPublico(idProyecto:number,signal?:AbortSignal):Promise<InventarioPublico>{
+  const response=await fetch(`${API_BASE_URL}/api/public/proyectos/${encodeURIComponent(idProyecto)}/plano`,{signal,cache:'no-store',credentials:'omit',headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('No se pudo consultar el inventario');
+  const data=await response.json() as InventarioPublico;
+  if(data.idProyecto!==idProyecto||!Array.isArray(data.lotes)||!Array.isArray(data.planos))throw new Error('Inventario inválido');
+  return data;
 }
