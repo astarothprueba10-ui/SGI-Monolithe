@@ -1,143 +1,24 @@
-import { ArrowRightIcon, MessageCircleIcon, PhoneIcon } from 'lucide-react';
-import { HeroCarousel } from '../components/home/HeroCarousel';
-import { FeaturedProject } from '../components/home/FeaturedProject';
-import { LeadForm } from '../components/public/LeadForm';
-import { LinkButton, AnchorButton } from '../components/ui/Button';
-import { SectionHeading } from '../components/ui/Primitives';
-import { Icon } from '../components/ui/Icon';
-import { contactInfo, pillars } from '../data/site';
-import { IMAGES } from '../data/projects';
-import { usePublicProjects } from '../contexts/PublicProjectsContext';
+import {ArrowRightIcon,HeartHandshakeIcon,ShieldCheckIcon,MapIcon,SmartphoneIcon} from 'lucide-react';
+import {HeroCarousel} from '../components/home/HeroCarousel';
+import {FeaturedProject} from '../components/home/FeaturedProject';
+import {LinkButton} from '../components/ui/Button';
 
-export function Home() {
-  const { proyectos } = usePublicProjects();
-  const losCocosVisible = proyectos.some((p) => p.codigo === 'PROY-001');
-  return (
-    <>
-      <HeroCarousel />
-      <FeaturedProject />
-
-      {/* Beneficios específicos de Los Cocos */}
-      {losCocosVisible && <section className="bg-bone py-20 lg:py-24">
-        <div className="shell">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <SectionHeading
-              eyebrow="Beneficios"
-              title="Consulta las características del proyecto"
-              description="Un asesor puede confirmar los servicios, las áreas comunes y su disponibilidad según la información aprobada del proyecto." />
-            
-            <LinkButton to="/beneficios" variant="secondary" className="shrink-0">
-              Ver todos los beneficios
-              <ArrowRightIcon className="h-4 w-4" />
-            </LinkButton>
-          </div>
-
-          <p className="mt-10 max-w-2xl text-[15px] leading-relaxed text-muted">
-            Solicita la ficha vigente antes de tomar una decisión de compra.
-          </p>
-        </div>
-      </section>}
-
-      {/* Inversión: promociones de Los Cocos solo mientras esté publicado */}
-      {losCocosVisible && <section className="relative isolate overflow-hidden bg-night py-20 lg:py-28">
-        <img
-          src={IMAGES.heroAerial}
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover opacity-20" />
-        
-        <div className="shell relative grid gap-12 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div>
-            <SectionHeading
-              light
-              eyebrow="Inversión"
-              title="Una inversión pensada para tu futuro"
-              description="Conoce Los Cocos y consulta con un asesor los lotes disponibles, los precios y las condiciones comerciales vigentes." />
-            
-            <LinkButton to="/proyectos/proy-001" size="lg" className="mt-9">
-              Consultar condiciones comerciales
-            </LinkButton>
-          </div>
-
-          <div className="w-full rounded-2xl border border-white/15 bg-white/[0.06] p-8 backdrop-blur lg:w-[360px]">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-gold-400">
-              Información comercial
-            </p>
-            <p className="mt-3 font-display text-[52px] leading-none text-white">Consultar precio</p>
-            <p className="mt-2 text-sm text-white/60">Solicita la cotización vigente a un asesor</p>
-            <dl className="mt-8 space-y-4 border-t border-white/15 pt-6 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-white/60">Área de lote disponible</dt>
-                <dd className="font-semibold text-white">Consultar</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-white/60">Opciones de pago</dt>
-                <dd className="font-semibold text-white">Consultar</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-white/60">Documentación y disponibilidad</dt>
-                <dd className="font-semibold text-gold-400">Consultar con un asesor</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </section>}
-
-      {/* Por qué MONOLITHE */}
-      <section className="bg-white py-20 lg:py-28">
-        <div className="shell">
-          <SectionHeading
-            align="center"
-            eyebrow="Por qué MONOLITHE"
-            title="Razones para comprar con tranquilidad" />
-          
-          <ul className="mt-14 grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-            {pillars.filter((p) => !['Financiamiento flexible', 'Proyecto campestre'].includes(p.title)).map((p, i) =>
-            <li key={p.title} className="flex h-full flex-col border-t-2 border-gold/40 pt-6">
-                <span className="font-display text-sm text-gold-600">0{i + 1}</span>
-                <Icon name={p.icon} className="mt-4 h-7 w-7 text-brand" />
-                <h3 className="mt-4 font-display text-xl text-night">{p.title}</h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-muted">{p.text}</p>
-              </li>
-            )}
-          </ul>
-        </div>
-      </section>
-
-      {/* Contacto rápido */}
-      <section className="bg-bone py-20 lg:py-24">
-        <div className="shell grid gap-12 lg:grid-cols-[1fr_1.1fr] lg:items-start">
-          <div>
-            <SectionHeading
-              eyebrow="Contacto rápido"
-              title="Déjanos tus datos y te enviamos la información completa"
-              description="Un asesor podrá brindarte información sobre el proyecto, disponibilidad de lotes, precios, visitas al terreno y alternativas de financiamiento." />
-            
-            <div className="mt-8 space-y-3">
-              <AnchorButton
-                href={contactInfo.whatsappUrl}
-                target="_blank"
-                variant="secondary"
-                size="lg"
-                className="w-full justify-start sm:w-auto">
-                
-                <MessageCircleIcon className="h-5 w-5 text-brand" />
-                Escríbenos por WhatsApp
-              </AnchorButton>
-              <AnchorButton
-                href={`tel:${contactInfo.phone.replace(/\s/g, '')}`}
-                variant="ghost"
-                size="lg"
-                className="w-full justify-start sm:w-auto">
-                
-                <PhoneIcon className="h-5 w-5 text-gold-600" />
-                {contactInfo.phone}
-              </AnchorButton>
-            </div>
-          </div>
-          <LeadForm />
-        </div>
-      </section>
-    </>);
-
+const commitments=[
+ {icon:MapIcon,title:'Proyectos con propósito',text:'Pensamos en espacios donde las familias puedan construir nuevos recuerdos y hacer realidad sus planes.'},
+ {icon:ShieldCheckIcon,title:'Información que genera confianza',text:'Te orientamos sobre las características del terreno, las condiciones de adquisición y la documentación de tu compra.'},
+ {icon:HeartHandshakeIcon,title:'Cerca de ti en cada etapa',text:'Desde tu primera consulta hasta la elección de tu lote, nuestro equipo comercial te acompaña de manera personalizada.'},
+ {icon:SmartphoneIcon,title:'Una experiencia más conectada',text:'Consulta la disponibilidad de lotes, conoce nuestros proyectos y accede a nuestros canales digitales de atención.'}
+];
+export function Home(){
+ return <><HeroCarousel/><FeaturedProject/>
+ <section className="bg-bone py-14 lg:py-24">
+  <div className="shell">
+   <div className="overflow-hidden rounded-[32px] bg-[#102923] text-white">
+    <div className="grid gap-7 p-7 sm:p-12 lg:grid-cols-[1fr_1fr] lg:items-center lg:p-16">
+     <div><p className="text-xs font-bold uppercase tracking-[.2em] text-emerald-300">Somos MONOLITHE</p><h2 className="mt-4 font-display text-4xl leading-tight sm:text-5xl">Más que terrenos, <span className="text-emerald-300">construimos oportunidades.</span></h2><p className="mt-6 max-w-xl text-[15px] leading-relaxed text-slate-200">Somos una empresa inmobiliaria orientada a familias e inversionistas que buscan dar el siguiente paso hacia un patrimonio propio. Nuestra visión es acercarte a proyectos inmobiliarios mediante información clara, atención humana y herramientas que te permitan decidir con confianza.</p><LinkButton to="/nosotros" variant="secondary" className="mt-7 border-white/30 bg-transparent text-white hover:bg-white hover:text-night">Conoce nuestra historia <ArrowRightIcon size={17}/></LinkButton></div>
+     <div className="grid gap-3 sm:grid-cols-2">{commitments.map(({icon:Icon,title,text})=><article key={title} className="rounded-2xl border border-white/15 bg-white/5 p-5"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-300/10 text-emerald-300"><Icon size={23}/></div><h3 className="mt-4 font-semibold text-white">{title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-300">{text}</p></article>)}</div>
+    </div>
+   </div>
+  </div>
+ </section></>;
 }
