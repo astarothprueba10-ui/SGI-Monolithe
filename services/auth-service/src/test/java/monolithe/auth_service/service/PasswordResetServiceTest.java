@@ -63,7 +63,7 @@ class PasswordResetServiceTest {
                 ReflectionTestUtils.setField(
                                 passwordResetService,
                                 "backofficePasswordResetUrl",
-                                "http://localhost:5174/restablecer-contrasena");
+                                "https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena");
 
                 ReflectionTestUtils.setField(
                                 passwordResetService,
@@ -526,7 +526,7 @@ class PasswordResetServiceTest {
 
                 assertTrue(
                                 urlEnviada.startsWith(
-                                                "http://localhost:5174/restablecer-contrasena?token="),
+                                                "https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena?token="),
                                 "La URL debe usar la base del backoffice: "
                                                 + urlEnviada);
 
@@ -624,7 +624,7 @@ class PasswordResetServiceTest {
                 assertTrue(
                                 urlCaptor.getValue()
                                                 .startsWith(
-                                                                "http://localhost:5174/restablecer-contrasena"),
+                                                                "https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena"),
                                 "BACKOFFICE debe usar la URL del backoffice");
         }
 
