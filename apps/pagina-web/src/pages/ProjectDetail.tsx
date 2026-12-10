@@ -90,7 +90,7 @@ export function ProjectDetail() {
     highlights: [],
     location: [dto.distrito, dto.provincia, dto.departamento].filter(Boolean).join(', ') || 'Ubicación por confirmar'
   };
-  return <DetalleProyectoLosCocos project={proyectoValidado} />;
+  return <DetalleProyectoLosCocos project={proyectoValidado} idProyecto={dto.idProyecto} />;
 }
 
 /** Ficha para proyectos sin presentación editorial propia: solo datos oficiales. */
@@ -109,13 +109,13 @@ function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
             <MessageCircleIcon className="h-4 w-4" /> Hablar con un asesor
           </AnchorButton>
         </div>
-        <LeadForm />
+        <LeadForm idProyecto={proyecto.idProyecto} />
       </div>
     </div>
   );
 }
 
-function DetalleProyectoLosCocos({ project }: { project: Project }) {
+function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; idProyecto: number }) {
   const [activeImg, setActiveImg] = useState(0);
   const [tab, setTab] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
@@ -451,7 +451,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
         title="Solicitar información"
         description={`Déjanos tus datos y un asesor te contactará sobre ${project.name}.`}>
 
-        <LeadForm compact />
+        <LeadForm compact idProyecto={idProyecto} />
       </Modal>
     </>);
 
