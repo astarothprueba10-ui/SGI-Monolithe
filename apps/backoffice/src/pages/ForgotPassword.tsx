@@ -13,26 +13,18 @@ import { Button } from '../components/ui/Button';
 import { FieldLabel, Input, Select } from '../components/ui/Field';
 
 
-type ForgotPasswordResponse = { mensaje: string; enviado: boolean | null };
-type TipoIdentificador = 'DNI' | 'CE' | 'PASAPORTE' | 'RUC' | 'CORREO';
+type ForgotPasswordResponse = { mensaje: string; enviado: boolean | null; correoEnmascarado: string | null };
+type TipoIdentificador = 'DNI' | 'CE';
 
 const FORMATOS: Record<TipoIdentificador, RegExp> = {
     DNI: /^\d{8}$/,
-    CE: /^[a-zA-Z0-9]{8,12}$/,
-    PASAPORTE: /^[a-zA-Z0-9]{6,20}$/,
-    RUC: /^\d{11}$/,
-    CORREO: /^[a-zA-Z0-9_%+-]+(?:\.[a-zA-Z0-9_%+-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/
+    CE: /^\d{8,12}$/
 };
-const LONGITUD: Record<TipoIdentificador, number> = {
-    DNI: 8, CE: 12, PASAPORTE: 20, RUC: 11, CORREO: 120
-};
+const LONGITUD: Record<TipoIdentificador, number> = { DNI: 8, CE: 12 };
 
 function validarIdentificador(tipo: TipoIdentificador, valor: string): string | null {
-    if (!valor) return tipo === 'CORREO' ? 'Ingresa tu correo electrónico.' : 'Ingresa tu número de documento.';
-    if (valor.length > LONGITUD[tipo] || !FORMATOS[tipo].test(valor) ||
-        (tipo === 'CORREO' && valor.split('@')[0].length > 64)) {
-        return tipo === 'CORREO' ? 'Ingresa un correo electrónico válido.' : 'Formato incorrecto para ' + tipo + '.';
-    }
+    if (!valor) return 'Ingresa tu número de documento.';
+    if (!FORMATOS[tipo].test(valor)) return 'Formato incorrecto para ' + tipo + '.';
     return null;
 }
 
@@ -51,8 +43,8 @@ export function ForgotPassword() {
     const [error, setError] =
         useState<string | null>(null);
 
-    const [enviado, setEnviado] =
-        useState(false);
+    const [enviado, setEnviado] = useState(false);
+    const [correoEnmascarado, setCorreoEnmascarado] = useState<string | null>(null);
 
 
 
@@ -98,6 +90,7 @@ export function ForgotPassword() {
                 setError(data.enviado === false ? data.mensaje : 'No pudimos confirmar el envío. Inténtalo nuevamente o contacta con Administración.');
                 return;
             }
+            setCorreoEnmascarado(data.correoEnmascarado ?? null);
             setEnviado(true);
 
         } catch (error) {
@@ -180,7 +173,7 @@ export function ForgotPassword() {
 
                                 <p className="mt-1 text-[13px] leading-relaxed text-brand-400">
 
-                                    Ingresa tu número de documento o correo electrónico asociado a tu cuenta para recibir un enlace de recuperación.
+                                    Ingresa tu número de documento para enviarte un enlace de recuperación al correo asociado a tu cuenta.
 
                                 </p>
 
@@ -224,27 +217,25 @@ export function ForgotPassword() {
                                         disabled={loading}
                                     >
                                         <option value="DNI">DNI</option>
-                                        <option value="CE">Carné de extranjería</option>
-                                        <option value="PASAPORTE">Pasaporte</option>
-                                        <option value="RUC">RUC</option>
-                                        <option value="CORREO">Correo electrónico</option>
+                                        <option value="CE">CE</option>
                                     </Select>
                                     <div className="mt-3">
                                         <FieldLabel htmlFor="usuarioRecuperacion">
-                                            {tipoIdentificador === 'CORREO' ? 'Correo electrónico' : 'Número de documento'}
+                                            Número de documento
                                         </FieldLabel>
                                         <Input
                                             id="usuarioRecuperacion"
-                                            type={tipoIdentificador === 'CORREO' ? 'email' : 'text'}
-                                            inputMode={tipoIdentificador === 'DNI' || tipoIdentificador === 'RUC' ? 'numeric' : undefined}
+                                            type="text"
+                                            inputMode="numeric"
+                                            pattern="[0-9]*"
                                             value={usuario}
                                             onChange={(event) => {
-                                                setUsuario(event.target.value);
+                                                setUsuario(event.target.value.replace(/[^0-9]/g, '').slice(0, LONGITUD[tipoIdentificador]));
                                                 setError(null);
                                             }}
                                             maxLength={LONGITUD[tipoIdentificador]}
-                                            autoComplete={tipoIdentificador === 'CORREO' ? 'email' : 'username'}
-                                            placeholder={tipoIdentificador === 'CORREO' ? 'nombre@correo.com' : 'Ingresa tu ' + tipoIdentificador}
+                                            autoComplete="username"
+                                            placeholder={'Ingresa tu ' + tipoIdentificador}
                                             disabled={loading}
                                         />
                                     </div>
@@ -309,7 +300,9 @@ export function ForgotPassword() {
 
 
                                 <p className="mt-2 text-[13px] leading-relaxed text-brand-400">
-                                    Hemos enviado las instrucciones para restablecer tu contraseña al correo asociado a tu cuenta. Revisa también la carpeta de correo no deseado.
+                                    Hemos enviado las instrucciones para restablecer tu contraseña al correo{' '}
+                                    <span className="font-semibold text-brand-700">{correoEnmascarado ?? 'asociado a tu cuenta'}</span>.
+                                    {' '}Revisa también la carpeta de correo no deseado.
                                 </p>
 
                             </div>
