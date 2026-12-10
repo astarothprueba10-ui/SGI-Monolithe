@@ -4,7 +4,6 @@ import {
   CreditCardIcon,
   LayoutDashboardIcon,
   MapIcon,
-  MegaphoneIcon,
   PanelsTopLeftIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
@@ -82,13 +81,6 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: ScrollTextIcon,
     module: 'annulments',
     permission: 'annulments.view'
-  },
-  {
-    label: 'Marketing',
-    to: '/marketing',
-    icon: MegaphoneIcon,
-    module: 'marketing',
-    permission: 'marketing.view'
   },
   {
     label: 'Editar página web',
