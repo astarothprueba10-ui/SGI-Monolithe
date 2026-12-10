@@ -54,6 +54,16 @@ export function ProjectDetail() {
     return () => { vigente = false; };
   }, [slug]);
 
+  useEffect(()=>{
+    if(!dto)return;
+    const title=document.title;
+    const meta=document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previous=meta?.content;
+    document.title=(dto.nombreComercial||dto.nombre)+' | MONOLITHE';
+    if(meta)meta.content=(dto.resumenComercial||dto.descripcion||'Conoce el proyecto inmobiliario y solicita información vigente.').slice(0,160);
+    return()=>{document.title=title;if(meta&&previous!==undefined)meta.content=previous;};
+  },[dto]);
+
   if (cargando) return <div className="shell py-24">Cargando proyecto...</div>;
   if (error) return <div className="shell py-24">No se pudo consultar el proyecto. Inténtalo nuevamente.</div>;
   if (!dto) {
@@ -74,9 +84,9 @@ export function ProjectDetail() {
 
   const proyectoValidado: Project = {
     ...plantilla,
-    name: dto.nombre,
-    description: dto.descripcion || plantilla.description,
-    shortDescription: dto.descripcion || 'Solicita información comercial actualizada al asesor.',
+    name: dto.nombreComercial || dto.nombre,
+    description: dto.descripcionComercial || dto.descripcion || plantilla.description,
+    shortDescription: dto.resumenComercial || dto.descripcion || 'Solicita información comercial actualizada al asesor.',
     status: 'Estado por confirmar',
     areaFrom: dto.areaTotal != null ? `${dto.areaTotal} m²` : 'Consultar área',
     areaLabel: 'Área total',
@@ -100,9 +110,9 @@ function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Proyectos', to: '/proyectos' }, { label: proyecto.nombre }]} />
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1fr]">
         <div>
-          <h1 className="font-display text-4xl text-night">{proyecto.nombre}</h1>
+          <h1 className="font-display text-4xl text-night">{proyecto.nombreComercial || proyecto.nombre}</h1>
           <p className="mt-4 text-muted">{[proyecto.distrito, proyecto.provincia, proyecto.departamento].filter(Boolean).join(', ')}</p>
-          {proyecto.descripcion && <p className="mt-6 leading-relaxed text-muted">{proyecto.descripcion}</p>}
+          {(proyecto.descripcionComercial||proyecto.descripcion) && <p className="mt-6 leading-relaxed text-muted">{proyecto.descripcionComercial||proyecto.descripcion}</p>}
           {proyecto.areaTotal != null && <p className="mt-6 font-semibold text-night">Área total del proyecto: {proyecto.areaTotal} m²</p>}
           <p className="mt-6 text-sm text-muted">Consulta los precios, lotes disponibles y condiciones comerciales con un asesor.</p>
           <AnchorButton href={contactInfo.whatsappUrl} target="_blank" variant="secondary" className="mt-6">
@@ -159,7 +169,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
               { label: project.name }]
             } />
 
-          <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+          <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
             <div className="max-w-2xl">
               <Badge tone={statusTone(project.status)}>{project.status}</Badge>
               <h1 className="mt-4 font-display text-4xl leading-[1.1] text-white sm:text-5xl">
@@ -186,7 +196,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
               </div>
             </div>
 
-            <dl className="grid grid-cols-2 gap-x-10 gap-y-5 rounded-2xl border border-white/15 bg-night/60 p-6 backdrop-blur sm:grid-cols-4 lg:grid-cols-2">
+            <div className="order-first w-full max-w-[480px] lg:order-none lg:shrink-0"><LeadForm idProyecto={idProyecto}/><dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl border border-white/15 bg-night/60 p-5 backdrop-blur">
               <div>
                 <dt className="text-[11px] uppercase tracking-wide text-white/50">{project.areaLabel ?? 'Área total'}</dt>
                 <dd className="mt-1 font-display text-2xl text-white">{project.areaFrom}</dd>
@@ -205,7 +215,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
                 <dt className="text-[11px] uppercase tracking-wide text-white/50">Plazo (si aplica)</dt>
                 <dd className="mt-1 text-[15px] font-semibold text-white">{project.financing.months}</dd>
               </div>
-            </dl>
+            </dl></div>
           </div>
         </div>
       </section>
