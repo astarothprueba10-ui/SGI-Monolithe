@@ -718,4 +718,14 @@ class PasswordResetServiceTest {
                 assertEquals("https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena",
                                 ReflectionTestUtils.invokeMethod(passwordResetService, "resolverBaseUrl", "BACKOFFICE"));
         }
+
+        @Test
+        void backofficeUsaDominioPublicadoSiAmbasVariablesSonLocales() {
+                ReflectionTestUtils.setField(passwordResetService, "backofficePasswordResetUrl",
+                                "http://localhost:5174/restablecer-contrasena");
+                ReflectionTestUtils.setField(passwordResetService, "portalAdministrativoUrl",
+                                "http://localhost:5174/");
+                assertEquals("https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena",
+                                ReflectionTestUtils.invokeMethod(passwordResetService, "resolverBaseUrl", "BACKOFFICE"));
+        }
 }
