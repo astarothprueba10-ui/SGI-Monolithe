@@ -59,7 +59,7 @@ async function crm(s:Scope):Promise<Section>{
  metric('Prospectos del periodo',total,'Según selección de fechas de CRM'),
  metric('Potenciales',summary?.potenciales??count('POTENCIAL'),'Categoría comercial'),
  metric('Compradores',converted,'Categoría comercial del periodo'),
- metric('Conversión de la cohorte',total?converted/total*100:null,'Compradores / prospectos del periodo','%'),
+ metric('Proporción de compradores',total?converted/total*100:null,'Compradores / registros del periodo; no es una conversión histórica','%'),
  metric('Cartera activa',current.filter(x=>x.categoria==='LEAD'||x.categoria==='POTENCIAL').length,'Situación actual'),
  ...(global?[metric('Sin asesor',summary?.sinAsesor??null,'Resumen CRM del periodo')]:[])
  ],plots:[plot('Cartera actual por etapa',group(current,x=>x.estado_nombre||x.estado_codigo)),plot('Captación por origen',group(period,x=>x.origen_nombre||x.origen_codigo)),...(global?[plot('Prospectos por asesor',group(current,x=>x.asesor_nombre||'Sin asignar'))]:[])]};
@@ -113,7 +113,7 @@ async function advisorReport(s:Scope):Promise<Section>{
 }
 async function workers():Promise<Section>{const r=await coreService.getWorkers();return {title:'Equipo humano',href:'/trabajadores',metrics:[metric('Trabajadores activos',r.filter(x=>x.informacionLaboral.codigoEstadoTrabajador==='ACTIVO').length,'Situación actual'),metric('Trabajadores registrados',r.length,'Situación actual')],plots:[plot('Trabajadores por estado',group(r,x=>x.informacionLaboral.estadoTrabajador)),plot('Activos por área',group(r.filter(x=>x.informacionLaboral.codigoEstadoTrabajador==='ACTIVO'),x=>x.informacionLaboral.area))]};}
 async function legal(s:Scope):Promise<Section>{
- if(s.role==='Asesoría Legal'){const r=await anulacionesBackend.listarCasosLegales(1,1);return {title:'Expedientes jurídicos',href:'/anulaciones',metrics:[metric('Pendientes de revisión jurídica',r.total,'Bandeja actual; no aplica periodo')],plots:[]};}
+ if(s.role==='Asesoría Legal'){const r=await all(p=>anulacionesBackend.listarCasosLegales(p,100),x=>String(x.idSolicitud));const period=r.filter(x=>inRange(x.fechaSolicitud,s.rango));return {title:'Expedientes jurídicos',href:'/anulaciones',metrics:[metric('Pendientes de revisión jurídica',r.length,'Bandeja actual'),metric('Pendientes solicitados en el periodo',period.length,'Fecha de solicitud'),metric('Pendientes sin documentos registrados',r.filter(x=>x.documentosRegistrados===0).length,'Bandeja actual'),metric('Pendientes que requieren revisión financiera',r.filter(x=>x.requiereRevisionFinanciera).length,'Bandeja actual')],plots:[plot('Motivos de expedientes pendientes',group(period,x=>x.categoriaMotivo))]};}
  const r=await anulacionesBackend.listar({pagina:1,tamano:1,desde:day(s.rango.desde),hasta:previousDay(s.rango.hastaExclusivo),proyecto:s.project?.name});
  if(!r.indicadores)throw Error('No hay resumen de expedientes disponible.');
  return {title:'Anulaciones y expedientes',href:'/anulaciones',metrics:[metric('Solicitudes abiertas',r.indicadores.abiertas,'Según bandeja de anulaciones'),metric('En Finanzas',r.indicadores.finanzas,'Según bandeja de anulaciones'),metric('En Legal',r.indicadores.legal,'Según bandeja de anulaciones'),metric('Ejecutadas',r.indicadores.ejecutadas,'Según bandeja de anulaciones')],plots:[]};
