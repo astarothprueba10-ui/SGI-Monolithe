@@ -38,7 +38,7 @@ const columns = [
 {
   title: 'Legal',
   links: [
-  { label: 'Política de privacidad', to: '/contacto' },
+  { label: 'Privacidad', to: '/privacidad' },
   { label: 'Términos y condiciones', to: '/contacto' }]
 
 }];
