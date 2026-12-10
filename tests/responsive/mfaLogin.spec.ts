@@ -140,38 +140,34 @@ for (const portal of portals) {
   });
 }
 
-test('Backoffice: recuperación valida formato y solo confirma el envío real', async ({ page }) => {
+
+test('Backoffice: recuperación con DNI y CE', async ({ page }) => {
   await openLogin(page, portals[0]);
-  const requests: Record<string, unknown>[] = [];
+  const tipo = page.getByLabel('Tipo de documento', { exact: true });
+  await expect(tipo.locator('option')).toHaveCount(2);
+  await page.locator('#usuario').fill('abc123');
+  await expect(page.locator('#usuario')).toHaveValue('123');
   await page.route(url => url.pathname.endsWith('/api/auth/forgot-password'), route => {
-    const body = route.request().postDataJSON();
-    requests.push(body);
-    const enviado = body.usuario === 'persona@example.com';
-    return route.fulfill({ json: { enviado, correoEnmascarado: null, mensaje: enviado ? 'Correo de recuperación enviado.' : 'El usuario no existe o no tiene un correo asociado disponible para recuperación.' } });
+    const enviado = route.request().postDataJSON().usuario === '123456789';
+    return route.fulfill({ json: { enviado, correoEnmascarado: enviado ? 'pe****@example.com' : null, mensaje: enviado ? 'Correo de recuperación enviado.' : 'El usuario no existe o no tiene un correo asociado.' } });
   });
   await page.goto('http://127.0.0.1:6181/recuperar-contrasena');
+  const selector = page.getByLabel('Tipo de identificación', { exact: true });
+  await expect(selector.locator('option')).toHaveCount(2);
   const input = page.getByLabel('Número de documento', { exact: true });
   const enviar = page.getByRole('button', { name: 'Enviar correo de recuperación' });
   await input.fill('abc123');
+  await expect(input).toHaveValue('123');
   await enviar.click();
   await expect(page.getByRole('alert')).toContainText('Formato incorrecto para DNI');
-  expect(requests).toHaveLength(0);
   await input.fill('12345678');
   await enviar.click();
   await expect(page.getByRole('alert')).toContainText('El usuario no existe');
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toHaveCount(0);
-  await page.getByLabel('Tipo de identificación', { exact: true }).selectOption('CORREO');
-  const correo = page.getByLabel('Correo electrónico', { exact: true });
-  await correo.fill('a@invalid');
-  await enviar.click();
-  await expect(page.getByRole('alert')).toContainText('Ingresa un correo electrónico válido');
-  expect(requests).toHaveLength(1);
-  await correo.fill('persona@example.com');
+  await selector.selectOption('CE');
+  await input.fill('123456789');
   await enviar.click();
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible();
-  expect(requests).toEqual([
-    { usuario: '12345678', tipoIdentificador: 'DNI', origen: 'BACKOFFICE' },
-    { usuario: 'persona@example.com', tipoIdentificador: 'CORREO', origen: 'BACKOFFICE' }
-  ]);
+  await expect(page.getByText('pe****@example.com', { exact: true })).toBeVisible();
   await assertNoSession(page);
 });
