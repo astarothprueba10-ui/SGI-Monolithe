@@ -7,6 +7,7 @@ import { About } from './pages/About';
 import { Projects } from './pages/Projects';
 import { ProjectDetail } from './pages/ProjectDetail';
 import { Benefits } from './pages/Benefits';
+import { Privacy } from './pages/Privacy';
 import { Contact } from './pages/Contact';
 import { Login } from './pages/auth/Login';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
@@ -24,6 +25,7 @@ export function App() {
           <Route path="/proyectos/:slug" element={<ProjectDetail />} />
           <Route path="/beneficios" element={<Benefits />} />
           <Route path="/contacto" element={<Contact />} />
+          <Route path="/privacidad" element={<Privacy />} />
         </Route>
 
         <Route path="/mi-cuenta" element={<Login />} />
