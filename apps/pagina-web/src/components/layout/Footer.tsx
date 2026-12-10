@@ -9,7 +9,7 @@ import {
   PhoneIcon } from
 'lucide-react';
 import { Logo } from './Logo';
-import { contactInfo } from '../../data/site';
+import { contactInfo, portalClienteUrl } from '../../data/site';
 import { usePublicProjects } from '../../contexts/PublicProjectsContext';
 
 const columns = [
@@ -21,10 +21,9 @@ const columns = [
 
 },
 {
-  title: 'Servicios',
+  title: 'Proyectos',
   links: [
-  { label: 'Beneficios', to: '/beneficios' },
-  { label: 'Financiamiento', to: '/proyectos/condominio-campestre-los-cocos#financiamiento' }]
+  { label: 'Explorar proyectos', to: '/proyectos' }]
 
 },
 {
@@ -85,12 +84,12 @@ export function Footer() {
               <ul className="mt-4 space-y-2.5">
                 {col.links.filter((link) => losCocosVisible || link.label !== 'Financiamiento').map((link) =>
               <li key={link.label}>
-                    <Link
+                    {link.label === 'Mi cuenta' ? <a href={portalClienteUrl} className="text-sm text-white/70 hover:text-white">{link.label}</a> : <Link
                   to={link.label === 'Financiamiento' ? (losCocosVisible ? '/proyectos/proy-001#financiamiento' : '/proyectos') : link.to}
                   className="text-sm text-white/70 transition-colors duration-150 ease-out hover:text-white">
                   
                       {link.label}
-                    </Link>
+                    </Link>}
                   </li>
               )}
               </ul>
