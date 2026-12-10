@@ -19,7 +19,7 @@ CREATE TABLE public.com_asignaciones_prospecto(id_prospecto_vigente bigint,id_pr
 CREATE TABLE public.com_asesores(id_asesor bigint PRIMARY KEY,id_persona bigint);
 CREATE TABLE public.crm_clientes(id_persona bigint);
 CREATE TABLE public.cfg_estados_consulta_web(id_estado_consulta_web integer PRIMARY KEY,codigo varchar,activo boolean DEFAULT true);
-CREATE TABLE public.cms_consultas_web(id_consulta_web bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,id_estado_consulta_web int,id_proyecto bigint,id_prospecto bigint,codigo varchar(40) UNIQUE,nombres varchar,telefono varchar,asunto varchar,mensaje text,acepta_privacidad boolean,utm_source varchar,utm_medium varchar,utm_campaign varchar,referencia_publica text);
+CREATE TABLE public.cms_consultas_web(id_consulta_web bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,id_estado_consulta_web int,id_proyecto bigint,id_prospecto bigint,codigo varchar(40) UNIQUE,nombres varchar,telefono varchar,asunto varchar,mensaje text,acepta_privacidad boolean,utm_source varchar,utm_medium varchar,utm_campaign varchar,referencia_publica text GENERATED ALWAYS AS ('MON-'::text || lpad(id_consulta_web::text,GREATEST(6,length(id_consulta_web::text)),'0')) STORED);
 CREATE TABLE public.crm_captaciones(id_captacion bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,id_solicitud uuid UNIQUE,entrada varchar,id_consulta_web bigint UNIQUE,id_persona bigint,id_prospecto bigint,datos jsonb,resultado jsonb,fecha_creacion timestamptz DEFAULT now());
 CREATE TABLE public.cfg_estados_usuario(id_estado_usuario integer PRIMARY KEY,codigo varchar);
 CREATE TABLE public.seg_usuarios(id_usuario bigint PRIMARY KEY,id_persona bigint,id_estado_usuario int);
