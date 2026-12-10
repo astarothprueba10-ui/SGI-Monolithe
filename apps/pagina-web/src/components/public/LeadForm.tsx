@@ -66,7 +66,7 @@ export function LeadForm({ compact = false, idProyecto }: { compact?: boolean; i
     <div>
       <label htmlFor={id+'-phone'} className="sr-only">Tu WhatsApp</label>
       <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 px-3 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
-        <span className="shrink-0 border-r border-slate-300 pr-3 text-sm font-semibold text-night">🇵🇪 +51</span>
+        <span className="flex shrink-0 items-center gap-2 border-r border-slate-300 pr-3 text-sm font-semibold text-night"><svg viewBox="0 0 30 20" width="24" height="16" role="img" aria-label="Perú" className="rounded-[2px] ring-1 ring-black/10"><rect width="30" height="20" fill="#D91023"/><rect x="10" width="10" height="20" fill="#fff"/></svg><span>+51</span></span>
         <input id={id+'-phone'} className={inputStyle} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="Tu WhatsApp (9 dígitos)" value={phone} disabled={busy} required aria-invalid={!!errors.phone} onChange={e=>updatePhone(e.target.value)}/>
       </div>
       {errors.phone&&<p role="alert" className="mt-1 text-xs text-red-700">{errors.phone}</p>}
