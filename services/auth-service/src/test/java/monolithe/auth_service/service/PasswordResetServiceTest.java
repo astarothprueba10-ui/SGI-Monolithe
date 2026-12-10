@@ -65,6 +65,9 @@ class PasswordResetServiceTest {
                                 "backofficePasswordResetUrl",
                                 "https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena");
 
+                ReflectionTestUtils.setField(passwordResetService, "portalAdministrativoUrl",
+                                "https://sgi-monolithe-backoffice.vercel.app/");
+
                 ReflectionTestUtils.setField(
                                 passwordResetService,
                                 "portalPasswordResetUrl",
@@ -706,5 +709,13 @@ class PasswordResetServiceTest {
                                                                 "127.0.0.1",
                                                                 "JUnit"),
                                 "MailException debe propagarse para provocar rollback transaccional");
+        }
+
+        @Test
+        void backofficeIgnoraUrlLocalHeredadaYUtilizaPortalPublicado() {
+                ReflectionTestUtils.setField(passwordResetService, "backofficePasswordResetUrl",
+                                "http://localhost:5174/restablecer-contrasena");
+                assertEquals("https://sgi-monolithe-backoffice.vercel.app/restablecer-contrasena",
+                                ReflectionTestUtils.invokeMethod(passwordResetService, "resolverBaseUrl", "BACKOFFICE"));
         }
 }
