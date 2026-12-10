@@ -1,8 +1,7 @@
 import { ClockIcon, MailIcon, MapPinIcon, MessageCircleIcon, PhoneIcon } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { PageHero } from '../components/public/PageHero';
 import { LeadForm } from '../components/public/LeadForm';
-import { contactInfo } from '../data/site';
+import { contactInfo, portalClienteUrl } from '../data/site';
 import { IMAGES } from '../data/projects';
 
 export function Contact() {
@@ -16,7 +15,7 @@ export function Contact() {
     <div className="space-y-5"><LeadForm/>
      <div className="rounded-2xl border border-line p-5"><h2 className="font-semibold text-night">¿Ya eres cliente?</h2>
        <p className="mt-2 text-sm text-muted">Consulta tus operaciones o solicita soporte desde tu cuenta.</p>
-       <Link to="/mi-cuenta" className="mt-3 inline-block font-semibold text-brand underline">Ir a mi cuenta</Link>
+       <a href={portalClienteUrl} className="mt-3 inline-block font-semibold text-brand underline">Ir a mi cuenta</a>
      </div>
     </div>
 {/* Datos de contacto */}
