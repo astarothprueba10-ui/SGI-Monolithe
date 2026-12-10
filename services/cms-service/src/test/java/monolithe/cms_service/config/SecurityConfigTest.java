@@ -48,6 +48,11 @@ class SecurityConfigTest {
     }
 
     @Test
+    void leadPublicoSinSesion() throws Exception {
+        mvc.perform(post("/api/public/leads")).andExpect(status().isOk());
+    }
+
+    @Test
     void otroPostPublicoNoSeAbreAutomaticamente() throws Exception {
         mvc.perform(post("/api/public/operacion-no-autorizada")
                         .with(jwt().authorities(autoridad("web_content.publish"))))
@@ -192,6 +197,9 @@ class SecurityConfigTest {
         String registrarConsultaPublica() {
             return "ok";
         }
+
+        @PostMapping("/api/public/leads")
+        String registrarLeadPublico() { return "ok"; }
 
         @PostMapping("/api/public/operacion-no-autorizada")
         String operacionPublicaNoAutorizada() {
