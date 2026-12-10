@@ -32,9 +32,9 @@ BEGIN
    SELECT v.id_venta,trim(m.codigo) moneda,
      CASE WHEN v_propio THEN round(v.precio_venta*participacion.pct/100,2) ELSE v.precio_venta END importe
    FROM public.ven_ventas v
-   JOIN public.inm_lotes l USING(id_lote)
-   JOIN public.cfg_monedas m USING(id_moneda)
-   JOIN public.cfg_estados_venta e USING(id_estado_venta)
+   JOIN public.inm_lotes l ON l.id_lote=v.id_lote
+   JOIN public.cfg_monedas m ON m.id_moneda=v.id_moneda
+   JOIN public.cfg_estados_venta e ON e.id_estado_venta=v.id_estado_venta
    LEFT JOIN LATERAL (
      SELECT sum(va.porcentaje_participacion) pct FROM public.com_ventas_asesores va
      WHERE va.id_venta=v.id_venta AND va.id_asesor IN (SELECT id_asesor FROM propios)
@@ -54,11 +54,11 @@ BEGIN
              WHERE q.tipo='COMISION' AND q.origen=co.id_comision AND q.activo) THEN 'RESERVADA'
           ELSE e.codigo END situacion
    FROM public.com_comisiones co
-   JOIN public.com_ventas_asesores va USING(id_venta_asesor)
-   JOIN public.ven_ventas v USING(id_venta)
-   JOIN public.inm_lotes l USING(id_lote)
+   JOIN public.com_ventas_asesores va ON va.id_venta_asesor=co.id_venta_asesor
+   JOIN public.ven_ventas v ON v.id_venta=va.id_venta
+   JOIN public.inm_lotes l ON l.id_lote=v.id_lote
    JOIN public.cfg_monedas m ON m.id_moneda=co.id_moneda
-   JOIN public.cfg_estados_comision e USING(id_estado_comision)
+   JOIN public.cfg_estados_comision e ON e.id_estado_comision=co.id_estado_comision
    WHERE v_comisiones AND co.snapshot_motor IS NOT NULL
      AND (p_proyecto IS NULL OR l.id_proyecto=p_proyecto)
      AND (NOT v_propio OR va.id_asesor IN (SELECT id_asesor FROM propios))
