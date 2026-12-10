@@ -519,10 +519,15 @@ public class PasswordResetService {
                 if (!"BACKOFFICE".equals(origen)) return portalPasswordResetUrl;
                 // El correo debe llevar al portal publicado, nunca a una dirección local
                 // heredada del entorno de desarrollo ni a un origen de la petición.
-                URI portal = URI.create(portalAdministrativoUrl);
-                if (!"https".equalsIgnoreCase(portal.getScheme()) || portal.getHost() == null
-                                || esHostLocal(portal.getHost()) || portal.getUserInfo() != null) {
-                        throw new IllegalStateException("La URL administrativa publicada no es válida");
+                URI portal = URI.create("https://sgi-monolithe-backoffice.vercel.app/");
+                try {
+                        URI configurado = URI.create(portalAdministrativoUrl);
+                        if ("https".equalsIgnoreCase(configurado.getScheme()) && configurado.getHost() != null
+                                        && !esHostLocal(configurado.getHost()) && configurado.getUserInfo() == null) {
+                                portal = configurado;
+                        }
+                } catch (IllegalArgumentException | NullPointerException ignored) {
+                        // Usar la dirección oficial predeterminada si también quedó una URL local.
                 }
                 try {
                         URI reset = URI.create(backofficePasswordResetUrl);
