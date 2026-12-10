@@ -9,6 +9,9 @@ import { ProjectDetail } from './pages/ProjectDetail';
 import { Privacy } from './pages/Privacy';
 import { Contact } from './pages/Contact';
 
+import { ForgotPassword } from './pages/auth/ForgotPassword';
+import { ResetPassword } from './pages/auth/ResetPassword';
+import { Welcome } from './pages/auth/Welcome';
 import { portalClienteUrl } from './data/site';
 
 function PortalRedirect(){
@@ -30,7 +33,10 @@ export function App() {
           <Route path="/privacidad" element={<Privacy />} />
         </Route>
 
-        <Route path="/mi-cuenta/*" element={<PortalRedirect />} />
+        <Route path="/mi-cuenta" element={<PortalRedirect />} />
+        <Route path="/mi-cuenta/recuperar" element={<ForgotPassword />} />
+        <Route path="/mi-cuenta/nueva-contrasena" element={<ResetPassword />} />
+        <Route path="/mi-cuenta/bienvenida" element={<Welcome />} />
 
         <Route path="*" element={<NotFound />} />
       </Routes>
