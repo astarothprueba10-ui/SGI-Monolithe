@@ -50,4 +50,28 @@ class EmailServiceRecoveryMailTest {
             assertTrue(((String)payload.get("htmlBody")).contains(esperado.replace("&", "&amp;")));
         }
     }
+
+    @Test
+    void plantillasMfaIncluyenCodigoEnTextoYHtmlSinScripts() throws Exception {
+        var transport = new AppsScriptJavaMailSender(JsonMapper.builder().build(),
+            "https://script.google.com/macros/s/test/exec",
+            "abcdefghijklmnopABCDEFGHIJKLMNOP0123456789abcdefghijkl");
+        JavaMailSender sender = mock(JavaMailSender.class);
+        when(sender.createMimeMessage()).thenAnswer(inv -> transport.createMimeMessage());
+        EmailService service = new EmailService(sender);
+        ReflectionTestUtils.setField(service, "remitente", "gestion@example.test");
+        service.enviarInvitacionMfa("usuario@example.test", "codigo-activacion-prueba");
+        service.enviarCodigoRespaldoMfa("usuario@example.test", "codigo-respaldo-prueba");
+        var captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender, times(2)).send(captor.capture());
+        for (int n = 0; n < 2; n++) {
+            var payload = transport.payloadFor(captor.getAllValues().get(n));
+            String codigo = n == 0 ? "codigo-activacion-prueba" : "codigo-respaldo-prueba";
+            assertTrue(((String)payload.get("textBody")).contains(codigo));
+            String html = (String)payload.get("htmlBody");
+            assertTrue(html.contains(codigo));
+            assertTrue(html.contains("MONOLITHE"));
+            assertTrue(!html.contains("<script"));
+        }
+    }
 }
