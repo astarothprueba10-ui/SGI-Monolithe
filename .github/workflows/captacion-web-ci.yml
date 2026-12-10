@@ -1,0 +1,77 @@
+name: Captación web segura - validación aislada
+on:
+  push:
+    branches: [correcciones-generales]
+    paths:
+      - 'apps/pagina-web/**'
+      - 'apps/backoffice/src/hooks/useFinanceAlertsBell.ts'
+      - 'apps/backoffice/src/data/notifications.ts'
+      - 'services/cms-service/**'
+      - 'database/migrations/313_captacion_web_preliminar_v1.sql'
+      - 'database/tests/**captacion_web_313**'
+      - '.github/workflows/captacion-web-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/pagina-web/**'
+      - 'services/cms-service/**'
+      - 'database/migrations/313_captacion_web_preliminar_v1.sql'
+      - '.github/workflows/captacion-web-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontends:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [apps/pagina-web, apps/backoffice]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+        working-directory: ${{ matrix.app }}
+      - run: npm run build
+        working-directory: ${{ matrix.app }}
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: test-public-key
+      - run: npm run test:contact
+        if: matrix.app == 'apps/pagina-web'
+        working-directory: apps/pagina-web
+  cms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -ntp -f services/cms-service/pom.xml test
+  captacion-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: captacion_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: captacion_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d captacion_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: captacion_ci_only
+      PGDATABASE: captacion_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/captacion_web_313_pg_test.sql
