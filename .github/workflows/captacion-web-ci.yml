@@ -9,6 +9,9 @@ on:
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'
       - 'database/migrations/314_captacion_referencia_generada_v1.sql'
+      - 'database/migrations/315_captacion_permiso_jdbc_local_v1.sql'
+      - 'database/migrations/316_plano_publico_cotizacion_lotes_v1.sql'
+      - 'database/tests/plano_publico_316_pg_test.sql'
       - 'database/tests/**captacion_web_313**'
       - '.github/workflows/captacion-web-ci.yml'
   pull_request:
@@ -17,6 +20,9 @@ on:
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'
       - 'database/migrations/314_captacion_referencia_generada_v1.sql'
+      - 'database/migrations/315_captacion_permiso_jdbc_local_v1.sql'
+      - 'database/migrations/316_plano_publico_cotizacion_lotes_v1.sql'
+      - 'database/tests/plano_publico_316_pg_test.sql'
       - '.github/workflows/captacion-web-ci.yml'
   workflow_dispatch:
 permissions:
@@ -76,4 +82,4 @@ jobs:
       PGDATABASE: captacion_ci
     steps:
       - uses: actions/checkout@v4
-      - run: psql -v ON_ERROR_STOP=1 -f database/tests/captacion_web_313_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/captacion_web_313_pg_test.sql -f database/tests/plano_publico_316_pg_test.sql
