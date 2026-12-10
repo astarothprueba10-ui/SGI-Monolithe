@@ -441,10 +441,10 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
               )}
             </ul>
             <Link
-              to="/beneficios"
+              to="/contacto"
               className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-night hover:text-brand">
 
-              Consultar beneficios y servicios
+              Consultar con un asesor
               <ArrowUpRightIcon className="h-4 w-4" />
             </Link>
           </div>
