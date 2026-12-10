@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -46,6 +47,9 @@ public class PasswordResetService {
 
         @Value("${security.auth.backoffice-password-reset-url}")
         private String backofficePasswordResetUrl;
+
+        @Value("${security.portal.administrativo-url}")
+        private String portalAdministrativoUrl;
 
         @Value("${security.auth.portal-password-reset-url}")
         private String portalPasswordResetUrl;
@@ -512,8 +516,34 @@ public class PasswordResetService {
         private String resolverBaseUrl(
                         String origen) {
 
-                return "BACKOFFICE".equals(origen)
-                                ? backofficePasswordResetUrl
-                                : portalPasswordResetUrl;
+                if (!"BACKOFFICE".equals(origen)) return portalPasswordResetUrl;
+                // El correo debe llevar al portal publicado, nunca a una dirección local
+                // heredada del entorno de desarrollo ni a un origen de la petición.
+                URI portal = URI.create(portalAdministrativoUrl);
+                if (!"https".equalsIgnoreCase(portal.getScheme()) || portal.getHost() == null
+                                || esHostLocal(portal.getHost()) || portal.getUserInfo() != null) {
+                        throw new IllegalStateException("La URL administrativa publicada no es válida");
+                }
+                try {
+                        URI reset = URI.create(backofficePasswordResetUrl);
+                        if ("https".equalsIgnoreCase(reset.getScheme())
+                                        && portal.getHost().equalsIgnoreCase(reset.getHost())
+                                        && reset.getPort() == portal.getPort()
+                                        && reset.getUserInfo() == null
+                                        && "/restablecer-contrasena".equals(reset.getPath())
+                                        && reset.getRawQuery() == null && reset.getRawFragment() == null) {
+                                return reset.toASCIIString();
+                        }
+                } catch (IllegalArgumentException | NullPointerException ignored) {
+                        // Una configuración antigua o inválida no debe llegar al correo.
+                }
+                return UriComponentsBuilder.fromUri(portal).replacePath("/restablecer-contrasena")
+                                .replaceQuery(null).fragment(null).build().toUriString();
+        }
+
+        private boolean esHostLocal(String host) {
+                String h = host.toLowerCase(java.util.Locale.ROOT);
+                return h.equals("localhost") || h.endsWith(".localhost") || h.startsWith("127.")
+                                || h.equals("0.0.0.0") || h.contains(":");
         }
 }
