@@ -30,6 +30,7 @@ public class ConsultaWebRequest {
     private String asunto;
 
     @NotBlank(message = "El mensaje es obligatorio")
+    @Size(max=4000, message="El mensaje no puede exceder 4000 caracteres")
     private String mensaje;
 
     private Boolean aceptaPrivacidad = false;
