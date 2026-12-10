@@ -368,4 +368,14 @@ class LoginSecurityValidationTest {
 
         verify(authenticationService, never()).autenticar(any(), anyString(), anyString());
     }
+
+    @ParameterizedTest
+    @CsvSource({"CE, AB123456", "CE, 1234567", "RUC, 20123456789", "PASAPORTE, AB1234"})
+    void backofficeRechazaTiposYFormatosNoPermitidos(String tipo, String documento) throws Exception {
+        String body = aJson(documento, "Password123!", tipo);
+        body = body.substring(0, body.length()-1) + ",\"portal\":\"BACKOFFICE\"}";
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verify(authenticationService, never()).autenticar(any(), any(), any(), any());
+    }
 }
