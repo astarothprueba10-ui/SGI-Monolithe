@@ -118,7 +118,7 @@ async function legal(s:Scope):Promise<Section>{
  if(!r.indicadores)throw Error('No hay resumen de expedientes disponible.');
  return {title:'Anulaciones y expedientes',href:'/anulaciones',metrics:[metric('Solicitudes abiertas',r.indicadores.abiertas,'Según bandeja de anulaciones'),metric('En Finanzas',r.indicadores.finanzas,'Según bandeja de anulaciones'),metric('En Legal',r.indicadores.legal,'Según bandeja de anulaciones'),metric('Ejecutadas',r.indicadores.ejecutadas,'Según bandeja de anulaciones')],plots:[]};
 }
-async function admin(s:Scope):Promise<Section>{
+async function admin():Promise<Section>{
  const r=await securityApi.listarUsuarios();return {title:'Usuarios y seguridad',href:'/usuarios',metrics:[metric('Usuarios registrados',r.length,'Situación actual'),metric('Usuarios activos',r.filter(x=>x.estado==='ACTIVO').length,'Situación actual')],plots:[plot('Usuarios por estado',group(r,x=>x.estadoNombre||x.estado))]};
 }
 export async function loadDashboard(s:Scope):Promise<Section[]>{
@@ -135,7 +135,7 @@ export async function loadDashboard(s:Scope):Promise<Section[]>{
  if(['Gerencia','RRHH'].includes(s.role)&&s.can('advisors.view')&&!s.project)add('Comisiones','/asesores',()=>advisorReport(s));
  if(['Gerencia','RRHH'].includes(s.role)&&s.can('hr.view')&&!s.project)add('Equipo humano','/trabajadores',workers);
  if((s.role==='Asesoría Legal'&&s.can('annulments.view')&&s.can('annulments.review_legal'))||(['Gerencia','Finanzas'].includes(s.role)&&s.can('annulments.view')))add('Expedientes','/anulaciones',()=>legal(s));
- if(s.role==='Administrador'&&s.can('users.view'))add('Usuarios y seguridad','/usuarios',()=>admin(s));
+ if(s.role==='Administrador'&&s.can('users.view'))add('Usuarios y seguridad','/usuarios',admin);
  if(s.role==='Administrador'&&s.can('audit.view'))add('Auditoría','/auditoria',async()=>{const r=await securityApi.listarAuditoria();const period=r.filter(x=>inRange(x.fechaEvento,s.rango));return {title:'Auditoría reciente',href:'/auditoria',metrics:[metric('Eventos consultados',period.length,'Solo registros devueltos por la API de auditoría')],plots:[plot('Resultados de los eventos consultados',group(period,x=>x.resultado))]};});
  if(s.role==='Asesor'&&s.can('advisors.attendance_self'))add('Mi asistencia','/mi-asistencia',async()=>{const r=await coreApi.get<{fecha:string;minutos:number|null;marcaciones:{tipo:string}[]}>('/crm/asesores-fundamentos/marcaciones/mias',{cache:'no-store'});return {title:'Mi asistencia de hoy',href:'/mi-asistencia',metrics:[metric('Minutos programados',r.minutos,'Jornada actual'),metric('Marcaciones',r.marcaciones.length,'Hoy, hora de Lima')],plots:[plot('Marcaciones de hoy',group(r.marcaciones,x=>x.tipo))]};});
  if(s.role==='Administrador'&&s.can('crm.view'))add('Soporte al cliente','/mesa-ayuda',async()=>{const r=await coreApi.get<{items:{estado:string}[]}>('/gestion-soporte/tickets',{cache:'no-store'});return {title:'Soporte al cliente',href:'/mesa-ayuda',metrics:[metric('Tickets consultados',r.items.length,'Bandeja devuelta por el servicio; no es total histórico')],plots:[plot('Tickets por estado',group(r.items,x=>x.estado))]};});
