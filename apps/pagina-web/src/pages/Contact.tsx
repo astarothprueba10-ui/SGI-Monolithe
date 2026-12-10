@@ -6,7 +6,7 @@ import { contactInfo } from '../data/site';
 import { IMAGES } from '../data/projects';
 
 export function Contact() {
- return <>
+ return (<>
   <PageHero crumbs={[{label:'Inicio',to:'/'},{label:'Contacto'}]} eyebrow="Contacto"
     title="Conversemos sobre tu próximo terreno"
     description="Un asesor podrá ayudarte a conocer nuestros proyectos inmobiliarios."
