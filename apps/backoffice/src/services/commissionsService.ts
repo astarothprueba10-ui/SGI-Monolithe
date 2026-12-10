@@ -112,10 +112,10 @@ function mapSettlements(data:CommissionRow[]):CommissionSettlement[] {
     }));
 }
 export const commissionsService = {
-  async getResumen():Promise<{asesores:CrmAdvisor[];comisiones:CommissionSettlement[]}> {
-    const r=await coreApi.get<{asesores:CrmAdvisor[];comisiones:CommissionRow[]}>('/crm/asesores-fundamentos/resumen',{cache:'no-store'});
+  async getResumen():Promise<{asesores:CrmAdvisor[];comisiones:CommissionSettlement[];descuentosPendientes:{moneda:string;monto:number}[]|null}> {
+    const r=await coreApi.get<{asesores:CrmAdvisor[];comisiones:CommissionRow[];descuentosPendientes?:{moneda:string;monto:number}[]|null}>('/crm/asesores-fundamentos/resumen',{cache:'no-store'});
     if(!r||!Array.isArray(r.asesores)||!Array.isArray(r.comisiones))throw new Error('Respuesta de resumen inválida.');
-    return {asesores:r.asesores,comisiones:mapSettlements(r.comisiones)};
+    return {asesores:r.asesores,comisiones:mapSettlements(r.comisiones),descuentosPendientes:Array.isArray(r.descuentosPendientes)?r.descuentosPendientes:null};
   },
   // Autorizacion desde JWT en Core Service + comprobacion de permisos vigentes en BD.
   // No usa RPC de Supabase en el navegador para listar comisiones.

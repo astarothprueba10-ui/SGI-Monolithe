@@ -22,6 +22,7 @@ import { PlanFinanciamientoDetalleModal } from './PlanFinanciamientoDetalleModal
 import { PageHeader } from '../ui/PageHeader';
 import { useAuth } from '../../contexts/AuthContext';
 import { CuentasReceptorasPanel } from '../finance/CuentasReceptorasPanel';
+import { CuentasEgresosPanel } from '../finance/AsesoresFinanzasPanel';
 import { ConfiguracionPlanesFinanciamientoPanel } from './ConfiguracionPlanesFinanciamientoPanel';
 
 const estadoPlan = (p: CrmPlanCarteraReal) => {
@@ -73,6 +74,7 @@ export function CarteraFinanciamientoPanel() {
   const [catalogos, setCatalogos] = useState<CrmCarteraReal['filtros']>({ proyectos: [], lotes: [] });
   const [pagina, setPagina] = useState(1);
   const [revision, setRevision] = useState(0);
+  const [revisionCuentas,setRevisionCuentas]=useState(0);
   const [datos, setDatos] = useState<CrmCarteraReal | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -268,9 +270,9 @@ export function CarteraFinanciamientoPanel() {
 
     <Card className="overflow-hidden">
       <CardHeader
-        title={vista === 'CUENTAS' ? 'Cuentas receptoras' : vista === 'CONFIGURACION' ? 'Configuración de planes de financiamiento'
+        title={vista === 'CUENTAS' ? 'Cuentas Bancarias' : vista === 'CONFIGURACION' ? 'Configuración de planes de financiamiento'
           : vista === 'ALERTAS' ? 'Alertas de cuotas Vencidas' : 'Planes y saldos'}
-        description={vista === 'CUENTAS' ? 'Cuentas reales autorizadas para recibir cobros.' : vista === 'CONFIGURACION'
+        description={vista === 'CUENTAS' ? 'Administra las cuentas receptoras y las autorizaciones de egresos.' : vista === 'CONFIGURACION'
           ? 'Condiciones financieras versionadas, acceso exclusivo de Gerencia.'
           : vista === 'ALERTAS'
             ? 'Cuotas por vencer, vencidas y revisión de mora de toda la cartera autorizada.'
@@ -283,7 +285,7 @@ export function CarteraFinanciamientoPanel() {
         <Tabs active={vista} onChange={cambiarVista}
           items={[{ id: 'PLANES', label: 'Planes y saldos', count: datos?.total ?? null },
           { id: 'ALERTAS', label: 'Alertas de cuotas Vencidas' },
-          ...(can('finance.view') ? [{ id: 'CUENTAS', label: 'Cuentas receptoras' }] : []),
+          ...(can('finance.view') ? [{ id: 'CUENTAS', label: 'Cuentas Bancarias' }] : []),
           ...(puedeConfigurar ? [{ id: 'CONFIGURACION', label: 'Configuración de planes de financiamiento' }] : [])]} />
         {vista === 'PLANES' && <div className="w-full py-3">
           <FiltrosCarteraFinanciera filtros={filtrosTabla}
@@ -301,7 +303,7 @@ export function CarteraFinanciamientoPanel() {
         </div>}
       </div>
 
-      {vista === 'CUENTAS' && can('finance.view') && <div className="p-4"><CuentasReceptorasPanel /></div>}
+      {vista === 'CUENTAS' && can('finance.view') && <div className="space-y-4 p-4"><CuentasReceptorasPanel onCambio={()=>setRevisionCuentas(n=>n+1)}/><CuentasEgresosPanel revision={revisionCuentas}/></div>}
       {vista === 'ALERTAS' && <div className="space-y-4 p-3 sm:p-4">
         <AlertasCuotasPanel />
         <RevisionClausulaPanel />

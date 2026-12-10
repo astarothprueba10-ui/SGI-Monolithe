@@ -13,13 +13,14 @@ import { Table, TD, TH, TR } from '../components/ui/Table';
 import { crmBackend, type CrmOperacionItem } from '../services/crmBackend';
 import { RegularizacionPanel } from '../components/anulaciones/RegularizacionPanel';
 import { ExpedienteLegalPanel } from '../components/anulaciones/ExpedienteLegalPanel';
+import {PoliticaRetencionesPanel,VistaRetencionesPanel,RetencionInformativa} from '../components/anulaciones/PoliticaRetencionesPanel';
 import {
   anulacionesBackend, evidenciasValidas, type EvidenciaLegal, type AccionGerencia, type RegularizacionAnulacion,
   type CategoriaMotivo, type EstadoSolicitud, type EventoAnulacion,
   type ResultadoRevision, type SolicitudAnulacion, type TipoOperacion, type IndicadoresAnulacion, type ResumenFinancieroAnulacion, type MoraAnulacion, type PropuestaLiquidacionAnulacion
 } from '../services/anulacionesBackend';
 
-type Pestaña = 'solicitudes' | 'finanzas' | 'legal' | 'regularizacion';
+type Pestaña = 'solicitudes' | 'finanzas' | 'legal' | 'regularizacion' | 'retenciones';
 type Expediente = {
   idSolicitud: number;
   idUsuarioSolicitante: number | null;
@@ -85,6 +86,7 @@ export function Anulaciones() {
   const { can, user } = useAuth();
   const location=useLocation();
   const puedeVer = can('annulments.view');
+  const puedeConfigurarRetencion=puedeVer&&user.roles.includes('Gerencia')&&can('annulments.approve');
   const comercial = puedeVer && can('sales.view');
   const decide = can('annulments.approve') || can('annulments.reject');
   const gerencia = puedeVer && decide;
@@ -115,6 +117,8 @@ export function Anulaciones() {
   useEffect(() => { const t = window.setTimeout(() => { setPagina(1); setBusquedaAplicada(busqueda.trim()); }, 350); return () => window.clearTimeout(t); }, [busqueda]);
   const [revision, setRevision] = useState(0);
   const [seleccion, setSeleccion] = useState<Expediente | null>(null);
+  const [politicaAplicable,setPoliticaAplicable]=useState<boolean|null>(null);
+  const requiereDesglose=seleccion?.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&politicaAplicable!==false;
   const [historial, setHistorial] = useState<EventoAnulacion[]>([]);
   const [documentosLegales, setDocumentosLegales] = useState<EvidenciaLegal[]>([]);
   const idEvidencia=seleccion?evidenciasValidas(documentosLegales,seleccion.idSolicitud,['SUSTENTO_CIERRE','ACUERDO_RESOLUCION'])[0]?.idEvidencia??null:null;
@@ -145,11 +149,12 @@ export function Anulaciones() {
     ...(comercial || gerencia ? [{ id: 'solicitudes', label: 'Anulaciones comerciales' }] : []),
     ...(verFinanzas ? [{ id: 'finanzas', label: 'Evaluación financiera' }] : []),
     ...(verLegal ? [{ id: 'legal', label: 'Asesoría Legal' }] : []),
-    ...(gerencia || legal || finanzas ? [{ id: 'regularizacion', label: 'Aprobación y cierre' }] : [])
+    ...(gerencia || legal || finanzas ? [{ id: 'regularizacion', label: 'Aprobación y cierre' }] : []),
+    ...(puedeConfigurarRetencion?[{id:'retenciones',label:'Retención por gastos administrativos'}]:[])
   ];
 
   useEffect(() => {
-    if (!(comercial || gerencia || legal || finanzas)) return;
+    if (tab==='retenciones'||!(comercial || gerencia || legal || finanzas)) return;
     if (rangoInvalido) { setItems([]); setCargando(false); setError('La fecha inicial no puede ser posterior a la final.'); return; }
     let activo = true;
     setCargando(true);
@@ -218,7 +223,7 @@ export function Anulaciones() {
     return true;
   });
   const abrirExpediente = (e: Expediente) => {
-    setSeleccion(e);
+    setPoliticaAplicable(null);setSeleccion(e);
     const preferida: AccionGerencia =
       e.estado === 'SOLICITADA' ? (e.requiereRevisionFinanciera?'DERIVAR_FINANZAS':e.requiereRevisionLegal?'DERIVAR_LEGAL':'APROBAR') : e.estado==='EN_REVISION'?'APROBAR':'DERIVAR_FINANZAS';
     const opciones = accionesDisponibles(e);
@@ -278,6 +283,7 @@ export function Anulaciones() {
     const s = seleccion; if (!s || !s.resumenFinanciero || guardando) return;
     const esCaducidad=tab==='regularizacion';
     const conforme=esCaducidad||resultado==='CONFORME';
+    if(conforme&&requiereDesglose){toast.error('Consulta la política aplicable y utiliza la propuesta desglosada si corresponde.');return;}
     if((conforme&&!retencionValida)||sustentoLiquidacion.trim().length<40){toast.error('Completa el sustento y, si corresponde, una retención válida.');return;}
     const d=devolucionCalculada,r=retencionCalculada;
     setGuardando(true);
@@ -445,12 +451,12 @@ export function Anulaciones() {
 
       </div>
 
+      {puedeVer&&<RetencionInformativa revision={revision}/>}
     </div>
-
     <Tabs active={tab} className="mb-4" items={pestañas}
       onChange={(id) => { setTab(id as Pestaña); setPagina(1); setSeleccion(null); }} />
 
-    <Card className="overflow-hidden">
+    {tab==='retenciones'&&puedeConfigurarRetencion?<PoliticaRetencionesPanel onCambio={()=>setRevision(x=>x+1)}/>:<><Card className="overflow-hidden">
       <div className="space-y-3 border-b border-brand-100 p-4">
         {<>
           <div className="flex flex-wrap items-center gap-2">
@@ -598,7 +604,7 @@ export function Anulaciones() {
           <Button size="sm" disabled={pagina >= paginas} onClick={() => setPagina((x) => x + 1)}>Siguiente</Button>
         </div>
       </div>
-    </Card>
+    </Card></>}
 
     <Modal open={nuevo} onClose={() => { if (!guardando) setNuevo(false); }}
       width="max-w-2xl" title="Solicitar anulación comercial"
@@ -650,6 +656,8 @@ export function Anulaciones() {
       description={seleccion ? `${seleccion.codigoOperacion} · ${etiquetaEstado(seleccion.estado)}` : ''}
       onClose={() => { if (!guardando) setSeleccion(null); }}>
       {seleccion && <div className="space-y-4">
+        {(finanzas||legal||can('annulments.approve'))&&seleccion.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&<VistaRetencionesPanel key={seleccion.idSolicitud+'-'+seleccion.version} id={seleccion.idSolicitud} version={seleccion.version} soloHistorial={legal||['EJECUTADA','RECHAZADA','CANCELADA'].includes(seleccion.estado)} puedeEnviar={finanzas&&tab==='finanzas'&&seleccion.estado==='PENDIENTE_FINANZAS'} onBusy={setGuardando} onPolitica={setPoliticaAplicable} onDone={()=>{setSeleccion(null);setRevision(x=>x+1);toast.success('Propuesta desglosada enviada a revisión.');window.dispatchEvent(new Event('sgi:financiamiento-alertas-actualizadas'));}}/>}
+
         <Card className="p-4">
           <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-brand-500">Cliente</p><p className="font-medium text-brand-900">{seleccion.comprador ?? '—'}</p></div><div><p className="text-xs text-brand-500">Proyecto / lote</p><p className="font-medium text-brand-900">{seleccion.proyecto ?? '—'} · {seleccion.codigoLote ?? '—'}</p></div></div>
           <p className="mt-4 text-xs font-semibold text-brand-500">Motivo comercial</p>
@@ -676,7 +684,7 @@ export function Anulaciones() {
           <h3 className="text-sm font-semibold text-brand-900">{tab==='finanzas'?'Evaluación financiera y propuesta de liquidación':'Proponer liquidación de separación vencida'}</h3>
           {tab==='finanzas'&&<label className="block text-xs font-medium">Resultado de la evaluación<Select className="mt-1" value={resultado} disabled={guardando} onChange={e=>setResultado(e.target.value as ResultadoRevision)}>{RESULTADOS.map(x=><option key={x} value={x}>{x==='CONFORME'?'Conforme':x==='OBSERVADA'?'Observada':'No procede'}</option>)}</Select></label>}
           {(tab==='regularizacion'||resultado==='CONFORME')&&<>
-          <p className="text-xs text-brand-600">El importe confirmado debe estar conciliado. La restitución, compensaciones y retenciones se evalúan según la ley y los pactos válidos. No se presume una penalidad del 100 % (art. 1563 del Código Civil).</p>
+          {seleccion.tipoOperacion==='VENTA'&&seleccion.categoriaMotivo==='DESISTIMIENTO_CLIENTE'&&<p className="rounded-lg bg-accent-100 p-3 text-xs text-brand-900">Si existe una política aprobada aplicable al contrato, use la propuesta desglosada de la sección anterior. La propuesta manual no sustituye el desglose obligatorio al cierre.</p>}<p className="text-xs text-brand-600">El importe confirmado debe estar conciliado. La restitución, compensaciones y retenciones se evalúan según la ley y los pactos válidos. No se presume una penalidad del 100 % (art. 1563 del Código Civil).</p>
           {seleccion.tipoOperacion==='SEPARACION'&&<p className="rounded-lg bg-blue-50 p-3 text-xs text-brand-700">Política comercial: se propone retener el abono cuando las condiciones de separación válidas lo permiten. Una devolución excepcional debe justificarse y autorizarse por Gerencia. No se presume que toda retención sea procedente.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium">Forma de calcular la retención<Select className="mt-1" value={modoRetencion} disabled={guardando} onChange={e=>{setModoRetencion(e.target.value as 'MONTO'|'PORCENTAJE');setRetencion(recibidoCentavos===0?'0':'');}}><option value="MONTO">Monto fijo</option><option value="PORCENTAJE">Porcentaje del importe recibido</option></Select></label>
@@ -688,7 +696,7 @@ export function Anulaciones() {
           </>}
           <label className="block text-xs font-medium">{tab==='finanzas'&&resultado!=='CONFORME'?'Motivo de la observación o no procedencia':'Sustento de la evaluación y liquidación'}<textarea className="mt-1 w-full rounded-md border border-brand-200 p-3 text-sm" rows={3} minLength={40} maxLength={2000} required value={sustentoLiquidacion} disabled={guardando} onChange={e => setSustentoLiquidacion(e.target.value)} /></label>
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Toda retención requiere sustento y validación jurídica cuando corresponda. Esta propuesta no autoriza retenciones, no acredita reembolsos ni genera movimientos de caja.</p>
-          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando || sustentoLiquidacion.trim().length<40 || ((tab==='regularizacion'||resultado==='CONFORME')&&(!retencionValida || seleccion.resumenFinanciero.importeConciliado !== seleccion.resumenFinanciero.importeConfirmado || seleccion.resumenFinanciero.importeEnRevision > 0 || seleccion.resumenFinanciero.declaracionesPendientes > 0 || seleccion.resumenFinanciero.desglosesPendientes > 0))}>{tab==='finanzas'?'Enviar evaluación financiera':'Enviar propuesta a revisión'}</Button></div>
+          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={guardando || sustentoLiquidacion.trim().length<40 || ((tab==='regularizacion'||resultado==='CONFORME')&&(requiereDesglose||!retencionValida || seleccion.resumenFinanciero.importeConciliado !== seleccion.resumenFinanciero.importeConfirmado || seleccion.resumenFinanciero.importeEnRevision > 0 || seleccion.resumenFinanciero.declaracionesPendientes > 0 || seleccion.resumenFinanciero.desglosesPendientes > 0))}>{tab==='finanzas'?'Enviar evaluación financiera':'Enviar propuesta a revisión'}</Button></div>
         </form>}
         {seleccion.estado === 'APROBADA' && tab !== 'regularizacion' && accionesDisponibles(seleccion).length === 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Antes de ejecutar y liberar el lote se debe acreditar la resolución contractual cuando corresponda, la disponibilidad jurídica y la regularización financiera. La aprobación interna no sustituye estos requisitos.</p>}
         {tab !== 'regularizacion' && seleccion.tipoOperacion === 'VENTA' && seleccion.requiereRevisionLegal &&

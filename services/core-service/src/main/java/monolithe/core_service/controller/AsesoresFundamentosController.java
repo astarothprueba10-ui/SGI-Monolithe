@@ -83,7 +83,7 @@ public class AsesoresFundamentosController {
     public record DecisionLiquidacion(@NotNull @Positive Long idLiquidacion,
         @NotBlank @Pattern(regexp="APROBAR|ANULAR") String accion,
         @NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=20,max=500) String motivo){}
-    public record CuentaEgreso(@NotNull @Positive Long idCuenta,@NotNull Boolean habilitar,@NotBlank @Size(min=20,max=500) String motivo){}
+    public record CuentaEgreso(@NotNull @Positive Long idCuenta,@NotNull Boolean habilitar,@NotBlank @Size(min=10,max=500) String motivo){}
     public record EvidenciaFin(@NotBlank @Pattern(regexp="LIQUIDACION|RECUPERACION") String tipo,@NotNull @Positive Long origen,
         @NotBlank @Size(max=180) String nombre,@NotBlank @Pattern(regexp="application/pdf|image/jpeg|image/png") String mime,
         @NotBlank @Size(max=1398104) String base64){}
@@ -106,6 +106,10 @@ public class AsesoresFundamentosController {
         Object datos;
         try {
             datos=switch(r.accion()){
+                case "ASESOR_INCIDENCIA_POLITICA" -> mapper.treeToValue(r.datos(),IncidenciasController.Politica.class);
+                case "ASESOR_INCIDENCIA_DECIDIR" -> mapper.treeToValue(r.datos(),IncidenciasController.Decision.class);
+                case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
+                case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
                 case "ASESOR_LABORAL" -> mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
@@ -177,14 +181,14 @@ public class AsesoresFundamentosController {
     @PostMapping("/motor/configurar")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> configurarMotor(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ControlMotor r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        if(!Boolean.TRUE.equals(r.habilitar()))throw new ResponseStatusException(HttpStatus.CONFLICT,"El motor debe permanecer activo.");
         mfa.exigir(jwt,0,"ASESOR_ACTIVAR",r,token);
         return privada(servicio.configurarMotor(actor(jwt),r.habilitar(),r.motivo()));
     }
     @PostMapping("/motor/regularizar")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> regularizar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Regularizar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
-        mfa.exigir(jwt,0,"ASESOR_REGULARIZAR",r,token);
-        return privada(servicio.regularizar(actor(jwt),r.idVenta(),r.motivo(),r.sinPagoPrevio(),r.huella()));
+        throw new ResponseStatusException(HttpStatus.GONE,"La regularización histórica está cerrada.");
     }
     @GetMapping("/recuperaciones")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")

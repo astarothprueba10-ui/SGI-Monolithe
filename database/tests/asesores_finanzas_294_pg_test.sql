@@ -55,7 +55,26 @@ BEGIN
  UPDATE public.ven_ventas SET id_estado_venta=2 WHERE id_venta=100;
  UPDATE public.crm_solicitudes_anulacion SET estado='EJECUTADA',id_usuario_decision=1,id_usuario_ejecucion=1 WHERE id_solicitud=1;
  SELECT id_recuperacion INTO STRICT rec FROM sgi_asesores_privado.recuperaciones WHERE id_comision=1000 AND estado='PENDIENTE_EVALUACION' AND monto_pagado=600;
+ -- Exercise alternative decisions in nested transactions, restoring the same real pending case.
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(2,rec,'TOTAL',600,motivo); RAISE EXCEPTION 'RRHH autorizó recuperación'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_DENEGADO|%' THEN RAISE; END IF; END;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(3,rec,'TOTAL',600,motivo); RAISE EXCEPTION 'Finanzas autorizó recuperación'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_DENEGADO|%' THEN RAISE; END IF; END;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'PARCIAL',600,motivo); RAISE EXCEPTION 'Parcial igual al total admitido'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_INVALIDO|%' THEN RAISE; END IF; END;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'TOTAL',601,motivo); RAISE EXCEPTION 'Total superior al pago admitido'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_INVALIDO|%' THEN RAISE; END IF; END;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'NO_RECUPERAR',1,motivo); RAISE EXCEPTION 'No recuperar con importe admitido'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_INVALIDO|%' THEN RAISE; END IF; END;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'PARCIAL',100,'corto'); RAISE EXCEPTION 'Sustento insuficiente admitido'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_INVALIDO|%' THEN RAISE; END IF; END;
+ BEGIN
+  x:=public.sp_asesores_recuperacion_decidir_v1(1,rec,'NO_RECUPERAR',0,motivo);
+  IF x->>'estado'<>'SIN_RECUPERACION' OR (x->>'montoAutorizado')::numeric<>0 OR EXISTS(SELECT 1 FROM sgi_asesores_privado.fin_operaciones WHERE tipo='RECUPERACION') THEN RAISE EXCEPTION 'No recuperar incorrecto'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P9901',MESSAGE='Restaurar escenario';
+ EXCEPTION WHEN SQLSTATE 'P9901' THEN NULL; END;
+ BEGIN
+  x:=public.sp_asesores_recuperacion_decidir_v1(1,rec,'TOTAL',600,motivo);
+  IF x->>'estado'<>'RECUPERACION_AUTORIZADA' OR (x->>'montoAutorizado')::numeric<>600 OR EXISTS(SELECT 1 FROM sgi_asesores_privado.fin_operaciones WHERE tipo='RECUPERACION') THEN RAISE EXCEPTION 'Total incorrecto o cobro automático'; END IF;
+  RAISE EXCEPTION USING ERRCODE='P9901',MESSAGE='Restaurar escenario';
+ EXCEPTION WHEN SQLSTATE 'P9901' THEN NULL; END;
  PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'PARCIAL',300,motivo);
+ IF EXISTS(SELECT 1 FROM sgi_asesores_privado.fin_operaciones WHERE tipo='RECUPERACION') THEN RAISE EXCEPTION 'Autorización generó cobro'; END IF;
+ BEGIN PERFORM public.sp_asesores_recuperacion_decidir_v1(1,rec,'TOTAL',600,motivo); RAISE EXCEPTION 'Caso decidido se pudo editar'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_CONFLICTO|%' THEN RAISE; END IF; END;
  e:=public.sp_asesores_fin_evidencia_v1(3,'RECUPERACION',rec,'rec.pdf','application/pdf',encode(convert_to('%PDF-1.4 synthetic recovery','UTF8'),'base64'));
  BEGIN PERFORM public.sp_asesores_fin_registrar_v1(3,'RECUPERACION',rec,1,hoy,'CI-REC',300.01,(e->>'id')::uuid,e->>'huella',motivo); RAISE EXCEPTION 'Exceso recuperación admitido'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'ASESOR_CONFLICTO|%' THEN RAISE; END IF; END;
  x:=public.sp_asesores_fin_registrar_v1(3,'RECUPERACION',rec,1,hoy,'CI-REC',100,(e->>'id')::uuid,e->>'huella',motivo);cobro:=(x->>'id')::bigint;

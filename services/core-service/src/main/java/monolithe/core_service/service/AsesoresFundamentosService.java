@@ -174,6 +174,7 @@ public class AsesoresFundamentosService {
             }
             if(mensaje!=null&&mensaje.contains("ASESOR_DENEGADO|"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No tiene autorización para esta operación.",ex);
             if(mensaje!=null&&mensaje.contains("ASESOR_CONFLICTO|"))throw new ResponseStatusException(HttpStatus.CONFLICT,"El estado o las condiciones de la operación cambiaron. Actualice la información y revise el expediente.",ex);
+            if(sql.contains("sp_asesores_fin_cuenta_v1")&&mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"No se pudo cambiar la autorización de egresos. Verifica que la cuenta esté activa, vigente y que el sustento cumpla la longitud requerida.",ex);
             if(mensaje!=null&&mensaje.contains("ASESOR_INVALIDO|"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revise la identidad, condiciones, fecha y motivo.",ex);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No fue posible consultar o guardar las condiciones económicas.",ex);
         }

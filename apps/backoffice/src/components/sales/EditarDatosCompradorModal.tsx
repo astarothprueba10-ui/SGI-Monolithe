@@ -21,7 +21,7 @@ interface Props {
   puedeReasignar: boolean;
   asesorNombre: string;
   onClose: () => void;
-  onGuardar: (datos: CrmDatosCompradorVenta) => void;
+  onGuardar: (datos: CrmDatosCompradorVenta, nombreAsesor?: string) => void;
 }
 
 const VACIO: LeadFormValues = {
@@ -276,7 +276,7 @@ export function EditarDatosCompradorModal({
             numeroDocumento: conyuge.numeroDocumento.trim().toUpperCase()
           }
         : null
-    });
+    }, form.idAsesor === '' ? undefined : asesores.find(a=>a.id_asesor===Number(form.idAsesor))?.nombre_completo || (Number(form.idAsesor)===original.idAsesor ? asesorNombre : undefined));
   };
 
   const campo = (key: LeadField, label: string, input: ReactNode, full = false) => (

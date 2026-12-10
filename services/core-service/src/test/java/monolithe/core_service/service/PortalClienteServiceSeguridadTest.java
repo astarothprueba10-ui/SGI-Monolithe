@@ -15,6 +15,22 @@ import static org.mockito.Mockito.*;
 class PortalClienteServiceSeguridadTest {
 
     @Test
+    void liquidacionesAnulacionConsultanSoloIdentidad() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        PortalClienteService service=new PortalClienteService(jdbc,new JsonMapper());
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+            ()->service.liquidacionesAnulacionPrivadas(null)).getStatusCode());
+        verifyNoInteractions(jdbc);
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(Object[].class)))
+            .thenReturn("{\"items\":[]}");
+        assertTrue(service.liquidacionesAnulacionPrivadas(9L).path("items").isArray());
+        var sql=ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForObject(sql.capture(),eq(String.class),any(Object[].class));
+        assertTrue(sql.getValue().contains("sp_portal_cliente_retenciones_cerradas_v1"));
+        verifyNoMoreInteractions(jdbc);
+    }
+
+    @Test
     void soloIdentidadJwtPuedeConsultarResumen() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         PortalClienteService service=new PortalClienteService(jdbc,new JsonMapper());

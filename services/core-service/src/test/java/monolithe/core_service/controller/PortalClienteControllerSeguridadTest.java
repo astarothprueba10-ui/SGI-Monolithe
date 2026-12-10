@@ -66,7 +66,22 @@ class PortalClienteControllerSeguridadTest {
                         "Ruta con permiso distinto: "+method.getName());
             }
         }
-        assertEquals(18,rutas,"El contrato de rutas cambió; revisar seguridad.");
+        assertEquals(19,rutas,"El contrato de rutas cambió; revisar seguridad.");
+    }
+
+    @Test
+    void liquidacionesAnulacionSoloUsanActorJwtYNoSeCachean() {
+        var service=mock(PortalClienteService.class);
+        var c=controller(service,mock(CrmSeparacionStorageService.class),mock(PortalDocumentoStorageService.class));
+        var payload=new JsonMapper().readTree("{\"items\":[]}");
+        when(service.liquidacionesAnulacionPrivadas(9L)).thenReturn(payload);
+        var r=c.liquidacionesAnulacion(jwt("9",List.of("ROLE_CLIENTE")));
+        assertEquals("no-store",r.getHeaders().getCacheControl());
+        assertEquals(payload,r.getBody());
+        assertEquals(HttpStatus.UNAUTHORIZED,assertThrows(ResponseStatusException.class,
+                ()->c.liquidacionesAnulacion(jwt("0",List.of("ROLE_CLIENTE")))).getStatusCode());
+        verify(service).liquidacionesAnulacionPrivadas(9L);
+        verifyNoMoreInteractions(service);
     }
 
     @Test
