@@ -41,7 +41,7 @@ async function sales(s:Scope):Promise<Section>{
  const time=new Map<string,{label:string;value:number;second:number}>();
  for(const x of period){const label=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit'}).format(new Date(x.fecha.length===10?x.fecha+'T00:00:00-05:00':x.fecha));const row=time.get(label)??{label,value:0,second:0};if(x.tipo==='VENTA')row.value++;else row.second++;time.set(label,row);}
  return {title:s.role==='Asesor'?'Mis operaciones comerciales':'Operaciones comerciales',href:'/ventas',metrics:[
- metric('Ventas formalizadas',formal.length,'Fecha de registro y estado actual contratado o completado'),
+ metric('Ventas contratadas en la bandeja',formal.length,'Fecha de registro y estado actual contratado o completado'),
  metric('Ventas registradas',sales.length,'Todos los estados, fecha de registro'),
  metric('Operaciones de separación',reservas.length,'Grupos según bandeja comercial; fecha de registro'),
  metric('Operaciones con separación vigente',active.length,'Incluye grupos con al menos una reserva vigente; situación actual')
@@ -84,14 +84,28 @@ async function debt(s:Scope):Promise<Section>{
  const v=r.resumen;if(!v||v.montoVencido<0||v.saldoCuotas<0||v.montoVencido>v.saldoCuotas)throw Error('No se obtuvo un resumen de cartera coherente.');
  return {title:'Cartera de financiamiento',href:'/financiamiento',metrics:[metric('Saldo de cuotas',v.saldoCuotas,'Saldo actual de ventas del periodo','PEN'),metric('Saldo vencido',v.montoVencido,'Saldo pendiente real, incluidos abonos parciales','PEN'),metric('Próximo a vencer',v.montoProximo,'Según cartera financiera','PEN'),metric('Morosidad',v.saldoCuotas>0?v.montoVencido/v.saldoCuotas*100:null,'Saldo vencido / saldo de cuotas','%'),metric('Planes de pago',v.planes,'Ventas del periodo'),metric('Inicial por conciliar',v.inicialPorConciliar,'Saldo actual','PEN')],plots:[plot('Composición de la cartera',[{label:'Vencido',value:v.montoVencido},{label:'No vencido',value:v.saldoCuotas-v.montoVencido}],'PEN')]};
 }
+type CommercialTotals={ventasDisponibles:boolean;comisionesDisponibles:boolean;ventas:{moneda:string;cantidad:number;importe:number}[];comisiones:{moneda:string;generadas:number;pagadas:number;aprobadas:number;bloqueadas:number;reservadas:number}[];situaciones:{situacion:string;cantidad:number}[]};
+async function commercialTotals(s:Scope):Promise<Section>{
+ const roles:Partial<Record<RoleName,string>>={Gerencia:'GERENCIA',Asesor:'ASESOR','Supervisor comercial':'SUPERVISOR_COMERCIAL',Finanzas:'FINANZAS',RRHH:'RRHH'};
+ const rol=roles[s.role];if(!rol)throw Error('Rol no habilitado');
+ const params=new URLSearchParams({rol,desde:s.rango.desde,hastaExclusivo:s.rango.hastaExclusivo});
+ if(s.project)params.set('idProyecto',String(s.project.id));
+ const r=await coreApi.get<CommercialTotals>('/dashboard/comercial?'+params,{cache:'no-store'});
+ if(!Array.isArray(r.ventas)||!Array.isArray(r.comisiones)||!Array.isArray(r.situaciones))throw Error('Respuesta incompleta');
+ const money=(rows:{moneda:string}[],key:string)=>rows.length?rows.map(x=>{const v=(x as unknown as Record<string,unknown>)[key];if(typeof v!=='number'||!Number.isFinite(v))throw Error('Importe inválido');return new Intl.NumberFormat('es-PE',{style:'currency',currency:x.moneda}).format(v);}).join(' · '):'Sin importes';
+ const metrics:Metric[]=[];const plots:Plot[]=[];
+ if(r.ventasDisponibles){metrics.push(metric(s.role==='Asesor'?'Mis ventas formalizadas':'Ventas formalizadas',r.ventas.reduce((n,x)=>n+x.cantidad,0),'Contratadas o completadas al corte; fecha de registro'),metric(s.role==='Asesor'?'Importe atribuido de mis ventas':'Importe de ventas formalizadas',money(r.ventas,'importe'),s.role==='Asesor'?'Según participación del asesor, separado por moneda':'Precio de venta, separado por moneda'));}
+ if(r.comisionesDisponibles){metrics.push(metric('Comisiones generadas',money(r.comisiones,'generadas'),'Por fecha de generación; excluye anuladas'),metric('Comisiones pagadas',money(r.comisiones,'pagadas'),'Por fecha de pago; incluye comisiones conservadas'),metric('Comisiones aprobadas disponibles',money(r.comisiones,'aprobadas'),'Situación actual de comisiones del periodo'),metric('Comisiones bloqueadas',money(r.comisiones,'bloqueadas'),'Situación actual de comisiones del periodo'),metric('Comisiones reservadas',money(r.comisiones,'reservadas'),'Incluidas en liquidaciones'));plots.push(plot('Comisiones por situación',r.situaciones.map(x=>({label:x.situacion,value:x.cantidad}))));}
+ if(!metrics.length)throw Error('No hay indicadores autorizados');
+ return {title:s.role==='Asesor'?'Mis ventas y comisiones':'Resultados económicos comerciales',href:s.role==='RRHH'?'/asesores':'/ventas',metrics,plots};
+}
 async function advisorReport(s:Scope):Promise<Section>{
  if(s.project)throw Error('El reporte de asesores no admite proyecto. Selecciona todos los proyectos para consultarlo.');
  const desde=day(s.rango.desde),hasta=[previousDay(s.rango.hastaExclusivo),limaToday()].sort()[0];
  if(desde>hasta)throw Error('El reporte no admite fechas futuras.');
  const r=await coreApi.get<Reporte>('/crm/asesores-fundamentos/reportes?'+new URLSearchParams({desde,hasta}).toString(),{cache:'no-store'});
  const range=(v:unknown)=>typeof v==='string'&&v.slice(0,10)>=desde&&v.slice(0,10)<=hasta;
- const generated=r.comisiones.filter(x=>x.estado!=='ANULADA'&&range(x.fecha)),paid=r.comisiones.filter(x=>x.estado==='PAGADA'&&range(x.pagado));
- const metrics=[metric('Comisiones generadas',sum(generated,'monto'),'Por fecha de generación; excluye anuladas'),metric('Comisiones pagadas',sum(paid,'monto'),'Por fecha de pago'),metric('Comisiones aprobadas disponibles',sum(r.comisiones.filter(x=>x.situacion==='APROBADA'),'monto'),'Situación actual de las comisiones del reporte'),metric('Comisiones en el reporte',r.comisiones.length,'Generadas o pagadas dentro del rango')];
+ const metrics=[metric('Comisiones en el reporte',r.comisiones.length,'Generadas o pagadas dentro del rango')];
  const plots=[plot('Comisiones por situación',group(r.comisiones,x=>String(x.situacion??'Sin estado')))]; 
  if(s.role==='Gerencia'){const signed=r.ventas.filter(x=>x.estado!=='ANULADA'&&x.elegible===true&&range(x.firma));const distinct=[...new Map(signed.map(x=>[x.id,x])).values()];metrics.unshift(metric('Importe de ventas elegibles para comisión',sum(distinct,'precio'),'Firma contractual en el periodo y elegibilidad actual; no es total de ventas'));}
  if(r.laboral&&s.role!=='Asesor'){metrics.push(metric('Asesores operativos',r.asesores.filter(x=>x.operativo).length,'Situación actual'),metric('Asistencias registradas',r.asistencias.length,'Periodo seleccionado'),metric('Incidencias laborales',r.incidenciasLaborales?.length??null,'Periodo seleccionado'),metric('Liquidaciones',r.liquidaciones.length,'Quincenas del periodo'),metric('Bonos que cumplen meta',sum(r.bonos.filter(x=>x.estado==='CUMPLE'),'monto'),'Según reporte de asesores'),metric('Descuentos propuestos',sum(r.asistencias.filter(x=>Number(x.descuento)>0),'descuento'),'Propuestas de asistencia; no equivalen a egresos'));plots.push(plot('Asistencia por estado',group(r.asistencias,x=>String(x.estado??'Sin estado'))),plot('Liquidaciones por estado',group(r.liquidaciones,x=>String(x.estado??'Sin estado'))));}
@@ -116,12 +130,13 @@ export async function loadDashboard(s:Scope):Promise<Section[]>{
  if(['Gerencia','Asesor','Supervisor comercial'].includes(s.role)&&s.can('lots.view'))add('Inventario','/plano',()=>inventory(s));
  if(['Gerencia','Finanzas'].includes(s.role)&&s.can('finance.view'))add('Finanzas','/finanzas',()=>finance(s));
  if(['Gerencia','Finanzas'].includes(s.role)&&s.can('financing.view'))add('Cartera de financiamiento','/financiamiento',()=>debt(s));
- if(['Gerencia','RRHH','Asesor'].includes(s.role)&&s.can('advisors.view')&&s.role!=='Asesor')add('Comisiones','/asesores',()=>advisorReport(s));
+ if(['Gerencia','Asesor','Supervisor comercial','Finanzas','RRHH'].includes(s.role)&&(s.can('sales.view')||s.can('advisors.view')))add('Resultados económicos comerciales',s.role==='RRHH'?'/asesores':'/ventas',()=>commercialTotals(s));
+ if(['Gerencia','RRHH'].includes(s.role)&&s.can('advisors.view')&&!s.project)add('Comisiones','/asesores',()=>advisorReport(s));
  if(['Gerencia','RRHH'].includes(s.role)&&s.can('hr.view')&&!s.project)add('Equipo humano','/trabajadores',workers);
  if(s.role==='Asesoría Legal'||(['Gerencia','Finanzas'].includes(s.role)&&s.can('annulments.view')))add('Expedientes','/anulaciones',()=>legal(s));
  if(s.role==='Administrador'&&s.can('users.view'))add('Usuarios y seguridad','/usuarios',()=>admin(s));
  if(s.role==='Administrador'&&s.can('audit.view'))add('Auditoría','/auditoria',async()=>{const r=await securityApi.listarAuditoria();const period=r.filter(x=>inRange(x.fechaEvento,s.rango));return {title:'Auditoría reciente',href:'/auditoria',metrics:[metric('Eventos consultados',period.length,'Solo registros devueltos por la API de auditoría')],plots:[plot('Resultados de los eventos consultados',group(period,x=>x.resultado))]};});
  if(s.role==='Asesor'&&s.can('advisors.attendance_self'))add('Mi asistencia','/mi-asistencia',async()=>{const r=await coreApi.get<{fecha:string;minutos:number|null;marcaciones:{tipo:string}[]}>('/crm/asesores-fundamentos/marcaciones/mias',{cache:'no-store'});return {title:'Mi asistencia de hoy',href:'/mi-asistencia',metrics:[metric('Minutos programados',r.minutos,'Jornada actual'),metric('Marcaciones',r.marcaciones.length,'Hoy, hora de Lima')],plots:[plot('Marcaciones de hoy',group(r.marcaciones,x=>x.tipo))]};});
- if(s.role==='Administrador')add('Soporte al cliente','/mesa-ayuda',async()=>{const r=await coreApi.get<{items:{estado:string}[]}>('/gestion-soporte/tickets',{cache:'no-store'});return {title:'Soporte al cliente',href:'/mesa-ayuda',metrics:[metric('Tickets consultados',r.items.length,'Bandeja devuelta por el servicio; no es total histórico')],plots:[plot('Tickets por estado',group(r.items,x=>x.estado))]};});
+ if(s.role==='Administrador'&&s.can('crm.view'))add('Soporte al cliente','/mesa-ayuda',async()=>{const r=await coreApi.get<{items:{estado:string}[]}>('/gestion-soporte/tickets',{cache:'no-store'});return {title:'Soporte al cliente',href:'/mesa-ayuda',metrics:[metric('Tickets consultados',r.items.length,'Bandeja devuelta por el servicio; no es total histórico')],plots:[plot('Tickets por estado',group(r.items,x=>x.estado))]};});
  return Promise.all(jobs.map(async j=>{try{return await j.run();}catch{return {title:j.title,href:j.href,metrics:[],plots:[],error:'No se pudo consultar esta sección con los filtros y permisos actuales.'};}}));
 }
