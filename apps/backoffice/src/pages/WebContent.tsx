@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { webContentDraftService, type BorradorCms } from '../services/webContentDraftService';
 import type { SeccionCmsPreview } from '../services/cmsPreview';
 import { CmsDraftPreview } from '../components/ui/CmsDraftPreview';
+import { ProjectMediaEditor } from '../components/ProjectMediaEditor';
 import { WebContentVisibilidad } from '../components/WebContentVisibilidad';
 import { webContentDraftImageService, type ImagenBorradorRespuesta } from '../services/webContentDraftImageService';
 import { inventariarSlidesInicio } from '../services/cmsHomeSlides';
@@ -113,7 +114,7 @@ export function WebContent() {
 
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
-  const [panelActivo, setPanelActivo] = useState<'inicio' | 'proyectos'>('inicio');
+  const [panelActivo, setPanelActivo] = useState<'inicio' | 'proyectos' | 'galeria'>('inicio');
 
   const puedeEditar = can('web_content.edit');
   const puedePublicar = can('web_content.publish');
@@ -731,7 +732,7 @@ export function WebContent() {
         description="Actualiza las fotografías y mensajes que ven los visitantes de tu sitio."
       />
 
-      <nav aria-label="¿Qué deseas cambiar?" className="mb-6 grid gap-3 sm:grid-cols-2">
+      <nav aria-label="¿Qué deseas cambiar?" className="mb-6 grid gap-3 sm:grid-cols-3">
         <button type="button"
           className={panelActivo === 'inicio'
             ? 'rounded-xl border-2 border-brand-900 bg-brand-50 p-4 text-left shadow-sm'
@@ -758,8 +759,9 @@ export function WebContent() {
           <span className="block text-base font-bold text-brand-900">Mostrar u ocultar proyectos</span>
           <span className="mt-1 block text-sm text-brand-600">Decidir qué proyectos aparecen en el sitio.</span>
         </button>
+        <button type="button" className={panelActivo==='galeria'?'rounded-xl border-2 border-brand-900 bg-brand-50 p-4 text-left shadow-sm':'rounded-xl border border-brand-200 bg-white p-4 text-left hover:border-brand-500'} aria-current={panelActivo==='galeria'?'page':undefined} disabled={ocupado} onClick={()=>{if(hayCambiosFormulario){setError('Guarda primero los cambios del borrador.');return;}setError('');setPanelActivo('galeria');}}><span className="block text-base font-bold text-brand-900">Galerías y áreas comunes</span><span className="mt-1 block text-sm text-brand-600">Publicar fotografías y renders por proyecto.</span></button>
       </nav>
-
+      {panelActivo==='galeria'&&<ProjectMediaEditor canPublish={puedeEditar&&puedePublicar}/>}
       <div id="editor-inicio" className={panelActivo === 'inicio' ? '' : 'hidden'}>
       <section aria-label="Guía para actualizar la página" className="mb-6 overflow-hidden rounded-xl border border-brand-200 bg-white shadow-sm">
         <div className="bg-brand-900 px-5 py-5 text-white sm:px-6">

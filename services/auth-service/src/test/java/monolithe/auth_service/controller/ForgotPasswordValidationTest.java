@@ -5,6 +5,8 @@ import monolithe.auth_service.service.AuditService;
 import monolithe.auth_service.service.AuthenticationService;
 import monolithe.auth_service.service.MfaInvitationService;
 import monolithe.auth_service.service.PasswordResetService;
+import monolithe.auth_service.repository.projection.RecoveryRequestResult;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +20,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,7 +52,7 @@ class ForgotPasswordValidationTest {
     void debeAceptarOrigenBACKOFFICE() throws Exception {
         mockMvc.perform(post("/api/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"usuario\":\"admin\",\"origen\":\"BACKOFFICE\"}"))
+                        .content("{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -108,7 +111,7 @@ class ForgotPasswordValidationTest {
     }
 
     @Test
-    void debeResponderMensajeGenerico200CuandoSmtpFalla() throws Exception {
+    void debeInformarFalloDeEnvioBackofficeCuandoSmtpFalla() throws Exception {
         org.springframework.mail.MailSendException smtpError =
                 new org.springframework.mail.MailSendException("SMTP caido");
 
@@ -118,8 +121,69 @@ class ForgotPasswordValidationTest {
 
         mockMvc.perform(post("/api/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"usuario\":\"admin\",\"origen\":\"BACKOFFICE\"}"))
+                        .content("{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mensaje").exists());
+                .andExpect(jsonPath("$.enviado").value(false))
+                .andExpect(jsonPath("$.mensaje").value("No pudimos enviar el correo de recuperación. Inténtalo más tarde."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"admin", "1234567", "123456789", "1234' OR '1'='1", "a..b@example.com", "a@-example.com", "a@example", "a@example..com"})
+    void debeRechazarIdentificadorBackofficeInvalido(String usuario) throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usuario\":\"" + usuario + "\",\"origen\":\"BACKOFFICE\"}"))
+                .andExpect(status().isBadRequest());
+        verify(passwordResetService, never()).solicitarRecuperacion(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"DNI\"}",
+        "{\"usuario\":\"123456789\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"123456789012\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}"
+    })
+    void debeAceptarFormatosDniYCe(String body) throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enviado").value(false));
+        verify(passwordResetService).solicitarRecuperacion(any(), any(), any(), any());
+    }
+
+    @Test
+    void debeRechazarTipoDocumentoQueNoCoincide() throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usuario\":\"persona@example.com\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"DNI\"}"))
+                .andExpect(status().isBadRequest());
+        verify(passwordResetService, never()).solicitarRecuperacion(any(), any(), any(), any());
+    }
+
+    @Test
+    void soloConfirmaCuandoElServicioEnviaCorreoYEnmascaraDireccion() throws Exception {
+        when(passwordResetService.solicitarRecuperacion(any(), any(), any(), any()))
+                .thenReturn(Optional.of(new RecoveryRequestResult(1L, "persona@example.com")));
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"usuario\":\"12345678\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"DNI\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enviado").value(true))
+                .andExpect(jsonPath("$.correoEnmascarado").value("pe****@example.com"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"usuario\":\"AB123456\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"1234567\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"1234567890123\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CE\"}",
+        "{\"usuario\":\"AB1234\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"PASAPORTE\"}",
+        "{\"usuario\":\"12345678901\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"RUC\"}",
+        "{\"usuario\":\"persona@example.com\",\"origen\":\"BACKOFFICE\",\"tipoIdentificador\":\"CORREO\"}"
+    })
+    void debeRechazarTiposYFormatosNoPermitidosBackoffice(String body) throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verify(passwordResetService, never()).solicitarRecuperacion(any(), any(), any(), any());
     }
 }

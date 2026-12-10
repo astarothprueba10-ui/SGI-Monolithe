@@ -14,22 +14,22 @@ const filters = [{ id: 'todos', label: 'Todos' }]; // El estado comercial requie
 
 export function Projects() {
   const [active, setActive] = useState('todos');
-  const { proyectos, cargando, error } = usePublicProjects();
-  const listaProyectos = useMemo(() => proyectos.map(mapearProyectoApi), [proyectos]);
+  const { proyectos, cargando, error, reintentar } = usePublicProjects();
+  const listaProyectos = useMemo(() => [...proyectos].sort((a,b)=>Number(b.codigo==='PROY-001')-Number(a.codigo==='PROY-001')||(a.orden??9999)-(b.orden??9999)).map(mapearProyectoApi), [proyectos]);
 
   function mapearProyectoApi(dto: ProyectoDto): Project {
     const ubicacion = [dto.distrito, dto.provincia].filter(Boolean).join(', ') || 'Lambayeque, Perú';
     return {
       slug: dto.codigo.toLowerCase(),
-      name: dto.nombre,
+      name: dto.nombreComercial || dto.nombre,
       location: ubicacion,
       status: 'Estado por confirmar',
       type: 'Proyecto inmobiliario',
       priceFrom: 'Consultar precio',
       areaFrom: dto.areaTotal ? `${dto.areaTotal} m²` : 'Consultar área',
       areaLabel: 'Área total',
-      shortDescription: dto.descripcion || 'Solicita más información sobre este proyecto.',
-      description: dto.descripcion || 'Consulta información del proyecto con un asesor.',
+      shortDescription: dto.resumenComercial || dto.descripcion || 'Solicita más información sobre este proyecto.',
+      description: dto.descripcionComercial || dto.descripcion || 'Consulta información del proyecto con un asesor.',
       // Hasta que el CMS asigne una imagen específica, no atribuir el masterplan
       // de Los Cocos a un proyecto distinto.
       cover: dto.codigo === 'PROY-001' ? IMAGES.masterplan : '',
@@ -69,13 +69,13 @@ export function Projects() {
 
       <section className="bg-white py-14 lg:py-20">
         <div className="shell">
-          <div className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-center lg:justify-between">
+          {!cargando&&!error&&<div className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-center lg:justify-between">
             <Tabs tabs={tabs} active={active} onChange={setActive} />
             <p className="text-sm text-muted">
               Mostrando <span className="font-semibold text-night">{visible.length}</span> de{' '}
               {listaProyectos.length} proyectos
             </p>
-          </div>
+          </div>}
 
           {cargando ? (
             <p className="mt-12 text-center text-muted">Cargando proyectos...</p>
@@ -85,7 +85,7 @@ export function Projects() {
               icon={<SearchXIcon className="h-10 w-10" />}
               title="No se pudo cargar el catálogo"
               description="Intenta nuevamente en unos momentos."
-              action={<Button onClick={() => window.location.reload()}>Reintentar</Button>}
+              action={<Button onClick={reintentar}>Reintentar</Button>}
             />
           ) : visible.length === 0 ? (
             <EmptyState

@@ -13,6 +13,7 @@ import { Badge, Breadcrumbs, Modal, SectionHeading, Tabs, statusTone } from '../
 import { AnchorButton, Button, LinkButton } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/Feedback';
 import { LeadForm } from '../components/public/LeadForm';
+import { PublicLotMap } from '../components/public/PublicLotMap';
 import { getProject } from '../data/projects';
 import { obtenerProyectoPublicoPorCodigo, type ProyectoDto } from '../services/api';
 import type { Project } from '../types/content';
@@ -54,6 +55,16 @@ export function ProjectDetail() {
     return () => { vigente = false; };
   }, [slug]);
 
+  useEffect(()=>{
+    if(!dto)return;
+    const title=document.title;
+    const meta=document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previous=meta?.content;
+    document.title=(dto.nombreComercial||dto.nombre)+' | MONOLITHE';
+    if(meta)meta.content=(dto.resumenComercial||dto.descripcion||'Conoce el proyecto inmobiliario y solicita información vigente.').slice(0,160);
+    return()=>{document.title=title;if(meta&&previous!==undefined)meta.content=previous;};
+  },[dto]);
+
   if (cargando) return <div className="shell py-24">Cargando proyecto...</div>;
   if (error) return <div className="shell py-24">No se pudo consultar el proyecto. Inténtalo nuevamente.</div>;
   if (!dto) {
@@ -74,9 +85,9 @@ export function ProjectDetail() {
 
   const proyectoValidado: Project = {
     ...plantilla,
-    name: dto.nombre,
-    description: dto.descripcion || plantilla.description,
-    shortDescription: dto.descripcion || 'Solicita información comercial actualizada al asesor.',
+    name: dto.nombreComercial || dto.nombre,
+    description: dto.descripcionComercial || dto.descripcion || plantilla.description,
+    shortDescription: dto.resumenComercial || dto.descripcion || 'Solicita información comercial actualizada al asesor.',
     status: 'Estado por confirmar',
     areaFrom: dto.areaTotal != null ? `${dto.areaTotal} m²` : 'Consultar área',
     areaLabel: 'Área total',
@@ -90,32 +101,35 @@ export function ProjectDetail() {
     highlights: [],
     location: [dto.distrito, dto.provincia, dto.departamento].filter(Boolean).join(', ') || 'Ubicación por confirmar'
   };
-  return <DetalleProyectoLosCocos project={proyectoValidado} />;
+  return <DetalleProyectoLosCocos project={proyectoValidado} idProyecto={dto.idProyecto} />;
 }
 
 /** Ficha para proyectos sin presentación editorial propia: solo datos oficiales. */
 function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
   return (
+    <>
     <div className="shell py-16 lg:py-24">
       <Breadcrumbs items={[{ label: 'Inicio', to: '/' }, { label: 'Proyectos', to: '/proyectos' }, { label: proyecto.nombre }]} />
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_1fr]">
         <div>
-          <h1 className="font-display text-4xl text-night">{proyecto.nombre}</h1>
+          <h1 className="font-display text-4xl text-night">{proyecto.nombreComercial || proyecto.nombre}</h1>
           <p className="mt-4 text-muted">{[proyecto.distrito, proyecto.provincia, proyecto.departamento].filter(Boolean).join(', ')}</p>
-          {proyecto.descripcion && <p className="mt-6 leading-relaxed text-muted">{proyecto.descripcion}</p>}
+          {(proyecto.descripcionComercial||proyecto.descripcion) && <p className="mt-6 leading-relaxed text-muted">{proyecto.descripcionComercial||proyecto.descripcion}</p>}
           {proyecto.areaTotal != null && <p className="mt-6 font-semibold text-night">Área total del proyecto: {proyecto.areaTotal} m²</p>}
           <p className="mt-6 text-sm text-muted">Consulta los precios, lotes disponibles y condiciones comerciales con un asesor.</p>
           <AnchorButton href={contactInfo.whatsappUrl} target="_blank" variant="secondary" className="mt-6">
             <MessageCircleIcon className="h-4 w-4" /> Hablar con un asesor
           </AnchorButton>
         </div>
-        <LeadForm />
+        <LeadForm idProyecto={proyecto.idProyecto} />
       </div>
     </div>
+    <PublicLotMap key={proyecto.idProyecto} idProyecto={proyecto.idProyecto}/>
+    </>
   );
 }
 
-function DetalleProyectoLosCocos({ project }: { project: Project }) {
+function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; idProyecto: number }) {
   const [activeImg, setActiveImg] = useState(0);
   const [tab, setTab] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
@@ -159,7 +173,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
               { label: project.name }]
             } />
 
-          <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+          <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
             <div className="max-w-2xl">
               <Badge tone={statusTone(project.status)}>{project.status}</Badge>
               <h1 className="mt-4 font-display text-4xl leading-[1.1] text-white sm:text-5xl">
@@ -170,6 +184,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
                 {project.location}
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <a href="#plano-lotes" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 px-5 py-3 font-semibold text-white hover:bg-white/10"><MapIcon size={18}/> Ver lotes disponibles</a>
                 <Button size="lg" onClick={() => setModalOpen(true)}>
                   Solicitar información
                 </Button>
@@ -186,7 +201,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
               </div>
             </div>
 
-            <dl className="grid grid-cols-2 gap-x-10 gap-y-5 rounded-2xl border border-white/15 bg-night/60 p-6 backdrop-blur sm:grid-cols-4 lg:grid-cols-2">
+            <div className="order-first w-full max-w-[480px] lg:order-none lg:shrink-0"><LeadForm idProyecto={idProyecto}/><dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl border border-white/15 bg-night/60 p-5 backdrop-blur">
               <div>
                 <dt className="text-[11px] uppercase tracking-wide text-white/50">{project.areaLabel ?? 'Área total'}</dt>
                 <dd className="mt-1 font-display text-2xl text-white">{project.areaFrom}</dd>
@@ -205,10 +220,12 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
                 <dt className="text-[11px] uppercase tracking-wide text-white/50">Plazo (si aplica)</dt>
                 <dd className="mt-1 text-[15px] font-semibold text-white">{project.financing.months}</dd>
               </div>
-            </dl>
+            </dl></div>
           </div>
         </div>
       </section>
+
+      <PublicLotMap key={idProyecto} idProyecto={idProyecto}/>
 
       {/* Galería */}
       <section className="bg-white py-16 lg:py-20">
@@ -424,10 +441,10 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
               )}
             </ul>
             <Link
-              to="/beneficios"
+              to="/contacto"
               className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-night hover:text-brand">
 
-              Consultar beneficios y servicios
+              Consultar con un asesor
               <ArrowUpRightIcon className="h-4 w-4" />
             </Link>
           </div>
@@ -441,7 +458,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
             eyebrow="Contacto"
             title="Encuentra el lote ideal para ti"
             description="Solicita información sobre disponibilidad de lotes, precios vigentes, visitas al proyecto y alternativas de financiamiento."/>
-          <LeadForm />
+          <LeadForm idProyecto={idProyecto} />
         </div>
       </section>
 
@@ -451,7 +468,7 @@ function DetalleProyectoLosCocos({ project }: { project: Project }) {
         title="Solicitar información"
         description={`Déjanos tus datos y un asesor te contactará sobre ${project.name}.`}>
 
-        <LeadForm compact />
+        <LeadForm compact idProyecto={idProyecto} />
       </Modal>
     </>);
 

@@ -8,7 +8,8 @@ import jakarta.validation.constraints.Size;
 public record MfaCodeRequest(
         @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String reto,
         @NotBlank @Size(max = 48) String codigo,
-        Boolean recordarDispositivo) {
+        Boolean recordarDispositivo,
+        @Size(max = 48) String codigoRespaldo) {
 
     /** El equipo solo se recuerda cuando la solicitud lo pide explícitamente. */
     public MfaCodeRequest {
@@ -16,7 +17,11 @@ public record MfaCodeRequest(
     }
 
     public MfaCodeRequest(String reto, String codigo) {
-        this(reto, codigo, false);
+        this(reto, codigo, false, null);
+    }
+
+    public MfaCodeRequest(String reto, String codigo, Boolean recordarDispositivo) {
+        this(reto, codigo, recordarDispositivo, null);
     }
 
     @Override

@@ -10,22 +10,29 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError, authApi } from '../lib/apiClient';
 import { Alert } from '../components/ui/Feedback';
 import { Button } from '../components/ui/Button';
-import { FieldLabel, Input } from '../components/ui/Field';
+import { FieldLabel, Input, Select } from '../components/ui/Field';
 
 
-type ForgotPasswordResponse = {
-    mensaje: string;
-    correoEnmascarado: string | null;
+type ForgotPasswordResponse = { mensaje: string; enviado: boolean | null; correoEnmascarado: string | null };
+type TipoIdentificador = 'DNI' | 'CE';
+
+const FORMATOS: Record<TipoIdentificador, RegExp> = {
+    DNI: /^\d{8}$/,
+    CE: /^\d{8,12}$/
 };
+const LONGITUD: Record<TipoIdentificador, number> = { DNI: 8, CE: 12 };
 
-
-const USUARIO_REGEX =
-    /^(?:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[a-zA-Z0-9._-]{3,120})$/;
-
+function validarIdentificador(tipo: TipoIdentificador, valor: string): string | null {
+    if (!valor) return 'Ingresa tu número de documento.';
+    if (!FORMATOS[tipo].test(valor)) return 'Formato incorrecto para ' + tipo + '.';
+    return null;
+}
 
 export function ForgotPassword() {
 
     const navigate = useNavigate();
+
+    const [tipoIdentificador, setTipoIdentificador] = useState<TipoIdentificador>('DNI');
 
     const [usuario, setUsuario] =
         useState('');
@@ -36,13 +43,10 @@ export function ForgotPassword() {
     const [error, setError] =
         useState<string | null>(null);
 
-    const [enviado, setEnviado] =
-        useState(false);
+    const [enviado, setEnviado] = useState(false);
+    const [correoEnmascarado, setCorreoEnmascarado] = useState<string | null>(null);
 
-    const [
-        correoEnmascarado,
-        setCorreoEnmascarado
-    ] = useState<string | null>(null);
+
 
 
     async function handleSubmit(
@@ -56,24 +60,16 @@ export function ForgotPassword() {
         }
 
         setError(null);
-        setCorreoEnmascarado(null);
 
         const usuarioLimpio =
             usuario.trim();
 
 
-        if (
-            !usuarioLimpio ||
-            usuarioLimpio.length > 120 ||
-            !USUARIO_REGEX.test(usuarioLimpio)
-        ) {
-            setError(
-                'Ingresa un nombre de usuario válido.'
-            );
-
+        const errorFormato = validarIdentificador(tipoIdentificador, usuarioLimpio);
+        if (errorFormato) {
+            setError(errorFormato);
             return;
         }
-
 
         setLoading(true);
 
@@ -84,15 +80,17 @@ export function ForgotPassword() {
                     '/forgot-password',
                     {
                         usuario: usuarioLimpio,
+                        tipoIdentificador,
                         origen: 'BACKOFFICE'
                     }
                 );
 
 
-            setCorreoEnmascarado(
-                data.correoEnmascarado
-            );
-
+            if (data.enviado !== true) {
+                setError(data.enviado === false ? data.mensaje : 'No pudimos confirmar el envío. Inténtalo nuevamente o contacta con Administración.');
+                return;
+            }
+            setCorreoEnmascarado(data.correoEnmascarado ?? null);
             setEnviado(true);
 
         } catch (error) {
@@ -175,9 +173,7 @@ export function ForgotPassword() {
 
                                 <p className="mt-1 text-[13px] leading-relaxed text-brand-400">
 
-                                    Ingresa tu Usuario Monolithe o tu correo asociado y te enviaremos
-                                    un enlace de recuperación al correo electrónico
-                                    asociado a tu cuenta.
+                                    Ingresa tu número de documento para enviarte un enlace de recuperación al correo asociado a tu cuenta.
 
                                 </p>
 
@@ -187,15 +183,15 @@ export function ForgotPassword() {
 
                             {error ? (
 
-                                <Alert
-                                    tone="danger"
-                                    title="No pudimos continuar"
-                                    className="mb-5"
-                                >
-
-                                    {error}
-
-                                </Alert>
+                                <div role="alert">
+                                    <Alert
+                                        tone="danger"
+                                        title="No pudimos continuar"
+                                        className="mb-5"
+                                    >
+                                        {error}
+                                    </Alert>
+                                </div>
 
                             ) : null}
 
@@ -209,27 +205,40 @@ export function ForgotPassword() {
 
                                 <div>
 
-                                    <FieldLabel htmlFor="usuarioRecuperacion">
-
-                                        Usuario o correo electrónico
-
-                                    </FieldLabel>
-
-
-                                    <Input
-                                        id="usuarioRecuperacion"
-                                        type="text"
-                                        value={usuario}
-                                        onChange={(event) =>
-                                            setUsuario(
-                                                event.target.value
-                                            )
-                                        }
-                                        maxLength={120}
-                                        autoComplete="username"
-                                        placeholder="Usuario Monolithe o correo asociado"
+                                    <FieldLabel htmlFor="tipoIdentificadorRecuperacion">Tipo de identificación</FieldLabel>
+                                    <Select
+                                        id="tipoIdentificadorRecuperacion"
+                                        value={tipoIdentificador}
+                                        onChange={(event) => {
+                                            setTipoIdentificador(event.target.value as TipoIdentificador);
+                                            setUsuario('');
+                                            setError(null);
+                                        }}
                                         disabled={loading}
-                                    />
+                                    >
+                                        <option value="DNI">DNI</option>
+                                        <option value="CE">CE</option>
+                                    </Select>
+                                    <div className="mt-3">
+                                        <FieldLabel htmlFor="usuarioRecuperacion">
+                                            Número de documento
+                                        </FieldLabel>
+                                        <Input
+                                            id="usuarioRecuperacion"
+                                            type="text"
+                                            inputMode="numeric"
+                                            pattern="[0-9]*"
+                                            value={usuario}
+                                            onChange={(event) => {
+                                                setUsuario(event.target.value.replace(/[^0-9]/g, '').slice(0, LONGITUD[tipoIdentificador]));
+                                                setError(null);
+                                            }}
+                                            maxLength={LONGITUD[tipoIdentificador]}
+                                            autoComplete="username"
+                                            placeholder={'Ingresa tu ' + tipoIdentificador}
+                                            disabled={loading}
+                                        />
+                                    </div>
 
                                 </div>
 
@@ -290,34 +299,11 @@ export function ForgotPassword() {
                                 </h2>
 
 
-                                {correoEnmascarado ? (
-
-                                    <p className="mt-2 text-[13px] leading-relaxed text-brand-400">
-
-                                        Hemos enviado las instrucciones para
-                                        restablecer tu contraseña a{' '}
-
-                                        <span className="font-semibold text-brand-700">
-
-                                            {correoEnmascarado}
-
-                                        </span>
-
-                                        .
-
-                                    </p>
-
-                                ) : (
-
-                                    <p className="mt-2 text-[13px] leading-relaxed text-brand-400">
-
-                                        Si existe una cuenta asociada al usuario
-                                        ingresado, recibirás un correo con las
-                                        instrucciones para restablecer tu contraseña.
-
-                                    </p>
-
-                                )}
+                                <p className="mt-2 text-[13px] leading-relaxed text-brand-400">
+                                    Hemos enviado las instrucciones para restablecer tu contraseña al correo{' '}
+                                    <span className="font-semibold text-brand-700">{correoEnmascarado ?? 'asociado a tu cuenta'}</span>.
+                                    {' '}Revisa también la carpeta de correo no deseado.
+                                </p>
 
                             </div>
 

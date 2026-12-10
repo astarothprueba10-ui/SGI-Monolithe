@@ -40,6 +40,14 @@ public class LoginRequest {
             return true;
         }
 
+        if (portal == MfaPortal.BACKOFFICE) {
+            return switch (tipoDocumento) {
+                case "DNI" -> usuario.matches("[0-9]{8}");
+                case "CE" -> usuario.matches("[0-9]{8,12}");
+                default -> false;
+            };
+        }
+
         return switch (tipoDocumento) {
             case "DNI" -> usuario.matches("^\\d{8}$");
             case "CE" -> usuario.matches("^[a-zA-Z0-9]{8,12}$");

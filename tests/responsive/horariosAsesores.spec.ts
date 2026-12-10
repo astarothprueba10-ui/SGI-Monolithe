@@ -160,3 +160,55 @@ test('anulaciones: comisión pagada conservada, historial y conciliación sin re
  await expect(conciliacion.getByRole('button',{name:'Evaluar recuperación',exact:true})).toHaveCount(0);
  expect(operaciones).toEqual([]);
 });
+
+
+test('dashboard asesor: datos del servidor, filtros y actualización sin valores de demostración',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:7,usuario:'00000007',nombreMostrar:'Asesor de prueba',iniciales:'AP',requiereCambioPassword:false,autoridades:['ROLE_ASESOR','dashboard.view','sales.view','projects.view']}));
+ });
+ let count=2;let failure=0;const queries:URL[]=[];
+ await page.route(u=>u.pathname.endsWith('/crm/operaciones'),r=>r.fulfill({json:{items:[],total:0}}));
+ await page.route(u=>u.pathname.endsWith('/dashboard/comercial'),r=>{
+  queries.push(new URL(r.request().url()));
+  return failure?r.fulfill({status:failure,json:{message:'No disponible'}}):r.fulfill({json:{ventasDisponibles:true,comisionesDisponibles:true,ventas:[{moneda:'PEN',cantidad:count,importe:count*25000}],comisiones:[],situaciones:[]}});
+ });
+ await page.goto(origins.backoffice+'/');
+ const card=page.locator('article').filter({has:page.getByText('Mis ventas formalizadas',{exact:true})});
+ await expect(card).toContainText('2');
+ expect(queries.at(-1)?.searchParams.get('rol')).toBe('ASESOR');
+ expect(queries.at(-1)?.searchParams.has('actor')).toBe(false);
+ await page.getByLabel('Proyecto inmobiliario').selectOption('1');
+ await expect.poll(()=>queries.at(-1)?.searchParams.get('idProyecto')).toBe('1');
+ await expect(card).toBeVisible();
+ await page.getByRole('button',{name:'Hoy',exact:true}).click();
+ await expect.poll(()=>{const q=queries.at(-1)?.searchParams;return q?Date.parse(q.get('hastaExclusivo')??'')-Date.parse(q.get('desde')??''):0;}).toBe(86400000);
+ await expect(card).toBeVisible();
+ count=3;await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+ await expect(card).toContainText('3');
+ failure=503;await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+ await expect(page.getByText('No se pudo consultar esta sección. Intenta actualizar.').first()).toBeVisible();
+ await expect(card).toHaveCount(0);
+ failure=403;await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Mis operaciones comerciales',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Resultados económicos comerciales',exact:true})).toHaveCount(0);
+ await expect(page.getByText('No se pudo consultar esta sección. Intenta actualizar.')).toHaveCount(0);
+ failure=0;await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+ await expect(card).toContainText('3');
+});
+
+test('dashboard RRHH: conserva información laboral y no solicita resultados comerciales',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','advisors.view','advisors.labor_configure','hr.view']}));
+ });
+ let commercialRequests=0;
+ await page.route(u=>u.pathname.endsWith('/dashboard/comercial'),r=>{commercialRequests++;return r.fulfill({status:403,json:{message:'Sin autorización'}});});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/reportes'),r=>r.fulfill({json:{desde:'2026-12-01',hasta:'2026-12-10',corte:'2026-12-10',laboral:true,comercial:false,financiero:false,asesores:[],ventas:[],comisiones:[],condiciones:[],externas:[],asistencias:[],incidenciasLaborales:[],bonos:[],liquidaciones:[],recuperaciones:[],pagos:[]}}));
+ await page.goto(origins.backoffice+'/');
+ await expect(page.getByRole('heading',{name:'Asesores y comisiones',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Equipo humano',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Resultados económicos comerciales',exact:true})).toHaveCount(0);
+ await expect(page.getByText('No se pudo consultar esta sección. Intenta actualizar.')).toHaveCount(0);
+ expect(commercialRequests).toBe(0);
+});

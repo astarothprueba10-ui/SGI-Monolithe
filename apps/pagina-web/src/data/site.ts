@@ -14,11 +14,12 @@ export const contactInfo = {
   schedule: 'Lunes a Viernes de 9:00 am a 6:00 pm y sábados de 9:00 am a 1:00 pm'
 };
 
+export const portalClienteUrl = 'https://sgi-monolithe-portal-cliente.vercel.app/login';
+
 export const navLinks = [
   { label: 'Inicio', to: '/' },
   { label: 'Nosotros', to: '/nosotros' },
   { label: 'Proyectos', to: '/proyectos' },
-  { label: 'Beneficios y Servicios', to: '/beneficios' },
   { label: 'Contacto', to: '/contacto' }
 ];
 

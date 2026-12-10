@@ -4,7 +4,7 @@ import { MenuIcon, PhoneIcon, UserRoundIcon, XIcon } from 'lucide-react';
 import { Logo } from './Logo';
 import { MobileDrawer } from '../ui/MobileDrawer';
 import { AnchorButton, LinkButton } from '../ui/Button';
-import { contactInfo, navLinks } from '../../data/site';
+import { contactInfo, navLinks, portalClienteUrl } from '../../data/site';
 import { cn } from '../../utils/cn';
 import { usePublicProjects } from '../../contexts/PublicProjectsContext';
 
@@ -24,7 +24,6 @@ export function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const portalClienteUrl = `${window.location.protocol}//${window.location.hostname}:5173/login`;
 
   return (
     <header className="sticky top-0 z-50">
@@ -32,7 +31,7 @@ export function Navbar() {
         <div className="shell flex h-9 items-center justify-between text-[12px]">
           <p className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />
-            {losCocosVisible ? 'Preventa activa · Condominio Campestre Los Cocos, Picsi' : 'Conoce nuestros proyectos inmobiliarios'}
+            {losCocosVisible ? 'Residencial Campestre Los Cocos · Picsi' : 'Conoce nuestros proyectos inmobiliarios'}
           </p>
           <a
             href={`tel:${contactInfo.phone.replace(/\s/g, '')}`}

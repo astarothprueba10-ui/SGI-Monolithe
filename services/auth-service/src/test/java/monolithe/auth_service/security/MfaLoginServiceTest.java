@@ -5,6 +5,9 @@ import monolithe.auth_service.dto.MfaCodeRequest;
 import monolithe.auth_service.dto.MfaPortal;
 import monolithe.auth_service.exception.MfaException;
 import monolithe.auth_service.repository.MfaRepository;
+import monolithe.auth_service.repository.MfaInvitationRepository;
+import monolithe.auth_service.service.EmailService;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import monolithe.auth_service.service.MfaLoginService;
 import monolithe.auth_service.service.LoginDeviceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +38,8 @@ class MfaLoginServiceTest {
     private static final String RECUPERACION = "01234567-89abcdef-01234567-89abcdef";
     private final MfaRepository repository = mock(MfaRepository.class);
     private final CustomUserDetailsService users = mock(CustomUserDetailsService.class);
+    private final MfaInvitationRepository contactos = mock(MfaInvitationRepository.class);
+    private final EmailService email = mock(EmailService.class);
     private final MfaRepository.Account account = new MfaRepository.Account(ID, "persona", 2, digest("hash"));
     private final UserPrincipal principal = new UserPrincipal(ID, "persona", "hash",
             List.of(new SimpleGrantedAuthority("ROLE_RRHH")), true, true, false, 2L);
@@ -47,7 +52,7 @@ class MfaLoginServiceTest {
         Path key = temporary.resolve("test.key");
         Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
         crypto = new MfaCrypto(key.toString());
-        service = new MfaLoginService(repository, users, crypto, new MfaQrCode(), mock(LoginDeviceService.class));
+        service = new MfaLoginService(repository, users, crypto, new MfaQrCode(), mock(LoginDeviceService.class), contactos, email);
         when(repository.findUser(any())).thenReturn(Optional.of(ID));
         when(repository.lockAccount(ID)).thenReturn(Optional.of(account));
         when(users.loadUserByUsername("persona")).thenReturn(principal);
@@ -109,6 +114,33 @@ class MfaLoginServiceTest {
         var result = service.verify(new MfaCodeRequest(RETO, Totp.codeAt(seed, step)));
         assertTrue(result.factorChanged());
         verify(repository).consume(ID, step);
+    }
+
+    @Test
+    void sendsNewRecoveryCodeOnlyAfterCommitAndMatchingPendingHash() {
+        byte[] seed = crypto.seed();
+        setState(null, crypto.encrypt(ID, seed), 0, null, after(4));
+        when(repository.coincideRespaldoPendiente(eq(ID), aryEq(MfaCrypto.codeHash(RECUPERACION)))).thenReturn(true);
+        when(contactos.correoVerificado(ID)).thenReturn(Optional.of("persona@example.test"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            long step = Instant.now().getEpochSecond() / 30;
+            service.verify(new MfaCodeRequest(RETO, Totp.codeAt(seed, step), false, RECUPERACION));
+            verify(email, never()).enviarCodigoRespaldoMfa(anyString(), anyString());
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+            verify(email).enviarCodigoRespaldoMfa("persona@example.test", RECUPERACION);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void doesNotMailAnOrdinaryLoginOrAnUnmatchedRecoveryCode() {
+        byte[] seed = crypto.seed();
+        setState(null, crypto.encrypt(ID, seed), 0, null, after(4));
+        long step = Instant.now().getEpochSecond() / 30;
+        service.verify(new MfaCodeRequest(RETO, Totp.codeAt(seed, step), false, RECUPERACION));
+        verifyNoInteractions(email, contactos);
     }
 
     @Test

@@ -55,7 +55,7 @@ public class SecurityConfig {
 
                         // Solo la recepcion de consultas/leads es POST publico.
                         // Nuevas rutas publicas de escritura deben revisarse expresamente.
-                        .requestMatchers(HttpMethod.POST, "/api/public/consultas")
+                        .requestMatchers(HttpMethod.POST, "/api/public/consultas", "/api/public/leads")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/**")
                         .denyAll()
@@ -103,6 +103,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/cms/borradores/{idBorrador}/paginas/publicar")
                         .hasAuthority("web_content.publish")
 
+                        .requestMatchers(HttpMethod.POST, "/api/cms/proyectos/{proyecto}/imagenes")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
+                        .requestMatchers(HttpMethod.DELETE, "/api/cms/proyectos/{proyecto}/imagenes/{imagen}")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
                         .requestMatchers(HttpMethod.GET, "/api/cms/**")
                         .hasAuthority("web_content.view")
 

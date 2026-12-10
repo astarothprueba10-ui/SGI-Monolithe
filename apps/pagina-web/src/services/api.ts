@@ -52,77 +52,38 @@ export interface ProyectoDto {
   latitud?: number;
   longitud?: number;
   activo: boolean;
+  nombreComercial?: string;
+  resumenComercial?: string;
+  descripcionComercial?: string;
+  destacado?: boolean;
+  orden?: number;
 }
 
-/**
- * Registra una consulta o lead comercial desde la web pública.
- * Soporta envío directo por API REST Spring Boot o Supabase BaaS.
- */
+/** Solo el backend valida y registra solicitudes; nunca insertar desde el navegador. */
 export async function enviarConsulta(payload: ConsultaPayload): Promise<ConsultaResponse> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/public/consultas`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      body: JSON.stringify(payload)
-    });
-
-    if (response.ok) {
-      return await response.json();
-    }
-  } catch {
-  }
-
-  return enviarConsultaDirectoSupabase(payload);
+  const response = await fetch(`${API_BASE_URL}/api/public/consultas`, {
+    method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    credentials:'omit',body:JSON.stringify(payload)
+  });
+  if(!response.ok) throw new Error('No se pudo confirmar la consulta');
+  return await response.json();
 }
 
-async function enviarConsultaDirectoSupabase(payload: ConsultaPayload): Promise<ConsultaResponse> {
-  const codigo = generarCodigoSeguimiento();
-  const fechaRecepcion = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from('cms_consultas_web')
-    .insert([
-      {
-        id_estado_consulta_web: 6,
-        codigo: codigo,
-        nombres: payload.nombre.trim(),
-        correo: payload.correo?.trim() || null,
-        telefono: payload.telefono?.trim() || null,
-        asunto: payload.asunto?.trim() || 'Consulta Web',
-        mensaje: payload.mensaje.trim(),
-        acepta_privacidad: Boolean(payload.aceptaPrivacidad),
-        id_proyecto: payload.idProyecto || null,
-        id_pagina: payload.idPagina || null,
-        fecha_recepcion: fechaRecepcion
-      }
-    ])
-    .select('id_consulta_web, codigo, nombres, correo, telefono, id_proyecto, fecha_recepcion')
-    .single();
-
-  if (error) {
-    throw new Error('No se pudo registrar la consulta: ' + error.message);
-  }
-
-  return {
-    idConsulta: Number(data.id_consulta_web),
-    codigo: data.codigo,
-    nombre: data.nombres,
-    correo: data.correo || undefined,
-    telefono: data.telefono || undefined,
-    idProyecto: data.id_proyecto ? Number(data.id_proyecto) : undefined,
-    fechaRecepcion: data.fecha_recepcion,
-    mensaje: '¡Gracias por contactarnos! Tu consulta ha sido recibida con éxito.'
-  };
+export interface LeadWebPayload {
+  idSolicitud:string; nombre:string; telefono:string; idProyecto?:number; idLote?:number;
+  autorizaContacto:boolean; utmOrigen?:string; utmMedio?:string; utmCampana?:string;
+  utmContenido?:string; utmTermino?:string;
 }
-
-function generarCodigoSeguimiento(): string {
-  const now = new Date();
-  const fecha = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `CW-${fecha}-${rand}`;
+export async function registrarLeadWeb(payload:LeadWebPayload):Promise<void>{
+  const response=await fetch(`${API_BASE_URL}/api/public/leads`,{
+    method:'POST',credentials:'omit',cache:'no-store',
+    headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify(payload)
+  });
+  if(response.status===409&&payload.idLote){const body=await response.json().catch(()=>null);if(body?.loteNoDisponible===true)throw new Error('LOTE_NO_DISPONIBLE');}
+  if(!response.ok)throw new Error('No se pudo confirmar el registro');
+  const data:unknown=await response.json();
+  if(!data||typeof data!=='object'||!('recibido' in data)||data.recibido!==true)throw new Error('Respuesta de captación inválida');
 }
 
 /**
@@ -130,12 +91,12 @@ function generarCodigoSeguimiento(): string {
  * Un catálogo vacío es una respuesta válida: no se consulta inm_proyectos
  * directamente para evitar mostrar proyectos ocultos.
  */
-export async function obtenerProyectosPublicos(): Promise<ProyectoDto[]> {
+export async function obtenerProyectosPublicos(signal?:AbortSignal): Promise<ProyectoDto[]> {
   const response = await fetch(`${API_BASE_URL}/api/public/proyectos`, {
     headers: { Accept: 'application/json' },
-    cache: 'no-store'
+    cache: 'no-store', credentials:'omit', signal
   });
-  if (!response.ok) throw new Error('No se pudo consultar el catálogo público');
+  if (!response.ok) throw new Error('Catálogo público: HTTP '+response.status);
   const data: unknown = await response.json();
   if (!Array.isArray(data)) throw new Error('Respuesta inválida del catálogo público');
   return data as ProyectoDto[];
@@ -187,4 +148,28 @@ export async function obtenerPaginasPublicadas(): Promise<PaginaDto[]> {
     mostrarMenu: Boolean(p.mostrar_menu),
     activo: Boolean(p.activo)
   }));
+}
+
+export type EstadoLotePublico='DISPONIBLE'|'RESERVADO'|'VENDIDO'|'NO_DISPONIBLE';
+export interface LotePublico {idLote:number;codigo:string;numero:string;manzana:string;etapa:string;areaM2:number;estado:EstadoLotePublico}
+export interface FiguraLotePublico {idLote:number;puntos:{x:number;y:number}[];etiquetaX:number|null;etiquetaY:number|null;rotacion:number}
+export interface PlanoPublico {idPlano:number;nombre:string;ancho:number;alto:number;figuras:FiguraLotePublico[]}
+export interface InventarioPublico {idProyecto:number;lotes:LotePublico[];planos:PlanoPublico[]}
+export async function obtenerPlanoPublico(idProyecto:number,signal?:AbortSignal):Promise<InventarioPublico>{
+  const response=await fetch(`${API_BASE_URL}/api/public/proyectos/${encodeURIComponent(idProyecto)}/plano`,{signal,cache:'no-store',credentials:'omit',headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('No se pudo consultar el inventario');
+  const data=await response.json() as InventarioPublico;
+  if(data.idProyecto!==idProyecto||!Array.isArray(data.lotes)||!Array.isArray(data.planos))throw new Error('Inventario inválido');
+  return data;
+}
+
+export interface ImagenProyectoPublica {id:number;categoria:'GALERIA'|'AREA';titulo:string;detalle:string;tipo:'FOTO'|'RENDER';orden:number}
+export function urlImagenProyecto(idProyecto:number,id:number):string {
+  return `${API_BASE_URL}/api/public/proyectos/${idProyecto}/imagenes/${id}`;
+}
+export async function obtenerImagenesProyecto(idProyecto:number,signal?:AbortSignal):Promise<ImagenProyectoPublica[]>{
+  const r=await fetch(`${API_BASE_URL}/api/public/proyectos/${idProyecto}/imagenes`,{signal,cache:'no-store',headers:{Accept:'application/json'},credentials:'omit'});
+  if(!r.ok)throw new Error('No se pudo consultar la galería');
+  const data:unknown=await r.json();if(!Array.isArray(data))throw new Error('Galería inválida');
+  return data as ImagenProyectoPublica[];
 }

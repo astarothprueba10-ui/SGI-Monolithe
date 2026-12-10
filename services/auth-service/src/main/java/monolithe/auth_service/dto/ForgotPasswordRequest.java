@@ -2,6 +2,7 @@ package monolithe.auth_service.dto;
 
 import java.util.Locale;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -28,6 +29,21 @@ public class ForgotPasswordRequest {
             message = "El origen debe ser BACKOFFICE o PORTAL_CLIENTE"
     )
     private String origen;
+
+    @Size(max = 12)
+    private String tipoIdentificador;
+
+    @AssertTrue(message = "Ingresa un DNI o CE con formato válido")
+    public boolean isIdentificadorValido() {
+        if (!"BACKOFFICE".equals(origen)) return true;
+        if (usuario == null) return false;
+        String tipo = tipoIdentificador == null ? "DNI" : tipoIdentificador;
+        return switch (tipo) {
+            case "DNI" -> usuario.matches("[0-9]{8}");
+            case "CE" -> usuario.matches("[0-9]{8,12}");
+            default -> false;
+        };
+    }
 
     public void setUsuario(String usuario) {
         this.usuario = usuario != null ? usuario.trim().toLowerCase(Locale.ROOT) : null;

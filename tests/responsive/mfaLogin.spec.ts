@@ -139,3 +139,35 @@ for (const portal of portals) {
     });
   });
 }
+
+
+test('Backoffice: recuperación con DNI y CE', async ({ page }) => {
+  await openLogin(page, portals[0]);
+  const tipo = page.getByLabel('Tipo de documento', { exact: true });
+  await expect(tipo.locator('option')).toHaveCount(2);
+  await page.locator('#usuario').fill('abc123');
+  await expect(page.locator('#usuario')).toHaveValue('123');
+  await page.route(url => url.pathname.endsWith('/api/auth/forgot-password'), route => {
+    const enviado = route.request().postDataJSON().usuario === '123456789';
+    return route.fulfill({ json: { enviado, correoEnmascarado: enviado ? 'pe****@example.com' : null, mensaje: enviado ? 'Correo de recuperación enviado.' : 'El usuario no existe o no tiene un correo asociado.' } });
+  });
+  await page.goto('http://127.0.0.1:6181/recuperar-contrasena');
+  const selector = page.getByLabel('Tipo de identificación', { exact: true });
+  await expect(selector.locator('option')).toHaveCount(2);
+  const input = page.getByLabel('Número de documento', { exact: true });
+  const enviar = page.getByRole('button', { name: 'Enviar correo de recuperación' });
+  await input.fill('abc123');
+  await expect(input).toHaveValue('123');
+  await enviar.click();
+  await expect(page.getByRole('alert')).toContainText('Formato incorrecto para DNI');
+  await input.fill('12345678');
+  await enviar.click();
+  await expect(page.getByRole('alert')).toContainText('El usuario no existe');
+  await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toHaveCount(0);
+  await selector.selectOption('CE');
+  await input.fill('123456789');
+  await enviar.click();
+  await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible();
+  await expect(page.getByText('pe****@example.com', { exact: true })).toBeVisible();
+  await assertNoSession(page);
+});

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { LeadForm } from '../public/LeadForm';
 import { LinkButton } from '../ui/Button';
 import { IMAGES } from '../../data/projects';
 import { cn } from '../../utils/cn';
@@ -81,7 +82,8 @@ export function HeroCarousel() {
         aria-hidden="true" />
 
 
-      <div className="shell relative flex min-h-[560px] flex-col justify-center py-20 lg:min-h-[680px]">
+      <div className="shell relative flex min-h-[560px] flex-col justify-center py-10 lg:py-16 lg:min-h-[680px]">
+        <div className="grid items-center gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-14">
         <div key={actual} className="max-w-2xl">
           <p className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-night/40 px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-400">
             {slide.eyebrow}
@@ -106,7 +108,9 @@ export function HeroCarousel() {
           </div>
         </div>
 
-        <div className="mt-14 flex items-center gap-5">
+        <div className="order-first w-full max-w-[480px] lg:order-none lg:justify-self-end"><LeadForm /></div>
+        </div>
+        <div className="mt-8 flex items-center gap-5">
           <div className="flex gap-2" role="tablist" aria-label="Diapositivas del hero">
             {slidesVisibles.map((s, i) =>
               <button

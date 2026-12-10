@@ -132,6 +132,15 @@ public class MfaRepository {
         }
     }
 
+    /** Solo compara el hash del respaldo pendiente; nunca recupera el código en claro. */
+    public boolean coincideRespaldoPendiente(long id, byte[] hash) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM auth_mfa.estado
+                    WHERE id_usuario = :id AND pendiente_cifrado IS NOT NULL
+                      AND pendiente_recuperacion_hash = :hash)
+                """).param("id", id).param("hash", hash).query(Boolean.class).single();
+    }
+
     /** Consume reto y paso TOTP, vinculando la semilla pendiente cuando corresponde. */
     public void consume(long id, long step) {
         jdbc.sql("""

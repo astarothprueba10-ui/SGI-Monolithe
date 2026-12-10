@@ -1,185 +1,81 @@
-import React, { useState } from 'react';
-import { CheckCircle2Icon, SendIcon } from 'lucide-react';
-import { Button } from '../ui/Button';
-import { Field, Input, Select } from '../ui/Form';
-import { Alert } from '../ui/Feedback';
-import { usePublicProjects } from '../../contexts/PublicProjectsContext';
-import { enviarConsulta } from '../../services/api';
-import { esCelularPublicoValido, esNombrePublicoValido, insertarTextoPublico, normalizarCampoPublico } from '../../lib/publicContactPolicy';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2Icon, MessageCircleIcon, UserRoundIcon, ArrowRightIcon, LockKeyholeIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { registrarLeadWeb } from '../../services/api';
+import { esCelularPublicoValido, esNombrePublicoValido, filtrarNombrePublico } from '../../lib/publicContactPolicy';
 
-type State = 'idle' | 'loading' | 'success' | 'error';
-
-export function LeadForm({ compact = false }: { compact?: boolean }) {
-  const { proyectos } = usePublicProjects();
-  const [state, setState] = useState<State>('idle');
-  const [values, setValues] = useState({ name: '', phone: '', email: '', project: '' });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [codigoSeguimiento, setCodigoSeguimiento] = useState<string | null>(null);
-
-  function update(key: keyof typeof values, value: string) {
-    setValues((v) => ({ ...v, [key]: normalizarCampoPublico(key, value, v[key]) }));
-    setErrors((current) => {
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  }
-
-  function paste(key: keyof typeof values, event: React.ClipboardEvent<HTMLInputElement>) {
-    event.preventDefault();
-    const input = event.currentTarget;
-    update(key, insertarTextoPublico(input.value, event.clipboardData.getData('text'), input.selectionStart, input.selectionEnd));
-  }
-
-  async function submit(e: React.FormEvent) {
+export function LeadForm({ compact = false, idProyecto, idLote, codigoLote, onLoteNoDisponible }: { compact?: boolean; idProyecto?: number; idLote?:number; codigoLote?:string; onLoteNoDisponible?:()=>void }) {
+  const id = useId();
+  const [name,setName] = useState('');
+  const [phone,setPhone] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [success,setSuccess] = useState(false);
+  const [errors,setErrors] = useState<{name?:string;phone?:string;send?:string}>({});
+  const requestId = useRef<string | null>(null);
+  const inFlight = useRef(false);
+  const updatePhone = (value:string) => {
+    let digits = value.replace(/[^0-9]/g,'');
+    if (digits.length === 11 && digits.startsWith('51')) digits=digits.slice(2);
+    setPhone(digits.slice(0,9)); requestId.current=null;
+    setErrors(e=>({...e,phone:undefined,send:undefined}));
+  };
+  async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const next: Record<string, string> = {};
-    if (!esNombrePublicoValido(values.name)) next.name = 'Ingresa tu nombre utilizando solo letras y espacios.';
-    if (!esCelularPublicoValido(values.phone)) next.phone = 'El celular debe tener 9 dígitos y comenzar por 9.';
-    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) next.email = 'Ingresa un correo válido';
-    if (!values.project) next.project = 'Selecciona un proyecto o la opción Aún no lo decido';
-    const proyectoElegido = proyectos.find((p) => p.codigo.toLowerCase() === values.project);
-    if (values.project && values.project !== 'otro' && !proyectoElegido) {
-      next.project = 'El proyecto seleccionado ya no está disponible';
-    }
+    if (inFlight.current) return;
+    const nombre=name.trim().replace(/ +/g,' ');
+    const next:typeof errors={};
+    if(nombre.length<2 || nombre.length>120 || !esNombrePublicoValido(nombre)) next.name='Ingresa un nombre válido.';
+    if(!esCelularPublicoValido(phone)) next.phone='Ingresa un celular peruano de 9 dígitos que comience por 9.';
     setErrors(next);
-    if (Object.keys(next).length > 0) {
-      setState('error');
-      return;
-    }
-    setState('loading');
-
+    if(Object.keys(next).length) return;
+    inFlight.current=true;setBusy(true);
     try {
-      const resp = await enviarConsulta({
-        nombre: values.name.trim(),
-        telefono: values.phone.trim(),
-        correo: values.email.trim(),
-        idProyecto: proyectoElegido?.idProyecto,
-        asunto: values.project ? `Interés en ${values.project}` : 'Consulta General Web',
-        mensaje: compact
-          ? `Solicitud de información sobre proyecto: ${values.project || 'General'}`
-          : `Contacto desde web pública. Proyecto de interés: ${values.project || 'General'}`,
-        aceptaPrivacidad: true
-      });
-      setCodigoSeguimiento(resp.codigo);
-      setState('success');
-    } catch {
-      setCodigoSeguimiento(null);
-      setErrors((anteriores) => ({ ...anteriores, envio: 'No pudimos registrar tu consulta. Inténtalo nuevamente.' }));
-      setState('error');
-    }
+      requestId.current ??= crypto.randomUUID();
+      const u=new URLSearchParams(window.location.search);
+      const utm=(key:string,max:number)=>u.get(key)?.trim().slice(0,max)||undefined;
+      await registrarLeadWeb({idSolicitud:requestId.current,nombre,telefono:phone,idProyecto,idLote,
+        autorizaContacto:true,utmOrigen:utm('utm_source',100),utmMedio:utm('utm_medium',100),utmCampana:utm('utm_campaign',150),
+        utmContenido:utm('utm_content',150),utmTermino:utm('utm_term',150)});
+      setSuccess(true);
+    } catch (error) {
+      if(error instanceof Error&&error.message==='LOTE_NO_DISPONIBLE'){setErrors({send:'Este lote ya no está disponible. Elige otro lote.'});onLoteNoDisponible?.();}
+      else setErrors({send:'No pudimos confirmar tu solicitud. Inténtalo nuevamente.'});
+    } finally { inFlight.current=false;setBusy(false); }
   }
-
-  if (state === 'success') {
-    return (
-      <div className="rounded-2xl border border-brand/30 bg-brand-50 p-8 text-center">
-        <CheckCircle2Icon className="mx-auto h-10 w-10 text-brand" />
-        <h3 className="mt-4 font-display text-2xl text-night">¡Gracias, {values.name.split(' ')[0]}!</h3>
-        <p className="mt-2 text-sm text-muted">
-          Un asesor de MONOLITHE se comunicará contigo en las próximas 24 horas hábiles.
-        </p>
-        {codigoSeguimiento && (
-          <p className="mt-2 text-xs font-mono text-brand font-medium">
-            Código de seguimiento: {codigoSeguimiento}
-          </p>
-        )}
-        <Button
-          variant="secondary"
-          className="mt-6"
-          onClick={() => {
-            setValues({ name: '', phone: '', email: '', project: '' });
-            setCodigoSeguimiento(null);
-            setState('idle');
-          }}
-        >
-          Enviar otra solicitud
-        </Button>
+  const panel=compact?'space-y-4':'space-y-4 rounded-[28px] border border-slate-200 bg-white p-5 shadow-xl sm:p-7';
+  if(success) return <div className={panel+' text-center'} role="status">
+    <CheckCircle2Icon className="mx-auto h-12 w-12 text-emerald-600"/>
+    <h2 className="text-2xl font-bold text-night">¡Gracias por tu interés!</h2>
+    <p className="text-sm leading-relaxed text-slate-600">Registramos tu solicitud. Un asesor de MONOLITHE podrá contactarte por WhatsApp para brindarte información.</p>
+    <button type="button" className="text-sm font-semibold text-emerald-700 underline" onClick={()=>{setName('');setPhone('');requestId.current=null;setErrors({});setSuccess(false);}}>Enviar otra solicitud</button>
+  </div>;
+  const inputStyle='min-w-0 flex-1 bg-transparent px-3 py-4 text-base text-night outline-none placeholder:text-slate-400 disabled:opacity-60';
+  return <form onSubmit={submit} noValidate className={panel}>
+    <div className="space-y-2 text-center">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><MessageCircleIcon size={23}/></div>
+      <h2 className="text-2xl font-bold leading-tight tracking-tight text-night sm:text-[27px]">{codigoLote?'Cotiza el lote '+codigoLote:'Recibe información y cotiza por WhatsApp'}</h2>
+      <p className="text-sm text-slate-500">{codigoLote?'Déjanos tu nombre y WhatsApp para recibir información de este lote.':'Déjanos tus datos y un asesor te ayudará a encontrar tu próximo terreno.'}</p>
+    </div>
+    <div>
+      <label htmlFor={id+'-name'} className="sr-only">Tu nombre</label>
+      <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 px-3 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+        <UserRoundIcon className="shrink-0 text-slate-400" size={20}/>
+        <input id={id+'-name'} className={inputStyle} autoComplete="name" placeholder="Tu nombre" value={name} maxLength={120} disabled={busy} required aria-invalid={!!errors.name} onChange={e=>{setName(filtrarNombrePublico(e.target.value).slice(0,120));requestId.current=null;setErrors(x=>({...x,name:undefined,send:undefined}));}}/>
       </div>
-    );
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      noValidate
-      className={compact ? 'space-y-4' : 'space-y-4 rounded-2xl border border-line bg-white p-6 shadow-card'}
-    >
-      {state === 'error' && errors.envio && (
-        <Alert tone="error" title="No se pudo registrar tu consulta">
-          {errors.envio}
-        </Alert>
-      )}
-      {state === 'error' && Object.entries(errors).some(([campo, mensaje]) => campo !== 'envio' && Boolean(mensaje)) && (
-        <Alert tone="error" title="Revisa los datos marcados">
-          Corrige los campos señalados e inténtalo nuevamente.
-        </Alert>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nombre" htmlFor="lead-name" required hint="Solo letras y espacios." error={errors.name}>
-          <Input
-            id="lead-name"
-            value={values.name}
-            error={errors.name}
-            aria-invalid={Boolean(errors.name)}
-            onChange={(e) => update('name', e.target.value)}
-            placeholder="María Fernández"
-            autoComplete="name"
-          />
-        </Field>
-        <Field label="Teléfono" htmlFor="lead-phone" required hint="9 dígitos; debe comenzar por 9." error={errors.phone}>
-          <Input
-            id="lead-phone"
-            value={values.phone}
-            error={errors.phone}
-            onChange={(e) => update('phone', e.target.value)}
-            onPaste={(event) => paste('phone', event)}
-            type="tel"
-            inputMode="numeric"
-            minLength={9}
-            maxLength={9}
-            pattern="9[0-9]{8}"
-            aria-invalid={Boolean(errors.phone)}
-            placeholder="987654321"
-            autoComplete="tel-national"
-          />
-        </Field>
-        <Field label="Correo" htmlFor="lead-email" required error={errors.email}>
-          <Input
-            id="lead-email"
-            type="email"
-            value={values.email}
-            error={errors.email}
-            onChange={(e) => update('email', e.target.value)}
-            placeholder="maria@correo.com"
-            autoComplete="email"
-          />
-        </Field>
-        <Field label="Proyecto de interés" htmlFor="lead-project" required error={errors.project}>
-          <Select
-            id="lead-project"
-            value={values.project}
-            error={errors.project}
-            onChange={(e) => update('project', e.target.value)}
-          >
-            <option value="">Selecciona un proyecto</option>
-            {proyectos.map((p) => (
-              <option key={p.codigo} value={p.codigo.toLowerCase()}>
-                {p.nombre}
-              </option>
-            ))}
-            <option value="otro">Aún no lo decido</option>
-          </Select>
-        </Field>
+      {errors.name&&<p role="alert" className="mt-1 text-xs text-red-700">{errors.name}</p>}
+    </div>
+    <div>
+      <label htmlFor={id+'-phone'} className="sr-only">Tu WhatsApp</label>
+      <div className="flex items-center rounded-2xl border border-slate-200 bg-slate-50 px-3 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+        <span className="flex shrink-0 items-center gap-2 border-r border-slate-300 pr-3 text-sm font-semibold text-night"><svg viewBox="0 0 30 20" width="24" height="16" role="img" aria-label="Perú" className="rounded-[2px] ring-1 ring-black/10"><rect width="30" height="20" fill="#D91023"/><rect x="10" width="10" height="20" fill="#fff"/></svg><span>+51</span></span>
+        <input id={id+'-phone'} className={inputStyle} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="Tu WhatsApp (9 dígitos)" value={phone} disabled={busy} required aria-invalid={!!errors.phone} onChange={e=>updatePhone(e.target.value)}/>
       </div>
-
-      <Button type="submit" size="lg" loading={state === 'loading'} className="w-full">
-        {state !== 'loading' && <SendIcon className="h-4 w-4" />}
-        Quiero recibir información
-      </Button>
-      <p className="text-center text-xs text-muted">
-        Al enviar aceptas nuestra política de privacidad y el tratamiento de tus datos.
-      </p>
-    </form>
-  );
+      {errors.phone&&<p role="alert" className="mt-1 text-xs text-red-700">{errors.phone}</p>}
+    </div>
+    {errors.send&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errors.send}</p>}
+    <button type="submit" disabled={busy} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-4 text-base font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60">
+      <MessageCircleIcon size={21}/>{busy?'Registrando…':codigoLote?'Solicitar cotización':'Solicitar información'}<ArrowRightIcon size={19}/>
+    </button>
+    <p className="flex items-start justify-center gap-1.5 text-xs leading-relaxed text-slate-500"><LockKeyholeIcon size={14} className="mt-0.5 shrink-0"/><span>Al solicitar información, autorizas que MONOLITHE te contacte para atender tu consulta. <Link to="/privacidad" className="font-medium underline">Privacidad</Link>.</span></p>
+  </form>;
 }

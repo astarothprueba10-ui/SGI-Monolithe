@@ -209,6 +209,7 @@ public class AuthController {
 
                 String mensajeGenerico = "Si la cuenta esta registrada, recibiras un correo con las instrucciones.";
 
+                boolean backoffice = "BACKOFFICE".equals(solicitud.getOrigen());
                 Optional<RecoveryRequestResult> recuperacion = Optional.empty();
 
                 try {
@@ -221,6 +222,11 @@ public class AuthController {
                         log.error(
                                         "Fallo SMTP al enviar correo de recuperacion",
                                         e);
+                        if (backoffice) {
+                                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ForgotPasswordResponse(
+                                                "No pudimos enviar el correo de recuperación. Inténtalo más tarde.",
+                                                null, false));
+                        }
                 }
 
                 if (recuperacion.isPresent()) {
@@ -243,12 +249,21 @@ public class AuthController {
                                                 e);
                         }
 
+                        if (backoffice) {
+                                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ForgotPasswordResponse(
+                                                "Correo de recuperación enviado.", enmascararCorreoRecuperacionInterna(resultado.correo()), true));
+                        }
                         return ResponseEntity.ok(
                                         new ForgotPasswordResponse(
                                                         mensajeGenerico,
                                                         enmascararCorreo(resultado.correo())));
                 }
 
+                if (backoffice) {
+                        // No distinguir estados privados de cuenta ni revelar su correo.
+                        String mensaje = "El usuario no existe, no está habilitado o no tiene un correo electrónico asociado disponible para recuperación.";
+                        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ForgotPasswordResponse(mensaje, null, false));
+                }
                 return ResponseEntity.ok(
                                 new ForgotPasswordResponse(
                                                 mensajeGenerico,
@@ -326,6 +341,14 @@ public class AuthController {
                 return ResponseEntity.ok(
                                 new MessageResponse(
                                                 "Su contraseña ha sido cambiada con exito"));
+        }
+
+        private String enmascararCorreoRecuperacionInterna(String correo) {
+                if (correo == null || correo.isBlank()) return null;
+                int arroba = correo.indexOf('@');
+                if (arroba <= 0) return "****";
+                int visibles = Math.min(2, arroba - 1);
+                return correo.substring(0, visibles) + "****" + correo.substring(arroba);
         }
 
         private String enmascararCorreo(String correo) {
