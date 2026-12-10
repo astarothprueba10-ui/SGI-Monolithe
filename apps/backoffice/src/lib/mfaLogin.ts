@@ -72,9 +72,9 @@ export async function prepareMfa(reto: string, codigo: string): Promise<MfaEnrol
 }
 
 /** Intercambia un código TOTP válido por la sesión. */
-export async function verifyMfa(reto: string, codigo: string, recordarDispositivo: boolean): Promise<MfaLoginSession> {
+export async function verifyMfa(reto: string, codigo: string, recordarDispositivo: boolean, codigoRespaldo?: string): Promise<MfaLoginSession> {
     const session = await authApi.post<MfaLoginSession>('/mfa/verificar',
-        { reto, codigo, recordarDispositivo }, { credentials: 'include' });
+        { reto, codigo, recordarDispositivo, ...(codigoRespaldo ? { codigoRespaldo } : {}) }, { credentials: 'include' });
     if (!isLoginSession(session)) {
         throw new ApiError(503, 'El servicio no entregó una sesión verificada.');
     }
