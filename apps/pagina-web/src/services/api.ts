@@ -52,6 +52,11 @@ export interface ProyectoDto {
   latitud?: number;
   longitud?: number;
   activo: boolean;
+  nombreComercial?: string;
+  resumenComercial?: string;
+  descripcionComercial?: string;
+  destacado?: boolean;
+  orden?: number;
 }
 
 /** Solo el backend valida y registra solicitudes; nunca insertar desde el navegador. */
