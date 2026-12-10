@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { registrarLeadWeb } from '../../services/api';
 import { esCelularPublicoValido, esNombrePublicoValido, filtrarNombrePublico } from '../../lib/publicContactPolicy';
 
-export function LeadForm({ compact = false, idProyecto }: { compact?: boolean; idProyecto?: number }) {
+export function LeadForm({ compact = false, idProyecto, idLote, codigoLote, onLoteNoDisponible }: { compact?: boolean; idProyecto?: number; idLote?:number; codigoLote?:string; onLoteNoDisponible?:()=>void }) {
   const id = useId();
   const [name,setName] = useState('');
   const [phone,setPhone] = useState('');
@@ -33,12 +33,13 @@ export function LeadForm({ compact = false, idProyecto }: { compact?: boolean; i
       requestId.current ??= crypto.randomUUID();
       const u=new URLSearchParams(window.location.search);
       const utm=(key:string,max:number)=>u.get(key)?.trim().slice(0,max)||undefined;
-      await registrarLeadWeb({idSolicitud:requestId.current,nombre,telefono:phone,idProyecto,
+      await registrarLeadWeb({idSolicitud:requestId.current,nombre,telefono:phone,idProyecto,idLote,
         autorizaContacto:true,utmOrigen:utm('utm_source',100),utmMedio:utm('utm_medium',100),utmCampana:utm('utm_campaign',150),
         utmContenido:utm('utm_content',150),utmTermino:utm('utm_term',150)});
       setSuccess(true);
-    } catch {
-      setErrors({send:'No pudimos confirmar tu solicitud. Inténtalo nuevamente.'});
+    } catch (error) {
+      if(error instanceof Error&&error.message==='LOTE_NO_DISPONIBLE'){setErrors({send:'Este lote ya no está disponible. Elige otro lote.'});onLoteNoDisponible?.();}
+      else setErrors({send:'No pudimos confirmar tu solicitud. Inténtalo nuevamente.'});
     } finally { inFlight.current=false;setBusy(false); }
   }
   const panel=compact?'space-y-4':'space-y-4 rounded-[28px] border border-slate-200 bg-white p-5 shadow-xl sm:p-7';
@@ -52,8 +53,8 @@ export function LeadForm({ compact = false, idProyecto }: { compact?: boolean; i
   return <form onSubmit={submit} noValidate className={panel}>
     <div className="space-y-2 text-center">
       <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><MessageCircleIcon size={23}/></div>
-      <h2 className="text-2xl font-bold leading-tight tracking-tight text-night sm:text-[27px]">Recibe información y cotiza por WhatsApp</h2>
-      <p className="text-sm text-slate-500">Déjanos tus datos y un asesor te ayudará a encontrar tu próximo terreno.</p>
+      <h2 className="text-2xl font-bold leading-tight tracking-tight text-night sm:text-[27px]">{codigoLote?'Cotiza el lote '+codigoLote:'Recibe información y cotiza por WhatsApp'}</h2>
+      <p className="text-sm text-slate-500">{codigoLote?'Déjanos tu nombre y WhatsApp para recibir información de este lote.':'Déjanos tus datos y un asesor te ayudará a encontrar tu próximo terreno.'}</p>
     </div>
     <div>
       <label htmlFor={id+'-name'} className="sr-only">Tu nombre</label>
@@ -73,7 +74,7 @@ export function LeadForm({ compact = false, idProyecto }: { compact?: boolean; i
     </div>
     {errors.send&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errors.send}</p>}
     <button type="submit" disabled={busy} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-4 text-base font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60">
-      <MessageCircleIcon size={21}/>{busy?'Registrando…':'Solicitar información'}<ArrowRightIcon size={19}/>
+      <MessageCircleIcon size={21}/>{busy?'Registrando…':codigoLote?'Solicitar cotización':'Solicitar información'}<ArrowRightIcon size={19}/>
     </button>
     <p className="flex items-start justify-center gap-1.5 text-xs leading-relaxed text-slate-500"><LockKeyholeIcon size={14} className="mt-0.5 shrink-0"/><span>Al solicitar información, autorizas que MONOLITHE te contacte para atender tu consulta. <Link to="/privacidad" className="font-medium underline">Privacidad</Link>.</span></p>
   </form>;
