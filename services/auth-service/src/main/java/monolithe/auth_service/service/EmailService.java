@@ -150,22 +150,56 @@ public class EmailService {
    * No contiene contraseña, semilla TOTP, URL con credenciales ni códigos de recuperación.
    */
   public void enviarInvitacionMfa(String destinatario, String codigo) {
+    enviarCodigoSeguridad(destinatario, codigo,
+        "Activa la verificación en dos pasos - MONOLITHE",
+        "Activa tu autenticador", "CÓDIGO DE ACTIVACIÓN",
+        "Usa este código después de introducir tu documento y contraseña. Luego vincula tu aplicación autenticadora.",
+        "Válido durante 24 horas. No compartas el código con nadie.");
+  }
+
+  /** Copia del código nuevo, exclusivamente tras confirmar la vinculación TOTP. */
+  public void enviarCodigoRespaldoMfa(String destinatario, String codigo) {
+    enviarCodigoSeguridad(destinatario, codigo,
+        "Tu código de recuperación MFA - MONOLITHE",
+        "Guarda tu código de recuperación", "CÓDIGO DE RECUPERACIÓN",
+        "Tu autenticador ha sido vinculado. Guarda este código en un gestor de contraseñas o en un lugar seguro. Sirve para vincular otro autenticador después de comprobar tu contraseña.",
+        "Es de un solo uso. No es el código de seis dígitos del autenticador. No lo compartas; protege tu correo y elimina este mensaje después de guardarlo.");
+  }
+
+  private void enviarCodigoSeguridad(String destinatario, String codigo, String asunto,
+                                     String titulo, String etiqueta, String instrucciones, String aviso) {
     try {
       MimeMessage mensaje = mailSender.createMimeMessage();
-      MimeMessageHelper helper = new MimeMessageHelper(mensaje, false, "UTF-8");
+      MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
       helper.setFrom(remitente);
       helper.setTo(monolithe.auth_service.validation.EmailAddressPolicy.normalizeRequired(destinatario));
-      helper.setSubject("Activa la verificación en dos pasos - MONOLITHE");
-      helper.setText("MONOLITHE - Activación del autenticador de inicio de sesión.\n\n"
-          + "Tu código de activación es: " + codigo + "\n"
-          + "Válido durante 24 horas. Ingresa este código en la pantalla de activación que "
-          + "aparece después de introducir tu documento y contraseña.\n"
-          + "Luego vincula una aplicación autenticadora y guarda tu código de recuperación.\n\n"
-          + "Si no solicitaste este acceso, no compartas el código y comunícate con soporte.\n"
-          + "Nunca pediremos tu contraseña por correo.", false);
+      helper.setSubject(asunto);
+      String texto = "MONOLITHE - " + titulo + "\n\n" + instrucciones + "\n\n"
+          + etiqueta + ": " + codigo + "\n\n" + aviso
+          + "\nSi no reconoces esta operación, contacta con Administración. Nunca pediremos tu contraseña por correo.";
+      String html = """
+          <!doctype html><html lang="es"><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#20354c">
+          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f1f5f9"><tr><td align="center" style="padding:28px 12px">
+          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #dce5ee;border-radius:16px;overflow:hidden">
+          <tr><td style="background:#142b45;color:#ffffff;padding:25px 30px"><strong style="font-size:24px;letter-spacing:1px">MONOLITHE</strong><div style="margin-top:8px;color:#a9e3df;font-size:13px">CENTRO DE SEGURIDAD · SIGI</div></td></tr>
+          <tr><td style="padding:28px 30px">
+          <span style="display:inline-block;background:#e7f8f2;color:#11634d;border-radius:6px;padding:7px 12px;font-size:12px;font-weight:bold">VERIFICACIÓN EN DOS PASOS</span>
+          <h1 style="font-size:25px;line-height:1.3;margin:20px 0 12px;color:#142b45">%s</h1>
+          <p style="font-size:15px;line-height:1.65;color:#475569">%s</p>
+          <div style="margin:24px 0;background:#edf6ff;border:1px solid #c9ddf5;border-radius:12px;padding:20px;text-align:center">
+          <div style="font-size:12px;letter-spacing:1px;font-weight:bold;color:#245487">%s</div>
+          <div style="font-family:Consolas,monospace;font-size:18px;font-weight:bold;line-height:1.5;word-break:break-all;margin:12px 0;color:#173a64">%s</div>
+          <div style="font-size:12px;color:#526880">Selecciona el código y cópialo en la pantalla de Monolithe.</div></div>
+          <p style="background:#fff6e5;border-left:4px solid #d99b26;border-radius:6px;padding:14px;font-size:13px;line-height:1.6;color:#714b12">%s</p>
+          <p style="font-size:13px;line-height:1.6;color:#64748b">Si no reconoces esta operación, contacta con Administración. Nunca pediremos tu contraseña por correo.</p>
+          </td></tr><tr><td align="center" style="background:#f8fafc;padding:18px;font-size:12px;color:#64748b">MONOLITHE · Sistema Integrado de Gestión · Mensaje de seguridad</td></tr></table>
+          </td></tr></table></body></html>
+          """.formatted(HtmlUtils.htmlEscape(titulo), HtmlUtils.htmlEscape(instrucciones),
+              HtmlUtils.htmlEscape(etiqueta), HtmlUtils.htmlEscape(codigo), HtmlUtils.htmlEscape(aviso));
+      helper.setText(texto, html);
       mailSender.send(mensaje);
     } catch (MessagingException e) {
-      throw new MailException("No se pudo preparar el correo de activación MFA.", e) {};
+      throw new MailException("No se pudo preparar el correo de seguridad MFA.", e) {};
     }
   }
 
