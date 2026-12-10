@@ -10,7 +10,6 @@ import {
 'lucide-react';
 import { Logo } from './Logo';
 import { contactInfo, portalClienteUrl } from '../../data/site';
-import { usePublicProjects } from '../../contexts/PublicProjectsContext';
 
 const columns = [
 {
@@ -18,12 +17,6 @@ const columns = [
   links: [
   { label: 'Nosotros', to: '/nosotros' },
   { label: 'Proyectos', to: '/proyectos' }]
-
-},
-{
-  title: 'Proyectos',
-  links: [
-  { label: 'Explorar proyectos', to: '/proyectos' }]
 
 },
 {
@@ -50,8 +43,6 @@ const socials = [
 
 
 export function Footer() {
-  const { proyectos } = usePublicProjects();
-  const losCocosVisible = proyectos.some((p) => p.codigo === 'PROY-001');
   return (
     <footer className="bg-night text-white">
       <div className="shell grid gap-12 py-16 lg:grid-cols-[1.4fr_2.6fr]">
@@ -75,17 +66,17 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
           {columns.map((col) =>
           <div key={col.title}>
               <h3 className="text-[12px] font-semibold uppercase tracking-[0.16em] text-gold-400">
                 {col.title}
               </h3>
               <ul className="mt-4 space-y-2.5">
-                {col.links.filter((link) => losCocosVisible || link.label !== 'Financiamiento').map((link) =>
+                {col.links.map((link) =>
               <li key={link.label}>
                     {link.label === 'Mi cuenta' ? <a href={portalClienteUrl} className="text-sm text-white/70 hover:text-white">{link.label}</a> : <Link
-                  to={link.label === 'Financiamiento' ? (losCocosVisible ? '/proyectos/proy-001#financiamiento' : '/proyectos') : link.to}
+                  to={link.to}
                   className="text-sm text-white/70 transition-colors duration-150 ease-out hover:text-white">
                   
                       {link.label}
