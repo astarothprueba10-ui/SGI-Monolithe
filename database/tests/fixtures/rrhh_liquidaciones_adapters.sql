@@ -1,0 +1,2 @@
+CREATE FUNCTION public.sp_listar_asesores() RETURNS TABLE(id_asesor bigint,nombre_completo text) LANGUAGE sql STABLE AS $$ SELECT a.id_asesor,p.nombres FROM public.com_asesores a JOIN public.core_personas p USING(id_persona) $$;
+CREATE FUNCTION sgi_asesores_privado.nombre_actor(bigint) RETURNS text LANGUAGE sql STABLE AS $$ SELECT nombres FROM public.core_personas p JOIN public.seg_usuarios u USING(id_persona) WHERE u.id_usuario=$1 $$;

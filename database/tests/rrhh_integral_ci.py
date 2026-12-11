@@ -1,4 +1,4 @@
-"""Ejecuta 328/329/330/331 contra un esquema local sintético, nunca Supabase."""
+"""Ejecuta 328/329/330/331/332 contra un esquema local sintético, nunca Supabase."""
 import os
 import subprocess
 from asesores_finanzas_ci import ROOT, source, function
@@ -36,8 +36,14 @@ parts = [
     source(329),
     source(330),
     source(331),
+    (ROOT / "tests/fixtures/rrhh_liquidaciones_adapters.sql").read_text(),
+    function(290, "public.sp_asesores_liquidaciones_listar_v1"),
+    function(290, "public.sp_asesores_bono_anular_v1"),
+    function(290, "public.sp_asesores_liquidacion_decidir_v1"),
+    source(332),
     (ROOT / "tests/rrhh_integral_cases.sql").read_text(),
     (ROOT / "tests/rrhh_regularizacion_cases.sql").read_text(),
     (ROOT / "tests/rrhh_incidencias_cases.sql").read_text(),
+    (ROOT / "tests/rrhh_liquidaciones_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)

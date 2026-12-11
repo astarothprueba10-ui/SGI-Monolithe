@@ -21,6 +21,7 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { NewWorkerModal } from '../components/Workers/NewWorkerModal';
 import { EditWorkerModal } from '../components/Workers/EditWorkerModal';
+import {LiquidacionesAsesoresPanel} from '../components/advisors/LiquidacionesAsesoresPanel';
 import {WorkerRemuneracionesPanel} from '../components/Workers/WorkerRemuneracionesPanel';
 import {puedeGestionarHorarios} from '../utils/asistenciaNavigation';
 import { WorkerDetailModal } from '../components/Workers/WorkerDetailModal';
@@ -58,8 +59,8 @@ export function Workers() {
   const verRemuneraciones=can('hr.view')&&puedeGestionarHorarios(user.roles,can('advisors.labor_configure'));
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones'>(() => {
-    if (tabParam === 'remuneraciones' && verRemuneraciones) return tabParam;
+  const [activeTab, setActiveTab] = useState<'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones' | 'liquidaciones'>(() => {
+    if ((tabParam === 'remuneraciones'||tabParam === 'liquidaciones') && verRemuneraciones) return tabParam;
     if (tabParam === 'reincorporaciones' || tabParam === 'correcciones' || tabParam === 'historial') return tabParam;
     return 'trabajadores';
   });
@@ -267,18 +268,18 @@ export function Workers() {
     ...(can('hr.approve') ? [{ id: 'correcciones', label: 'Correcciones pendientes' }] : []),
     ...(can('hr.view') ? [{ id: 'reincorporaciones', label: 'Reincorporaciones' }] : []),
     ...(can('hr.view') ? [{ id: 'historial', label: 'Historial' }] : []),
-    ...(verRemuneraciones ? [{id:'remuneraciones',label:'Remuneraciones'}] : [])
+    ...(verRemuneraciones ? [{id:'remuneraciones',label:'Remuneraciones'},{id:'liquidaciones',label:'Bonos y liquidaciones'}] : [])
   ], [trabajadores.length, can,verRemuneraciones]);
 
   useEffect(() => {
-    if (tabParam === 'remuneraciones') {setActiveTab(verRemuneraciones?'remuneraciones':'trabajadores');return;}
+    if (tabParam === 'remuneraciones'||tabParam === 'liquidaciones') {setActiveTab(verRemuneraciones?tabParam:'trabajadores');return;}
     if (tabParam === 'reincorporaciones' || tabParam === 'correcciones' || tabParam === 'trabajadores' || tabParam === 'historial') {
       setActiveTab(tabParam);
     }
   }, [tabParam,verRemuneraciones]);
 
   function handleTabChange(id: string) {
-    const newTab = id as 'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones';
+    const newTab = id as 'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones' | 'liquidaciones';
     setActiveTab(newTab);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -320,7 +321,9 @@ export function Workers() {
         className="mb-5"
       />
 
-      {activeTab === 'remuneraciones' && verRemuneraciones ? (
+      {activeTab === 'liquidaciones' && verRemuneraciones ? (
+        <LiquidacionesAsesoresPanel general/>
+      ) : activeTab === 'remuneraciones' && verRemuneraciones ? (
         <WorkerRemuneracionesPanel catalogos={catalogos} canEdit={can('hr.edit')} onSuccess={()=>setReloadKey(k=>k+1)}/>
       ) : activeTab === 'correcciones' ? (
         <CorreccionesPendientesPanel

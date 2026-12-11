@@ -95,6 +95,18 @@ public class AsesoresFundamentosService {
         return consultar("SELECT public.sp_asesores_asistencia_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS text))::text",actor,id,version,estado,motivo);
     }
     @Transactional(readOnly=true)
+    public JsonNode liquidacionesTrabajadores(long actor,LocalDate periodo){return consultar("SELECT public.sp_rrhh_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
+    @Transactional(readOnly=true)
+    public JsonNode preliquidarTrabajador(long actor,long trabajador,LocalDate periodo){return consultar("SELECT public.sp_rrhh_preliquidar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date))::text",actor,trabajador,periodo);}
+    @Transactional
+    public JsonNode bonoTrabajador(long actor,long trabajador,LocalDate periodo,String tipo,String nombre,int moneda,BigDecimal monto,String motivo){return consultar("SELECT public.sp_rrhh_bono_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS numeric),CAST(? AS text))::text",actor,trabajador,periodo,tipo,nombre,moneda,monto,motivo);}
+    @Transactional
+    public JsonNode anularBonoTrabajador(long actor,long id,String motivo){return consultar("SELECT public.sp_rrhh_bono_anular_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,id,motivo);}
+    @Transactional
+    public JsonNode revisarLiquidacionTrabajador(long actor,long trabajador,LocalDate periodo,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_revisar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,trabajador,periodo,huella,motivo);}
+    @Transactional
+    public JsonNode anularLiquidacionTrabajador(long actor,long id,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_anular_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,id,huella,motivo);}
+    @Transactional(readOnly=true)
     public JsonNode liquidaciones(long actor,LocalDate periodo){return consultar("SELECT public.sp_asesores_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
     @Transactional(readOnly=true)
     public JsonNode preliquidar(long actor,long asesor,LocalDate periodo){return consultar("SELECT public.sp_asesores_preliquidar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date))::text",actor,asesor,periodo);}

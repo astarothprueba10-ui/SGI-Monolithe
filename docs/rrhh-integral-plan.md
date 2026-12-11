@@ -13,3 +13,5 @@ Base: Testeo-Deploy. 328 integra alta económica con contrato y jornada, reutili
 La regularización bloquea el alta de nuevos esquemas comerciales legados y cambios paralelos del horario o vínculo del expediente integral. Las transiciones entre modalidades/horarios requieren un flujo posterior coordinado, no edición directa de la ficha.
 
 331: generaliza incidencias por trabajador reutilizando políticas, expediente diario y eventos anteriores. Mantiene compatibilidad de consultas comerciales, conserva el descuento oficial único y la observación de liquidaciones de asesores. La liquidación de no asesores se integrará en el siguiente bloque; no genera egresos ni descuentos por tardanza automáticamente.
+
+332: bonos fijos/extraordinarios y preliquidación/revisión quincenal del personal sin ficha comercial, en las mismas tablas de conceptos y liquidaciones. Los asesores continúan en el motor comercial existente. Se reserva cada concepto, se conserva snapshot y se observa ante cambios de asistencia. La aprobación/desembolso de liquidaciones generales se bloquea hasta la integración financiera; no es nómina legal. No desplegar por separado.
