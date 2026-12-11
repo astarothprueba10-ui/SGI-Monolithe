@@ -4,7 +4,13 @@ ALTER TABLE sgi_asesores_privado.marcaciones_asistencia ALTER COLUMN id_asesor D
 UPDATE sgi_asesores_privado.marcaciones_asistencia m SET id_trabajador=c.id_trabajador FROM sgi_asesores_privado.condiciones_laborales c WHERE c.id_condicion=m.id_condicion;
 ALTER TABLE sgi_asesores_privado.marcaciones_asistencia ALTER COLUMN id_trabajador SET NOT NULL, ADD CONSTRAINT marcaciones_trabajador_dia_tipo_unico UNIQUE(id_trabajador,fecha,tipo);
 ALTER TABLE sgi_asesores_privado.asistencias ALTER COLUMN id_asesor DROP NOT NULL, ADD COLUMN id_trabajador bigint REFERENCES public.rrhh_trabajadores(id_trabajador);
+-- Backfill exclusivamente de identidad bajo el bloqueo DDL de esta transacción.
+-- No modificar el estado, importes ni snapshots de asistencia histórica.
+ALTER TABLE sgi_asesores_privado.asistencias DISABLE TRIGGER trg_guard_asistencia_cerrada;
+ALTER TABLE sgi_asesores_privado.asistencias DISABLE TRIGGER trg_liq_asistencia;
 UPDATE sgi_asesores_privado.asistencias a SET id_trabajador=c.id_trabajador FROM sgi_asesores_privado.condiciones_laborales c WHERE c.id_condicion=a.id_condicion;
+ALTER TABLE sgi_asesores_privado.asistencias ENABLE TRIGGER trg_guard_asistencia_cerrada;
+ALTER TABLE sgi_asesores_privado.asistencias ENABLE TRIGGER trg_liq_asistencia;
 ALTER TABLE sgi_asesores_privado.asistencias ALTER COLUMN id_trabajador SET NOT NULL, ADD CONSTRAINT asistencias_trabajador_dia_unico UNIQUE(id_trabajador,fecha);
 CREATE FUNCTION sgi_asesores_privado.identidad_marcacion_rrhh() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE c sgi_asesores_privado.condiciones_laborales%ROWTYPE;

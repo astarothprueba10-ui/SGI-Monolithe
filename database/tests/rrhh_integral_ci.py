@@ -1,0 +1,36 @@
+"""Ejecuta 328/329 contra un esquema local sintético, nunca Supabase."""
+import os
+import subprocess
+from asesores_finanzas_ci import ROOT, source, function
+
+if os.environ.get("PGDATABASE") != "monolithe_rrhh_integral_ci" or os.environ.get("PGHOST") not in {"localhost", "127.0.0.1"}:
+    raise RuntimeError("Solo base desechable local")
+
+def block(n, start, end):
+    s = source(n)
+    return s[s.index(start):s.index(end, s.index(start))]
+
+parts = [
+    (ROOT / "tests/fixtures/rrhh_integral_fixture.sql").read_text(),
+    block(283, "CREATE SCHEMA IF NOT EXISTS sgi_asesores_privado", "INSERT INTO public.seg_permisos"),
+    block(284, "ALTER TABLE sgi_asesores_privado.condiciones_laborales ADD COLUMN", "CREATE OR REPLACE FUNCTION public.sp_asesores_fundamentos_listar_v1"),
+    block(289, "CREATE TABLE sgi_asesores_privado.jornadas", "CREATE OR REPLACE FUNCTION public.sp_asesores_jornada_v1"),
+    block(290, "CREATE TABLE sgi_asesores_privado.bonos", "CREATE OR REPLACE FUNCTION sgi_asesores_privado.fin_quincena"),
+    block(296, "CREATE TABLE sgi_asesores_privado.sedes_asistencia", "CREATE FUNCTION sgi_asesores_privado.distancia_asistencia"),
+    function(296, "sgi_asesores_privado.distancia_asistencia"),
+    function(296, "sgi_asesores_privado.validar_gps"),
+    block(297, "CREATE TABLE sgi_asesores_privado.marcaciones_validaciones", "CREATE FUNCTION public.sp_asesores_validar_marcaciones_v1"),
+    block(298, "ALTER TABLE sgi_asesores_privado.jornadas", "CREATE FUNCTION public.sp_asesores_jornada_v2"),
+    block(299, "ALTER TABLE sgi_asesores_privado.jornadas", "CREATE OR REPLACE FUNCTION public.sp_asesores_jornada_v2"),
+    block(324, "CREATE SCHEMA rrhh_contratos_privado", "ALTER TABLE public.rrhh_trabajadores ADD COLUMN"),
+    block(324, "CREATE TABLE rrhh_contratos_privado.contratos", "CREATE FUNCTION rrhh_contratos_privado.validar("),
+    (ROOT / "tests/fixtures/rrhh_integral_adapters.sql").read_text(),
+    function(285, "sgi_asesores_privado.previsualizar"),
+    function(290, "sgi_asesores_privado.fin_quincena"),
+    function(290, "sgi_asesores_privado.periodo_valido"),
+    function(291, "sgi_asesores_privado.preliquidar"),
+    source(328),
+    source(329),
+    (ROOT / "tests/rrhh_integral_cases.sql").read_text(),
+]
+subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)
