@@ -25,6 +25,25 @@ public class IncidenciasController {
  public record Politica(@NotNull LocalDate desde,@NotNull @Min(0) @Max(120) Integer tolerancia,@NotNull @Min(1) @Max(30) Integer plazo,@NotBlank @Size(min=20,max=500) String motivo){}
  public record Decision(@NotNull @Positive Long idAsesor,@NotNull LocalDate fecha,@NotNull @Min(0) Integer version,@NotBlank @Pattern(regexp="SIN_AJUSTE|FALTA_INJUSTIFICADA") String decision,@NotBlank @Size(min=20,max=500) String motivo){}
  public record Solicitud(@Positive Long idAsesor,@NotNull LocalDate fecha,@NotBlank @Size(max=40) String tipo,@NotBlank @Size(min=10,max=500) String motivo){}
+ public record DecisionTrabajador(@NotNull @Positive Long idTrabajador,@NotNull LocalDate fecha,@NotNull @Min(0) Integer version,@NotBlank @Pattern(regexp="SIN_AJUSTE|FALTA_INJUSTIFICADA") String decision,@NotBlank @Size(min=20,max=500) String motivo){}
+ public record SolicitudTrabajador(@Positive Long idTrabajador,@NotNull LocalDate fecha,@NotBlank @Size(max=40) String tipo,@NotBlank @Size(min=10,max=500) String motivo){}
+ @GetMapping("/rrhh")
+ @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+ public ResponseEntity<JsonNode> listarTrabajadores(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta){return listaTrabajadores(jwt,desde,hasta,false);}
+ @GetMapping("/rrhh/mias")
+ @PreAuthorize("hasAuthority('hr.attendance_self')")
+ public ResponseEntity<JsonNode> miasTrabajador(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta){return listaTrabajadores(jwt,desde,hasta,true);}
+ private ResponseEntity<JsonNode> listaTrabajadores(Jwt jwt,LocalDate desde,LocalDate hasta,boolean propia){return sql("SELECT public.sp_rrhh_incidencias_listar_v1(?::bigint,?::date,?::date,?::boolean)::text",AsesoresFundamentosController.actor(jwt),desde,hasta,propia);}
+ @PostMapping("/rrhh/solicitar")
+ @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+ public ResponseEntity<JsonNode> solicitarTrabajador(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SolicitudTrabajador r){if(r.idTrabajador()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione trabajador.");return solicitudTrabajador(jwt,r,false);}
+ @PostMapping("/rrhh/mias/solicitar")
+ @PreAuthorize("hasAuthority('hr.attendance_self')")
+ public ResponseEntity<JsonNode> solicitarMiaTrabajador(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SolicitudTrabajador r){return solicitudTrabajador(jwt,r,true);}
+ private ResponseEntity<JsonNode> solicitudTrabajador(Jwt jwt,SolicitudTrabajador r,boolean propia){return sql("SELECT public.sp_rrhh_incidencia_solicitar_v1(?::bigint,?::bigint,?::date,?::text,?::text,?::boolean)::text",AsesoresFundamentosController.actor(jwt),propia?null:r.idTrabajador(),r.fecha(),r.tipo(),r.motivo(),propia);}
+ @PostMapping("/rrhh/decidir")
+ @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+ public ResponseEntity<JsonNode> decidirTrabajador(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionTrabajador r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){mfa.exigir(jwt,0,"ASESOR_INCIDENCIA_DECIDIR",r,token);return sql("SELECT public.sp_rrhh_incidencia_decidir_v1(?::bigint,?::bigint,?::date,?::integer,?::text,?::text)::text",AsesoresFundamentosController.actor(jwt),r.idTrabajador(),r.fecha(),r.version(),r.decision(),r.motivo());}
  @GetMapping
  @PreAuthorize("hasAuthority('advisors.labor_configure')")
  public ResponseEntity<JsonNode> listar(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate desde,@RequestParam LocalDate hasta){return lista(jwt,desde,hasta,false);}

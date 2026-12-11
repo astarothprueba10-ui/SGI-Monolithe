@@ -10,6 +10,7 @@ import {useAuth} from '../contexts/AuthContext';
 import {diaLima,rutaMarcaciones} from './MiAsistencia';
 import {credencialTerminal} from '../utils/terminalAsistencia';
 import {Tabs} from '../components/ui/Tabs';
+import {IncidenciasLaboralesPanel} from '../components/advisors/IncidenciasLaboralesPanel';
 import {AsistenciaAsesoresPanel} from '../components/advisors/AsistenciaAsesoresPanel';
 import {puedeGestionarHorarios} from '../utils/asistenciaNavigation';
 import type {Terminal} from '../components/advisors/TerminalesAsistencia';
@@ -26,11 +27,12 @@ export function ControlAsistencia(){
  const {can,user}=useAuth();
  const [params,setParams]=useSearchParams();
  const horarios=puedeGestionarHorarios(user.roles,can('advisors.labor_configure'));
- const tab=horarios&&params.get('tab')==='horarios'?'horarios':'control';
+ const solicitado=params.get('tab');
+ const tab=horarios&&(solicitado==='horarios'||solicitado==='incidencias')?solicitado:'control';
  return <div className="space-y-4">
-  <PageHeader title="Control de asistencia" description="Emisión del QR presencial y gestión de jornadas de los asesores."/>
-  {horarios&&<Tabs active={tab} onChange={id=>{if(id==='horarios'||id==='control')setParams(id==='horarios'?{tab:'horarios'}:{},{replace:true});}} items={[{id:'control',label:'Control de asistencia'},{id:'horarios',label:'Horarios y asistencia'}]}/>}
-  {tab==='horarios'&&horarios?<AsistenciaAsesoresPanel/>:<PantallaQrAsistencia configuracion={horarios}/>}
+  <PageHeader title="Control de asistencia" description="Emisión del QR presencial y gestión de jornadas e incidencias del personal."/>
+  {horarios&&<Tabs active={tab} onChange={id=>{if(id==='horarios'||id==='incidencias'||id==='control')setParams(id==='control'?{}:{tab:id},{replace:true});}} items={[{id:'control',label:'Control de asistencia'},{id:'horarios',label:'Horarios y asistencia'},{id:'incidencias',label:'Incidencias laborales'}]}/>}
+  {tab==='horarios'&&horarios?<AsistenciaAsesoresPanel/>:tab==='incidencias'&&horarios?<IncidenciasLaboralesPanel permitePolitica={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')}/>:<PantallaQrAsistencia configuracion={horarios}/>}
  </div>;
 }
 
@@ -83,12 +85,12 @@ function PantallaQrAsistencia({configuracion}:{configuracion:boolean}){
      {oficina&&<div className="rounded-xl bg-brand-50 p-3 text-sm"><p className="font-semibold text-brand-900">{oficina.nombre}</p><p className="mt-1 text-xs text-brand-600">Radio de marcación: {oficina.radio} m · precisión máxima: {oficina.precision_max} m</p></div>}
      <Button className="w-full" icon={QrCode} variant={activo?'danger':'primary'} disabled={!activo&&!listo} onClick={iniciar}>{activo?'Detener pantalla QR':'Iniciar pantalla QR'}</Button>
      {!activo&&<p role="status" className="text-xs text-brand-600">{cargando?'Consultando sedes…':!oficina?'Selecciona una sede activa.':!disponibles.length?'Este navegador no está autorizado para esta sede en el dominio actual. Si lo autorizaste en localhost u otro dominio, solicita a Gerencia una nueva autorización.':!terminal?'Selecciona uno de los terminales autorizados.':'Mantén esta pantalla abierta en la oficina. El QR se renueva automáticamente.'}</p>}
-     <div className="flex items-start gap-2 rounded-lg border border-accent-300 bg-accent-100/60 p-3 text-xs text-brand-900"><ShieldCheck className="h-5 w-5 shrink-0 text-accent-600"/><p>El GPS se solicita únicamente al asesor. La emisión requiere una sesión administrativa vigente y un terminal autorizado; se detiene al cerrar o expirar la sesión.</p></div>
+     <div className="flex items-start gap-2 rounded-lg border border-accent-300 bg-accent-100/60 p-3 text-xs text-brand-900"><ShieldCheck className="h-5 w-5 shrink-0 text-accent-600"/><p>El GPS se solicita únicamente al trabajador. La emisión requiere una sesión administrativa vigente y un terminal autorizado; se detiene al cerrar o expirar la sesión.</p></div>
      {/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)&&<p className="rounded-lg bg-accent-100 p-3 text-xs text-brand-900">Estás en localhost. Para escanear desde otro teléfono, abre el Backoffice desde una dirección HTTPS privada accesible para ambos dispositivos.</p>}
     </div>
     <div className={(ampliado?'fixed inset-0 z-50 overflow-auto ':'relative min-h-72 rounded-xl ')+'flex flex-col items-center justify-center bg-brand-900 p-5 text-center text-white'}>
      {activo&&<button type="button" onClick={()=>setAmpliado(v=>!v)} className="absolute right-4 top-4 rounded-lg border border-brand-500 p-2 text-accent-300 hover:bg-brand-800" aria-label={ampliado?'Salir de pantalla ampliada':'Ampliar pantalla QR'}>{ampliado?<Minimize2 className="h-5 w-5"/>:<Maximize2 className="h-5 w-5"/>}</button>}
-     {activo&&qr&&segundos>0?<><p className="mb-3 text-lg font-semibold text-accent-300">{qr.sede}</p><ImagenQr codigo={qr.codigo}/><p className="mt-3 rounded-full bg-accent-100 px-3 py-1 text-sm font-semibold text-brand-900">Vence en {segundos} s</p><p className="mt-2 text-xs text-brand-200">Inicia sesión como asesor en el teléfono y escanea desde su cámara.</p></>:<><QrCode className="h-16 w-16 text-accent-300"/><p className="mt-3 font-semibold">{activo?'Preparando QR…':'QR aún no iniciado'}</p><p className="mt-1 text-xs text-brand-200">{activo?'Autorizando emisión del terminal.':'Se mostrará aquí cuando inicies la emisión.'}</p></>}
+     {activo&&qr&&segundos>0?<><p className="mb-3 text-lg font-semibold text-accent-300">{qr.sede}</p><ImagenQr codigo={qr.codigo}/><p className="mt-3 rounded-full bg-accent-100 px-3 py-1 text-sm font-semibold text-brand-900">Vence en {segundos} s</p><p className="mt-2 text-xs text-brand-200">Inicia sesión como trabajador en el teléfono y escanea desde su cámara.</p></>:<><QrCode className="h-16 w-16 text-accent-300"/><p className="mt-3 font-semibold">{activo?'Preparando QR…':'QR aún no iniciado'}</p><p className="mt-1 text-xs text-brand-200">{activo?'Autorizando emisión del terminal.':'Se mostrará aquí cuando inicies la emisión.'}</p></>}
      {ampliado&&<Button className="mt-4" onClick={iniciar} variant="danger">Detener emisión</Button>}
     </div>
    </div>
