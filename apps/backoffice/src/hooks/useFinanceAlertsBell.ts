@@ -135,7 +135,7 @@ export function useFinanceAlertsBell() {
         const urgente=s.categoriaMotivo==='MORA_TRES_CUOTAS';
         unique.set('anulacion:'+s.idSolicitud+':'+s.version+':'+paso,{
           id:'anulacion:'+s.idSolicitud+':'+s.version+':'+paso,title,description:codigo+' · '+s.codigoOperacion+' · '+description,
-          timestamp:Date.parse(s.fechaEjecucion??s.fechaDecision??''),time:'Expediente activo',module:'annulments',to:'/anulaciones?expediente='+s.idSolicitud,
+          timestamp:Date.parse(s.fechaEjecucion??s.fechaDecision??s.fechaSolicitud),time:new Date(s.fechaEjecucion??s.fechaDecision??s.fechaSolicitud).toLocaleString('es-PE',{timeZone:'America/Lima'}),module:'annulments',to:'/anulaciones?expediente='+s.idSolicitud,
           importance:urgente?'Urgente':importance,tone:urgente?'danger':importance==='Acción requerida'?'warning':'info'
         });
       }

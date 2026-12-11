@@ -159,7 +159,450 @@ BEGIN
  IF persona IS NULL OR NOT (sgi_avisos_privado.permiso(p_actor,'crm.view') OR sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'finance.view') OR sgi_avisos_privado.permiso(p_actor,'financing.view') OR sgi_avisos_privado.permiso(p_actor,'advisors.view') OR sgi_avisos_privado.permiso(p_actor,'annulments.view')) THEN RAISE EXCEPTION 'DENEGADO|Sin acceso a avisos.'; END IF;
  IF sgi_avisos_privado.permiso(p_actor,'sales.view') OR (sgi_avisos_privado.permiso(p_actor,'finance.view') AND sgi_avisos_privado.permiso(p_actor,'finance.edit')) THEN legado:=public.sp_crm_avisos_comerciales_legado_v1(p_actor)->'items'; END IF;
  SELECT coalesce(jsonb_agg(x ORDER BY x->>'fecha' DESC,x->>'id'),'[]') INTO eventos FROM (
-  SELECT jsonb_build_object('id','evento:'||n.id_notificacion,'titulo',n.titulo,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  SELECT jsonb_build_object('id',CASE
+    WHEN n.referencia_id ~ '^voucher:[0-9]+:PENDIENTE,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ -- Preferir ruta contextual del aviso legado cuando coincide su identidad.
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fecha' DESC,x->>'id'),'[]') INTO eventos
+ FROM (SELECT DISTINCT ON (j.x->>'id') j.x FROM jsonb_array_elements(coalesce(legado,'[]')||eventos) WITH ORDINALITY j(x,orden)
+ ORDER BY j.x->>'id',j.orden) q;
+ RETURN jsonb_build_object('items',eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id',CASE WHEN n.referencia_id ~ '^voucher:[0-9]+:RECHAZADO,'titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items
+ FROM (SELECT DISTINCT ON (j.x->>'id',j.x->>'tipo') j.x FROM jsonb_array_elements(coalesce(base->'items','[]')||items) WITH ORDINALITY j(x,orden)
+ ORDER BY j.x->>'id',j.x->>'tipo',j.orden) q;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'pago-cliente:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id ~ '^voucher:[0-9]+:RECHAZADO,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ RETURN jsonb_build_object('items',legado||eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id','EVENTO:'||n.id_notificacion,'tipo','EVENTO_FINANCIERO','nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'cuota-rechazada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-venta:%' THEN 'venta-observada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-sep:%' THEN 'sep-observada:'||split_part(n.referencia_id,':',2)
+    ELSE 'evento:'||n.id_notificacion END,'titulo',n.titulo,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ RETURN jsonb_build_object('items',legado||eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id','EVENTO:'||n.id_notificacion,'tipo','EVENTO_FINANCIERO','nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'VOUCHER:'||split_part(n.referencia_id,':',2) WHEN n.referencia_id LIKE 'observacion-voucher:%' THEN 'VOUCHER_OBSERVACION:'||split_part(n.referencia_id,':',2) ELSE 'EVENTO:'||n.id_notificacion END,'tipo',CASE WHEN n.referencia_id ~ '^voucher:[0-9]+:RECHAZADO,'titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'pago-cliente:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id ~ '^voucher:[0-9]+:RECHAZADO,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ RETURN jsonb_build_object('items',legado||eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id','EVENTO:'||n.id_notificacion,'tipo','EVENTO_FINANCIERO','nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'cuota-rechazada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-venta:%' THEN 'venta-observada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-sep:%' THEN 'sep-observada:'||split_part(n.referencia_id,':',2)
+    ELSE 'evento:'||n.id_notificacion END,'titulo',n.titulo,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ RETURN jsonb_build_object('items',legado||eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id','EVENTO:'||n.id_notificacion,'tipo','EVENTO_FINANCIERO','nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'VOUCHER_RECHAZADO' WHEN n.referencia_id LIKE 'observacion-voucher:%' THEN 'VOUCHER_PENDIENTE' ELSE 'EVENTO_FINANCIERO' END,'nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'pago-cliente:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id ~ '^voucher:[0-9]+:RECHAZADO,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
+   AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
+ ) q;
+ RETURN jsonb_build_object('items',legado||eventos);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_crm_avisos_comerciales_v1(bigint) TO sigi_app_user,sgi_backend_user;
+
+-- El portal mantiene sus controles de titularidad; los nuevos avisos solo pertenecen a la persona autenticada.
+ALTER FUNCTION public.sp_portal_cliente_alertas_v1(bigint) RENAME TO sp_portal_cliente_alertas_legado_v1;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_legado_v1(bigint) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_portal_cliente_alertas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE base jsonb; persona bigint; items jsonb;
+BEGIN
+ base:=public.sp_portal_cliente_alertas_legado_v1(p_actor);
+ persona:=sgi_avisos_privado.persona_activa(p_actor);
+ SELECT coalesce(jsonb_agg(x ORDER BY x->>'fechaEvento' DESC,x->>'id'),'[]') INTO items FROM (
+  SELECT jsonb_build_object('id','EVENTO:'||n.id_notificacion,'tipo','EVENTO_FINANCIERO','nivel','info','titulo',n.titulo,'detalle',n.mensaje,'ruta','/portal/pagos','accion','Consultar pagos','fechaEvento',n.fecha_generacion) x
+  FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_PORTAL' AND n.activo AND n.fecha_expiracion>now()
+  ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 200
+ ) q;
+ items:=coalesce(base->'items','[]')||items;
+ RETURN base||jsonb_build_object('items',items,'total',jsonb_array_length(items));
+END $$;
+REVOKE ALL ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_portal_cliente_alertas_v1(bigint) TO sigi_app_user,sgi_backend_user,service_role;
+
+-- Persistir lecturas por usuario, incluyendo alertas dinámicas que no tienen fila de not_notificaciones.
+CREATE TABLE sgi_avisos_privado.lecturas(
+ id_usuario bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
+ clave text NOT NULL CHECK(clave ~ '^[A-Za-z0-9_:-]{1,150}$'), leida_en timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(id_usuario,clave)
+);
+ALTER TABLE sgi_avisos_privado.lecturas ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sgi_avisos_privado.lecturas FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+CREATE FUNCTION public.sp_backoffice_avisos_lecturas_v1(p_actor bigint) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ RETURN jsonb_build_object('ids',coalesce((SELECT jsonb_agg(clave ORDER BY leida_en,clave) FROM (SELECT clave,leida_en FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave LIMIT 10000) q),'[]'));
+END $$;
+CREATE FUNCTION public.sp_backoffice_avisos_marcar_v1(p_actor bigint,p_ids jsonb) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF sgi_avisos_privado.persona_activa(p_actor) IS NULL THEN RAISE EXCEPTION 'DENEGADO|Usuario inactivo.'; END IF;
+ IF jsonb_typeof(p_ids) IS DISTINCT FROM 'array' OR jsonb_array_length(p_ids)>500 OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_ids) s WHERE s IS NULL OR s !~ '^[A-Za-z0-9_:-]{1,150}$') THEN RAISE EXCEPTION 'DATOS_INVALIDOS|Claves de avisos inválidas.'; END IF;
+ PERFORM 1 FROM public.seg_usuarios WHERE id_usuario=p_actor FOR UPDATE;
+ INSERT INTO sgi_avisos_privado.lecturas(id_usuario,clave) SELECT DISTINCT p_actor,s FROM jsonb_array_elements_text(p_ids) s ON CONFLICT DO NOTHING;
+ DELETE FROM sgi_avisos_privado.lecturas l WHERE l.id_usuario=p_actor AND l.clave IN (SELECT clave FROM sgi_avisos_privado.lecturas WHERE id_usuario=p_actor ORDER BY leida_en DESC,clave OFFSET 10000);
+ RETURN jsonb_build_object('ok',true);
+END $$;
+REVOKE ALL ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.sp_backoffice_avisos_lecturas_v1(bigint),public.sp_backoffice_avisos_marcar_v1(bigint,jsonb) TO sigi_app_user,sgi_backend_user;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA sgi_avisos_privado FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+COMMIT;
+ THEN 'cuota-rechazada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-venta:%' THEN 'venta-observada:'||split_part(n.referencia_id,':',2)
+    WHEN n.referencia_id LIKE 'observacion-sep:%' THEN 'sep-observada:'||split_part(n.referencia_id,':',2)
+    ELSE 'evento:'||n.id_notificacion END,'titulo',n.titulo,'mensaje',n.mensaje,'fecha',n.fecha_generacion,'ruta',n.url_destino) x
   FROM public.not_notificaciones n WHERE n.id_persona=persona AND n.referencia_modulo='AVISOS_BACKOFFICE' AND n.activo AND n.fecha_expiracion>now()
    AND CASE WHEN n.url_destino='/finanzas' THEN sgi_avisos_privado.permiso(p_actor,'finance.view') WHEN n.url_destino='/crm?tab=retrocesos' THEN sgi_avisos_privado.permiso(p_actor,'crm.approve_stage_change') AND sgi_avisos_privado.permiso(p_actor,'crm.view') WHEN n.url_destino='/crm' THEN sgi_avisos_privado.permiso(p_actor,'crm.view') ELSE sgi_avisos_privado.permiso(p_actor,'sales.view') OR sgi_avisos_privado.permiso(p_actor,'crm.scope_all') END
   ORDER BY n.fecha_generacion DESC,n.id_notificacion DESC LIMIT 500
