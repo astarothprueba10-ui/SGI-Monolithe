@@ -43,7 +43,7 @@ function Editor({modo,asesor,datos,onGuardado,onCancelar}:{modo:Modo;asesor?:Ase
   e.preventDefault();if(guardando)return;setError('');setGuardando(true);
   try{
    const url=modo==='politica'?ruta+'/politicas':ruta+'/'+asesor?.id+(personal?'/personalizada':'/externo');
-   const body={idAsesor:modo==='politica'?null:asesor?.id,desde,tasaContado:personal&&usarGeneral?null:contado,tasaFinanciada:personal&&usarGeneral?null:financiada,motivo:motivo.trim(),...(personal?{usarGeneral}:{})};
+   const body={idAsesor:modo==='politica'?null:asesor?.id,desde,tasaContado:personal?(usarGeneral?null:Number(contado)):contado,tasaFinanciada:personal?(usarGeneral?null:Number(financiada)):financiada,motivo:motivo.trim(),...(personal?{usarGeneral}:{})};
    await commercialMutation(0,modo==='politica'?'ASESOR_POLITICA':'ASESOR_TASAS',url,'POST',body);onGuardado();
   }catch(e){setError(e instanceof Error?e.message:'No fue posible guardar.');}finally{setGuardando(false);}
  }

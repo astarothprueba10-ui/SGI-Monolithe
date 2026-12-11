@@ -105,8 +105,7 @@ BEGIN
      'participacion',fila.porcentaje_participacion,'tasa',tasa,'monto',valor,'origenRegla',origen_regla,
      'idPolitica',CASE WHEN origen_regla='POLITICA_GENERAL' THEN politica.id_politica END,
      'idCondicionLaboral',CASE WHEN fila.tipo='INTERNO' THEN laboral.id_condicion END,
-     'idTasaPersonalizada',CASE WHEN fila.tipo='INTERNO' AND origen_regla IN ('ASESOR_PERSONALIZADA','POLITICA_GENERAL') THEN personalizada.id END,
-     'idCondicionExterna',CASE WHEN fila.tipo='EXTERNO' THEN externa.id_condicion END));
+     'idCondicionExterna',CASE WHEN fila.tipo='EXTERNO' THEN externa.id_condicion END)||CASE WHEN fila.tipo='INTERNO' AND personalizada.id IS NOT NULL AND origen_regla IN ('ASESOR_PERSONALIZADA','POLITICA_GENERAL') THEN jsonb_build_object('idTasaPersonalizada',personalizada.id) ELSE '{}'::jsonb END);
  END LOOP;
  RETURN resultado||jsonb_build_object('items',items,'totalComision',(SELECT coalesce(sum((i->>'monto')::numeric),0) FROM jsonb_array_elements(items) i));
 END $function$;
