@@ -286,3 +286,37 @@ test('RRHH: incidencias de trabajador no asesor y evaluación con MFA sin escrit
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
  expect(writes).toBe(0);
 });
+
+
+test('RRHH: liquidación general con revisión MFA y sin aprobación financiera',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','advisors.view','advisors.labor_configure']}));
+ });
+ const datos={trabajadores:[{id:42,nombre:'Marketing de prueba'}],monedas:[{id:1,codigo:'PEN'}],bonos:[],liquidaciones:[]};
+ const huella='a'.repeat(64);const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones'),r=>r.fulfill({json:datos}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones/previsualizar'),r=>{
+  const q=new URL(r.request().url());expect(q.searchParams.get('idTrabajador')).toBe('42');expect(q.searchParams.has('idAsesor')).toBe(false);
+  return r.fulfill({json:{idTrabajador:42,periodo:q.searchParams.get('periodo'),hasta:'2026-11-15',idMoneda:1,items:[{tipo:'SUELDO',origen:77,idMoneda:1,importe:900,detalle:{desde:'2026-11-01',hasta:'2026-11-15',dias:15}}],sueldo:900,comisiones:0,bonos:0,descuentos:0,total:900,incidencias:[],huella,listo:true}});
+ });
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones/revisar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Remuneraciones',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/trabajadores?tab=liquidaciones');
+ await expect(page.getByRole('heading',{name:'Bonos y liquidaciones quincenales',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Trabajador',{exact:true})).toHaveValue('42');
+ await page.locator('input[type=month]').fill('2026-11');
+ await expect(page.getByLabel('Trabajador',{exact:true})).toHaveValue('42');
+ await page.getByRole('button',{name:'Calcular importe a pagar',exact:true}).click();
+ await expect(page.getByText('Cálculo preliminar · Marketing de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Aprobar con MFA',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Registrar revisión con MFA',exact:true}).click();
+ await page.getByLabel('Sustento',{exact:true}).fill('Revisión de remuneración de prueba automatizada');
+ await page.getByRole('checkbox',{name:'Confirmo que revisé los datos y autorizaciones aplicables.'}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LIQ_REVISAR',datos:{idTrabajador:42,huella}});
+ expect(writes).toBe(0);
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+});
