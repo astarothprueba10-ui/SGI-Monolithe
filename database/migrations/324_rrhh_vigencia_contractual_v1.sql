@@ -11,6 +11,7 @@ CREATE TABLE rrhh_contratos_privado.contratos (
  modalidad text NOT NULL CHECK(modalidad IN ('DETERMINADO','INDETERMINADO')),
  fecha_inicio date NOT NULL,
  fecha_fin date,
+ fecha_terminacion date,
  motivo text NOT NULL CHECK(length(btrim(motivo)) BETWEEN 1 AND 1000),
  id_usuario_registro bigint NOT NULL REFERENCES public.seg_usuarios(id_usuario),
  fecha_registro timestamptz NOT NULL DEFAULT now(),
@@ -41,7 +42,7 @@ CREATE FUNCTION rrhh_contratos_privado.vigente(p_trabajador bigint,p_dia date) R
  LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
  SELECT EXISTS(SELECT 1 FROM rrhh_contratos_privado.contratos c
  WHERE c.id_trabajador=p_trabajador AND c.fecha_inicio<=p_dia
- AND (c.fecha_fin IS NULL OR c.fecha_fin>=p_dia))
+ AND (c.fecha_fin IS NULL OR c.fecha_fin>=p_dia) AND (c.fecha_terminacion IS NULL OR c.fecha_terminacion>p_dia))
 $$;
 -- Mantiene la semántica anterior para clientes y expedientes históricos.
 -- Es invocada por login, refresh, activación/creación de cuentas y validación JWT.
@@ -119,10 +120,10 @@ CREATE FUNCTION rrhh_contratos_privado.resumen(p_id bigint) RETURNS jsonb
  'fechaInicio',c.fecha_inicio,'fechaFin',c.fecha_fin,'modalidad',c.modalidad,
  'fechaIngreso',t.fecha_ingreso,'accesoLaboral',public.fn_seguridad_acceso_laboral_permitido(t.id_persona),
  'siguienteInicio',(SELECT min(n.fecha_inicio) FROM rrhh_contratos_privado.contratos n
-   WHERE n.id_trabajador=t.id_trabajador AND n.fecha_inicio>rrhh_contratos_privado.hoy()))
+   WHERE n.id_trabajador=t.id_trabajador AND n.fecha_terminacion IS NULL AND n.fecha_inicio>rrhh_contratos_privado.hoy()))
  FROM public.rrhh_trabajadores t JOIN public.cfg_estados_trabajador et USING(id_estado_trabajador)
  LEFT JOIN LATERAL (
-  SELECT x.* FROM rrhh_contratos_privado.contratos x WHERE x.id_trabajador=t.id_trabajador
+  SELECT x.* FROM rrhh_contratos_privado.contratos x WHERE x.id_trabajador=t.id_trabajador AND x.fecha_terminacion IS NULL
   ORDER BY CASE WHEN x.fecha_inicio<=rrhh_contratos_privado.hoy() AND (x.fecha_fin IS NULL OR x.fecha_fin>=rrhh_contratos_privado.hoy()) THEN 0
    WHEN x.fecha_inicio<=rrhh_contratos_privado.hoy() THEN 1 ELSE 2 END,
    CASE WHEN x.fecha_inicio<=rrhh_contratos_privado.hoy() THEN x.fecha_inicio END DESC,
@@ -144,7 +145,7 @@ CREATE FUNCTION public.fn_rrhh_contratos_historial(p_actor bigint,p_id bigint) R
   IF r IS NULL THEN RAISE EXCEPTION 'CONTRATO_NO_ENCONTRADO'; END IF;
   RETURN jsonb_build_object('resumen',r,'contratos',(
    SELECT coalesce(jsonb_agg(jsonb_build_object('idContrato',c.id_contrato,'modalidad',c.modalidad,
-    'fechaInicio',c.fecha_inicio,'fechaFin',c.fecha_fin,'motivo',c.motivo,'idUsuarioRegistro',c.id_usuario_registro,'fechaRegistro',c.fecha_registro)
+    'fechaInicio',c.fecha_inicio,'fechaFin',c.fecha_fin,'fechaTerminacion',c.fecha_terminacion,'motivo',c.motivo,'idUsuarioRegistro',c.id_usuario_registro,'fechaRegistro',c.fecha_registro)
     ORDER BY c.fecha_inicio DESC),'[]'::jsonb) FROM rrhh_contratos_privado.contratos c WHERE c.id_trabajador=p_id));
  END $$;
 
@@ -170,6 +171,7 @@ CREATE FUNCTION rrhh_contratos_privado.reconciliar(p_id bigint) RETURNS void
     WHERE id_usuario=u.id_usuario RETURNING version_sesiones INTO v_version;
    UPDATE public.seg_sesiones SET fecha_revocacion=now(),motivo_revocacion='VIGENCIA_CONTRACTUAL'
     WHERE id_usuario=u.id_usuario AND fecha_revocacion IS NULL;
+   UPDATE public.seg_tokens_recuperacion SET fecha_uso=now() WHERE id_usuario=u.id_usuario AND fecha_uso IS NULL;
    INSERT INTO rrhh_contratos_privado.bloqueos(id_usuario,id_trabajador,version_bloqueo) VALUES(u.id_usuario,p_id,v_version)
     ON CONFLICT(id_usuario) WHERE fecha_resolucion IS NULL DO UPDATE SET version_bloqueo=excluded.version_bloqueo;
   ELSIF v_vigente AND b.id_bloqueo IS NOT NULL AND public.fn_seguridad_acceso_laboral_permitido(t.id_persona) THEN
@@ -178,6 +180,7 @@ CREATE FUNCTION rrhh_contratos_privado.reconciliar(p_id bigint) RETURNS void
     AND NOT EXISTS(SELECT 1 FROM public.seg_control_estados_laborales_usuario m WHERE m.id_usuario=u.id_usuario AND m.restriccion_laboral_activa)
     AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta<=now())
     AND NOT (u.requiere_cambio_password AND u.password_temporal_expira_en IS NOT NULL AND u.password_temporal_expira_en<=now())
+    AND (NOT EXISTS(SELECT 1 FROM public.seg_usuarios_roles ur JOIN public.seg_roles r USING(id_rol) WHERE ur.id_usuario=u.id_usuario AND ur.activo AND ur.fecha_revocacion IS NULL AND r.codigo='CLIENTE') OR public.fn_seguridad_cliente_contrato_aprobado_v1(t.id_persona))
     AND EXISTS(SELECT 1 FROM public.seg_usuarios_roles ur JOIN public.seg_roles r USING(id_rol) WHERE ur.id_usuario=u.id_usuario AND ur.activo AND ur.fecha_revocacion IS NULL AND r.activo)
    THEN
     UPDATE public.seg_usuarios SET id_estado_usuario=v_activo,version_sesiones=version_sesiones+1,fecha_actualizacion=now() WHERE id_usuario=u.id_usuario;
@@ -200,8 +203,8 @@ CREATE FUNCTION public.fn_rrhh_registrar_contrato(p_actor bigint,p_id bigint,p_m
   IF NOT coalesce(public.fn_rrhh_puede_cambiar_estado(p_actor,t.id_persona),false) THEN RAISE EXCEPTION 'CONTRATO_DENEGADO'; END IF;
   SELECT codigo INTO v_estado FROM public.cfg_estados_trabajador WHERE id_estado_trabajador=t.id_estado_trabajador;
   IF v_estado='CESADO' OR p_inicio<t.fecha_ingreso THEN RAISE EXCEPTION 'CONTRATO_DATOS_INVALIDOS'; END IF;
-  SELECT count(*)>0,max(fecha_fin) INTO v_hay,v_ultimo_fin FROM rrhh_contratos_privado.contratos WHERE id_trabajador=p_id;
-  IF EXISTS(SELECT 1 FROM rrhh_contratos_privado.contratos c WHERE c.id_trabajador=p_id
+  SELECT count(*)>0,max(fecha_fin) INTO v_hay,v_ultimo_fin FROM rrhh_contratos_privado.contratos WHERE id_trabajador=p_id AND fecha_terminacion IS NULL;
+  IF EXISTS(SELECT 1 FROM rrhh_contratos_privado.contratos c WHERE c.id_trabajador=p_id AND c.fecha_terminacion IS NULL
     AND (c.fecha_fin IS NULL OR c.fecha_fin>=p_inicio) AND (p_fin IS NULL OR c.fecha_inicio<=p_fin))
     OR (v_hay AND (v_ultimo_fin IS NULL OR p_inicio<=v_ultimo_fin)) THEN RAISE EXCEPTION 'CONTRATO_SOLAPADO'; END IF;
   v_vigente:=rrhh_contratos_privado.vigente(p_id,v_hoy);
@@ -254,9 +257,92 @@ BEGIN
  EXECUTE d;
 END $patch$;
 
+
+-- Un cese finaliza la vigencia del periodo activo y de los periodos futuros.
+-- Conserva sus fechas originales para auditoría y exige un contrato nuevo al reingresar.
+CREATE FUNCTION rrhh_contratos_privado.terminar_por_cese() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ BEGIN
+  IF NEW.id_estado_trabajador IS DISTINCT FROM OLD.id_estado_trabajador
+   AND EXISTS(SELECT 1 FROM public.cfg_estados_trabajador e WHERE e.id_estado_trabajador=NEW.id_estado_trabajador AND e.codigo='CESADO')
+  THEN
+   UPDATE rrhh_contratos_privado.contratos SET fecha_terminacion=coalesce(NEW.fecha_cese,rrhh_contratos_privado.hoy())
+    WHERE id_trabajador=NEW.id_trabajador AND fecha_terminacion IS NULL
+      AND (fecha_fin IS NULL OR fecha_fin>=coalesce(NEW.fecha_cese,rrhh_contratos_privado.hoy()));
+   UPDATE rrhh_contratos_privado.bloqueos SET fecha_resolucion=now(),resultado='CESE_LABORAL'
+    WHERE id_trabajador=NEW.id_trabajador AND fecha_resolucion IS NULL;
+  END IF;
+  RETURN NEW;
+ END $;
+CREATE TRIGGER trg_rrhh_contrato_terminar AFTER UPDATE OF id_estado_trabajador ON public.rrhh_trabajadores
+ FOR EACH ROW EXECUTE FUNCTION rrhh_contratos_privado.terminar_por_cese();
+
+-- Verifica que la sesión haya comenzado dentro de la cadena contractual continua vigente.
+-- Una renovación después de una interrupción no revive JWT ni refresh tokens anteriores,
+-- incluso si el job estuvo indisponible durante todo el intervalo.
+CREATE FUNCTION public.fn_rrhh_sesion_contractual_permitida(p_persona bigint,p_emitido timestamptz) RETURNS boolean
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ SELECT public.fn_seguridad_acceso_laboral_permitido(p_persona) AND NOT EXISTS(
+  SELECT 1 FROM public.rrhh_trabajadores t WHERE t.id_persona=p_persona AND t.requiere_vigencia_contractual
+  AND (p_emitido IS NULL OR p_emitido < coalesce((
+   SELECT max(c.fecha_inicio)::timestamp AT TIME ZONE 'America/Lima'
+   FROM rrhh_contratos_privado.contratos c
+   WHERE c.id_trabajador=t.id_trabajador AND c.fecha_inicio<=rrhh_contratos_privado.hoy()
+    AND c.fecha_terminacion IS NULL
+    AND NOT EXISTS(
+      SELECT 1 FROM rrhh_contratos_privado.contratos ant
+      WHERE ant.id_trabajador=t.id_trabajador AND ant.fecha_fin=c.fecha_inicio-1 AND ant.fecha_terminacion IS NULL)
+  ),'infinity'::timestamptz))
+ )
+$;
+CREATE FUNCTION public.fn_seguridad_token_vigente(p_usuario bigint,p_version bigint,p_emitido timestamptz) RETURNS boolean
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ SELECT public.fn_seguridad_token_vigente(p_usuario,p_version) AND coalesce((
+  SELECT public.fn_rrhh_sesion_contractual_permitida(u.id_persona,p_emitido)
+  FROM public.seg_usuarios u WHERE u.id_usuario=p_usuario),false)
+$;
+REVOKE ALL ON FUNCTION public.fn_rrhh_sesion_contractual_permitida(bigint,timestamptz),public.fn_seguridad_token_vigente(bigint,bigint,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_rrhh_sesion_contractual_permitida(bigint,timestamptz),public.fn_seguridad_token_vigente(bigint,bigint,timestamptz) TO sigi_app_user,sigi_cms_user,service_role;
+
+-- Alertas reales a responsables de RRHH, con deduplicación por periodo y umbral.
+INSERT INTO public.cfg_tipos_notificacion(codigo,nombre,descripcion,permite_preferencia)
+ VALUES('RRHH_VIGENCIA_CONTRACTUAL','Vigencia contractual','Avisos de vencimiento de contratos laborales',false)
+ ON CONFLICT(codigo) DO NOTHING;
+CREATE FUNCTION rrhh_contratos_privado.notificar() RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ DECLARE tipo integer; dia date:=rrhh_contratos_privado.hoy();
+ BEGIN
+  SELECT id_tipo_notificacion INTO tipo FROM public.cfg_tipos_notificacion WHERE codigo='RRHH_VIGENCIA_CONTRACTUAL' AND activo;
+  IF tipo IS NULL THEN RETURN; END IF;
+  INSERT INTO public.not_notificaciones(id_persona,id_tipo_notificacion,titulo,mensaje,url_destino,referencia_modulo,referencia_entidad,referencia_id,datos_contexto,clave_deduplicacion)
+  SELECT u.id_persona,tipo,
+   CASE WHEN c.fecha_fin<dia THEN 'Contrato laboral vencido' ELSE 'Contrato próximo a vencer' END,
+   'Trabajador '||t.codigo||': vencimiento '||to_char(c.fecha_fin,'DD/MM/YYYY')||
+   CASE WHEN c.fecha_fin<dia THEN '. Acceso laboral no permitido hasta regularizar o renovar.' ELSE '. Quedan '||(c.fecha_fin-dia)::text||' días.' END,
+   '/trabajadores','RRHH','CONTRATO_LABORAL',c.id_contrato::text,
+   jsonb_build_object('idTrabajador',t.id_trabajador,'idContrato',c.id_contrato,'fechaFin',c.fecha_fin,'dias',c.fecha_fin-dia),
+   'rrhh-contrato:'||c.id_contrato||':'||(c.fecha_fin-dia)||':'||u.id_persona
+  FROM rrhh_contratos_privado.contratos c
+  JOIN public.rrhh_trabajadores t USING(id_trabajador)
+  JOIN public.cfg_estados_trabajador et USING(id_estado_trabajador)
+  CROSS JOIN public.seg_usuarios u
+  JOIN public.cfg_estados_usuario eu ON eu.id_estado_usuario=u.id_estado_usuario
+  WHERE t.requiere_vigencia_contractual AND et.codigo<>'CESADO' AND c.fecha_terminacion IS NULL
+   AND c.fecha_fin-dia IN (30,15,7,1,-1)
+   AND NOT rrhh_contratos_privado.vigente(t.id_trabajador,c.fecha_fin+1)
+   AND (c.fecha_fin>=dia OR NOT rrhh_contratos_privado.vigente(t.id_trabajador,dia))
+   AND eu.codigo='ACTIVO' AND eu.activo AND eu.permite_acceso
+   AND public.fn_seguridad_acceso_laboral_permitido(u.id_persona)
+   AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,'hr.view')
+   AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,'hr.edit')
+   AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,'hr.manage_all')
+  ON CONFLICT(clave_deduplicacion) DO NOTHING;
+ END $;
+
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA rrhh_contratos_privado FROM PUBLIC,anon,authenticated,sigi_app_user;
 REVOKE ALL ON FUNCTION public.fn_rrhh_contratos_resumen(bigint),public.fn_rrhh_contratos_historial(bigint,bigint),public.fn_rrhh_registrar_contrato(bigint,bigint,text,date,date,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_rrhh_contratos_resumen(bigint),public.fn_rrhh_contratos_historial(bigint,bigint),public.fn_rrhh_registrar_contrato(bigint,bigint,text,date,date,text) TO sigi_app_user;
 -- Supabase pg_cron ya procesa las suspensiones laborales. Este job es independiente.
 SELECT cron.schedule('rrhh-vigencia-contractual','* * * * *','SELECT rrhh_contratos_privado.procesar();');
+SELECT cron.schedule('rrhh-avisos-contractuales','*/15 * * * *','SELECT rrhh_contratos_privado.notificar();');
 COMMIT;

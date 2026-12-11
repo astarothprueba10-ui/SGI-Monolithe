@@ -1,7 +1,7 @@
 export type ContractMode='DETERMINADO'|'INDETERMINADO';
 export type ContractState='PENDIENTE_REGULARIZACION'|'SIN_CONTRATO'|'PENDIENTE_INICIO'|'VIGENTE'|'POR_VENCER'|'VENCIDO'|'INDETERMINADO'|'TERMINADO';
 export interface ContractSummary {idTrabajador:number;idPersona:number;estado:ContractState;fechaInicio:string|null;fechaFin:string|null;modalidad:ContractMode|null;fechaIngreso:string;accesoLaboral:boolean;siguienteInicio:string|null}
-export interface ContractPeriod {idContrato:number;modalidad:ContractMode;fechaInicio:string;fechaFin:string|null;motivo:string;idUsuarioRegistro:number;fechaRegistro:string}
+export interface ContractPeriod {idContrato:number;modalidad:ContractMode;fechaInicio:string;fechaFin:string|null;fechaTerminacion:string|null;motivo:string;idUsuarioRegistro:number;fechaRegistro:string}
 export interface ContractHistory {resumen:ContractSummary;contratos:ContractPeriod[]}
 export interface ContractInput {modalidad:ContractMode;fechaInicio:string;fechaFin:string|null;motivo:string}
 export const contractLabels:Record<ContractState,string>={PENDIENTE_REGULARIZACION:'Pendiente de regularización',SIN_CONTRATO:'Sin contrato',PENDIENTE_INICIO:'Pendiente de inicio',VIGENTE:'Vigente',POR_VENCER:'Por vencer',VENCIDO:'Vencido',INDETERMINADO:'Indeterminado',TERMINADO:'Terminado'};
