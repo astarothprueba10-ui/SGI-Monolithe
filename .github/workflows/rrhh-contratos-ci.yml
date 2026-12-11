@@ -1,0 +1,55 @@
+name: RRHH - vigencia contractual
+on:
+  push:
+    branches: [gestion-contratos-laborales]
+  pull_request:
+    paths:
+      - 'database/migrations/324_rrhh_vigencia_contractual_v1.sql'
+      - 'database/migrations/325_rrhh_cierre_regularizacion.sql'
+      - 'database/tests/rrhh_cierre_regularizacion_test.sql'
+      - 'database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql'
+      - 'database/tests/rrhh_vigencia_contractual_pg_test.sql'
+      - 'database/tests/fixtures/rrhh_vigencia_contractual_fixture.sql'
+      - 'apps/backoffice/src/components/Workers/**'
+      - 'services/auth-service/**'
+      - '.github/workflows/rrhh-contratos-ci.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: rrhh_contratos_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rrhh_contratos_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      PGDATABASE: rrhh_contratos_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/fixtures/rrhh_vigencia_contractual_fixture.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/migrations/324_rrhh_vigencia_contractual_v1.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_vigencia_contractual_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/migrations/325_rrhh_cierre_regularizacion.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_cierre_regularizacion_test.sql
+  frontend-contract-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types --test apps/backoffice/tests/workerContractPolicy.test.mjs

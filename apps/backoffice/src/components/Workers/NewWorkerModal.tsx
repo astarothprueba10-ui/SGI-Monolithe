@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Modal } from '../ui/Modal';
+import {ContractFields,contractEnd,emptyContract} from './ContractFields';
+import {validateContract} from './contractPolicy';
 import { Input, Select, FieldLabel } from '../ui/Field';
 import { Button } from '../ui/Button';
 import { coreService } from '../../services/coreService';
@@ -145,6 +147,7 @@ export function NewWorkerModal({
   const [errorCatalogos, setErrorCatalogos] = useState<string | null>(null);
 
   const [form, setForm] = useState<FormState>(estadoInicial());
+  const [contract,setContract]=useState(emptyContract);
   const [errores, setErrores] = useState<FormErrors>({});
   const [touched, setTouched] = useState<TouchedFields>({});
   const [submitting, setSubmitting] = useState(false);
@@ -190,6 +193,7 @@ export function NewWorkerModal({
   // Limpiar formulario al cerrar
   useEffect(() => {
     if (!open) {
+      setContract(emptyContract());
       setForm(estadoInicial());
       setErrores({});
       setTouched({});
@@ -337,6 +341,7 @@ export function NewWorkerModal({
         provincia: form.provincia.trim(),
         distrito: form.distrito.trim()
       },
+      contratoLaboral:{modalidad:contract.modalidad,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},
       informacionLaboral: {
         idCargo: Number(form.idCargo),
         idHorario: form.idHorario ? Number(form.idHorario) : null,
@@ -383,6 +388,9 @@ export function NewWorkerModal({
       return;
     }
 
+    if(!contract.modalidad){toast.error('Selecciona la modalidad contractual.');return;}
+    const contractError=validateContract({modalidad:contract.modalidad,fechaInicio:form.fechaIngreso,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},form.fechaIngreso,getPeruTodayDateString());
+    if(contractError){toast.error(contractError);return;}
     setSubmitting(true);
     try {
       await coreService.createWorker(construirPayloadTrabajador());
@@ -982,6 +990,7 @@ export function NewWorkerModal({
                 <FieldError mensaje={errores.fechaIngreso} />
               </div>
 
+              <div className="sm:col-span-2"><ContractFields value={contract} onChange={setContract} start={form.fechaIngreso} today={hoy} busy={submitting} initial/></div>
               {/* Observaciones — 2 columnas */}
               <div className="sm:col-span-2">
                 <FieldLabel htmlFor="observaciones">Observaciones</FieldLabel>

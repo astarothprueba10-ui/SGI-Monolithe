@@ -10,7 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public class JwtSessionVersionValidator implements OAuth2TokenValidator<Jwt> {
 
     private static final String SQL_TOKEN_VIGENTE =
-            "SELECT public.fn_seguridad_token_vigente(?, ?)";
+            "SELECT public.fn_seguridad_token_vigente(?, ?, ?)";
 
     private static final OAuth2Error ERROR_TOKEN_INVALIDO =
             new OAuth2Error(
@@ -29,11 +29,11 @@ public class JwtSessionVersionValidator implements OAuth2TokenValidator<Jwt> {
         Long idUsuario = extraerIdUsuario(jwt);
         Long sessionVersion = extraerSessionVersion(jwt);
 
-        if (idUsuario == null || sessionVersion == null) {
+        if (idUsuario == null || sessionVersion == null || jwt.getIssuedAt() == null) {
             return OAuth2TokenValidatorResult.failure(ERROR_TOKEN_INVALIDO);
         }
 
-        if (!consultarVigencia(idUsuario, sessionVersion)) {
+        if (!consultarVigencia(idUsuario, sessionVersion, jwt.getIssuedAt().atOffset(java.time.ZoneOffset.UTC))) {
             return OAuth2TokenValidatorResult.failure(ERROR_TOKEN_INVALIDO);
         }
 
@@ -70,13 +70,14 @@ public class JwtSessionVersionValidator implements OAuth2TokenValidator<Jwt> {
         return null;
     }
 
-    private boolean consultarVigencia(Long idUsuario, Long sessionVersion) {
+    private boolean consultarVigencia(Long idUsuario, Long sessionVersion, java.time.OffsetDateTime emitido) {
         try {
             Boolean vigente = jdbcTemplate.queryForObject(
                     SQL_TOKEN_VIGENTE,
                     Boolean.class,
                     idUsuario,
-                    sessionVersion);
+                    sessionVersion,
+                    emitido);
             return Boolean.TRUE.equals(vigente);
         } catch (Exception e) {
             return false;
