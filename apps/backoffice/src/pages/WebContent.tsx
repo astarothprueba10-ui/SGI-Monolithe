@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft, Globe2, Building2, Images, LayoutDashboard } from 'lucide-react';
+import { WebContentOverview, type WebWorkspace } from '../components/WebContentOverview';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
@@ -114,7 +116,9 @@ export function WebContent() {
 
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
-  const [panelActivo, setPanelActivo] = useState<'inicio' | 'proyectos' | 'galeria'>('inicio');
+  const [panelActivo, setPanelActivo] = useState<WebWorkspace | 'resumen'>('resumen');
+  const [galeriaVisitada, setGaleriaVisitada] = useState(false);
+  const [errorNavegacion, setErrorNavegacion] = useState('');
 
   const puedeEditar = can('web_content.edit');
   const puedePublicar = can('web_content.publish');
@@ -725,66 +729,33 @@ export function WebContent() {
   // INTERFAZ
   // =========================================================
 
+  function cambiarPanel(destino: WebWorkspace | 'resumen') {
+    if (ocupado || destino === panelActivo) return;
+    if (destino === 'proyectos' && !can('web_content.projects_visibility')) return;
+    if (panelActivo === 'inicio' && hayCambiosFormulario) {
+      setErrorNavegacion('Guarda o descarta los cambios de Inicio antes de cambiar de sección.');
+      return;
+    }
+    setErrorNavegacion('');
+    if (destino === 'galeria') setGaleriaVisitada(true);
+    setPanelActivo(destino);
+  }
+
   return (
     <div>
-      <PageHeader
-        title="Edita tu página web"
-        description="Actualiza las fotografías y mensajes que ven los visitantes de tu sitio."
-      />
-
-      <nav aria-label="¿Qué deseas cambiar?" className="mb-6 grid gap-3 sm:grid-cols-3">
-        <button type="button"
-          className={panelActivo === 'inicio'
-            ? 'rounded-xl border-2 border-brand-900 bg-brand-50 p-4 text-left shadow-sm'
-            : 'rounded-xl border border-brand-200 bg-white p-4 text-left transition hover:border-brand-500'}
-          aria-current={panelActivo === 'inicio' ? 'page' : undefined}
-          onClick={() => { if (!ocupado) setPanelActivo('inicio'); }} disabled={ocupado}>
-          <span className="block text-base font-bold text-brand-900">Cambiar portada y fotografías</span>
-          <span className="mt-1 block text-sm text-brand-600">Editar lo que aparece al entrar a la página web.</span>
-        </button>
-        <button type="button"
-          className={panelActivo === 'proyectos'
-            ? 'rounded-xl border-2 border-brand-900 bg-brand-50 p-4 text-left shadow-sm'
-            : 'rounded-xl border border-brand-200 bg-white p-4 text-left transition hover:border-brand-500'}
-          aria-current={panelActivo === 'proyectos' ? 'page' : undefined}
-          onClick={() => {
-            if (ocupado) return;
-            if (hayCambiosFormulario) {
-              setError('Guarda primero lo que escribiste para no perderlo al cambiar de tarea.');
-              return;
-            }
-            setError('');
-            setPanelActivo('proyectos');
-          }} disabled={ocupado}>
-          <span className="block text-base font-bold text-brand-900">Mostrar u ocultar proyectos</span>
-          <span className="mt-1 block text-sm text-brand-600">Decidir qué proyectos aparecen en el sitio.</span>
-        </button>
-        <button type="button" className={panelActivo==='galeria'?'rounded-xl border-2 border-brand-900 bg-brand-50 p-4 text-left shadow-sm':'rounded-xl border border-brand-200 bg-white p-4 text-left hover:border-brand-500'} aria-current={panelActivo==='galeria'?'page':undefined} disabled={ocupado} onClick={()=>{if(hayCambiosFormulario){setError('Guarda primero los cambios del borrador.');return;}setError('');setPanelActivo('galeria');}}><span className="block text-base font-bold text-brand-900">Galerías y áreas comunes</span><span className="mt-1 block text-sm text-brand-600">Publicar fotografías y renders por proyecto.</span></button>
-      </nav>
-      {panelActivo==='galeria'&&<ProjectMediaEditor canPublish={puedeEditar&&puedePublicar}/>}
+      <PageHeader title="Administrador web" description="Edita y publica el contenido comercial de MONOLITHE desde el Backoffice." />
+      {panelActivo !== 'resumen' && <nav aria-label="Secciones del administrador web" className="mb-5 flex flex-wrap items-center gap-2">
+        {([{ id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'inicio', label: 'Inicio', icon: Globe2 }, ...(can('web_content.projects_visibility') ? [{ id: 'proyectos', label: 'Proyectos', icon: Building2 }] : []), { id: 'galeria', label: 'Multimedia', icon: Images }] as const).map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={panelActivo === id ? 'page' : undefined} disabled={ocupado} onClick={() => cambiarPanel(id)} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 ' + (panelActivo === id ? 'border-brand-900 bg-brand-900 text-white' : 'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}><Icon size={17}/>{label}</button>)}
+      </nav>}
+      {errorNavegacion && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errorNavegacion}</p>}
+      {panelActivo === 'resumen' && <WebContentOverview canManageProjects={can('web_content.projects_visibility')} onOpen={cambiarPanel}/>}
+      {panelActivo !== 'resumen' && <button type="button" disabled={ocupado} className="mb-3 flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-900 disabled:opacity-50" onClick={() => cambiarPanel('resumen')}><ArrowLeft size={16}/> Volver al resumen</button>}
+      {galeriaVisitada && <div id="editor-galeria" className={panelActivo === 'galeria' ? '' : 'hidden'}><ProjectMediaEditor canPublish={puedeEditar && puedePublicar}/></div>}
       <div id="editor-inicio" className={panelActivo === 'inicio' ? '' : 'hidden'}>
-      <section aria-label="Guía para actualizar la página" className="mb-6 overflow-hidden rounded-xl border border-brand-200 bg-white shadow-sm">
-        <div className="bg-brand-900 px-5 py-5 text-white sm:px-6">
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-200">Página pública · Inicio</p>
-          <h2 className="mt-2 text-xl font-bold sm:text-2xl">Cambia tu página con tranquilidad</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-brand-100">
-            Elige qué parte quieres cambiar, guarda tu trabajo y mira cómo quedará antes de publicarlo.
-            Tus visitantes seguirán viendo la versión actual hasta que confirmes la publicación.
-          </p>
-        </div>
-        <ol className="grid divide-y divide-brand-100 md:grid-cols-3 md:divide-x md:divide-y-0">
-          {[
-            ['1', 'Elige y modifica', 'Selecciona una parte de Inicio y edita su mensaje o su imagen.'],
-            ['2', 'Guarda y revisa', 'Comprueba cómo se verá en computadora y celular.'],
-            ['3', 'Publica cuando esté listo', 'Los cambios solo serán visibles después de tu confirmación.']
-          ].map(([paso, titulo, detalle]) => (
-            <li key={paso} className="flex gap-3 p-4">
-              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-900">{paso}</span>
-              <div><p className="text-sm font-semibold text-brand-900">{titulo}</p>
-                <p className="mt-1 text-xs leading-relaxed text-brand-600">{detalle}</p></div>
-            </li>
-          ))}
-        </ol>
+      <section aria-label="Guía de publicación" className="mb-4 rounded-xl border border-brand-100 bg-white px-5 py-4">
+        <p className="text-xs font-semibold uppercase tracking-widest text-brand-500">Página pública · Inicio</p>
+        <h2 className="mt-1 text-lg font-semibold text-brand-900">Portada y mensajes comerciales</h2>
+        <p className="mt-1 text-sm text-brand-600">Edita, guarda un borrador, revisa en computadora y móvil y confirma la publicación.</p>
       </section>
 
       <Card>
