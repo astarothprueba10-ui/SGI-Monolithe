@@ -324,7 +324,7 @@ export function Workers() {
       {activeTab === 'liquidaciones' && verRemuneraciones ? (
         <LiquidacionesAsesoresPanel general/>
       ) : activeTab === 'remuneraciones' && verRemuneraciones ? (
-        <WorkerRemuneracionesPanel catalogos={catalogos} canEdit={can('hr.edit')} onSuccess={()=>setReloadKey(k=>k+1)}/>
+        <WorkerRemuneracionesPanel catalogos={catalogos} canEdit={can('hr.edit')} canTransition={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')} onSuccess={()=>setReloadKey(k=>k+1)}/>
       ) : activeTab === 'correcciones' ? (
         <CorreccionesPendientesPanel
           onSuccessAction={() => setReloadKey((k) => k + 1)}

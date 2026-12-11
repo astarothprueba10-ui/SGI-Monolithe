@@ -20,32 +20,44 @@ const integral=(c:Condicion)=>['SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS']
 const normalizar=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const moneda=(m:number,c:string)=>new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m)+' '+c;
 
-export function WorkerRemuneracionesPanel({catalogos,canEdit,onSuccess}:{catalogos:CatalogosTrabajadorResponse|null;canEdit:boolean;onSuccess:()=>void}){
+export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false,onSuccess}:{catalogos:CatalogosTrabajadorResponse|null;canEdit:boolean;canTransition?:boolean;onSuccess:()=>void}){
  const [rows,setRows]=useState<Trabajador[]|null>(null),[error,setError]=useState(''),[rev,setRev]=useState(0),[q,setQ]=useState(''),[filtro,setFiltro]=useState('TODOS'),[seleccion,setSeleccion]=useState<number|null>(null);
  const [form,setForm]=useState(condicionInicial),[horario,setHorario]=useState(''),[fecha,setFecha]=useState(''),[motivo,setMotivo]=useState(''),[busy,setBusy]=useState(false),[formError,setFormError]=useState('');
+ const [transicion,setTransicion]=useState(false),[vinculoDestino,setVinculoDestino]=useState('');
  const submitting=useRef(false);
  const hoy=getPeruTodayDateString();
  useEffect(()=>{const abort=new AbortController();setRows(null);setError('');coreApi.get<Trabajador[]>(endpoint,{cache:'no-store',signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setRows(r)}).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar')});return()=>abort.abort()},[rev]);
  const trabajador=rows?.find(r=>r.idTrabajador===seleccion),ultima=trabajador?.historial[0];
  const vigente=(r:Trabajador)=>r.historial.find(c=>c.desde<=hoy);
  const pendientes=rows?.filter(r=>!vigente(r)).length??0;
- const puedeGuardar=canEdit&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&(!ultima||integral(ultima));
+ const puedeTransicion=canEdit&&canTransition&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&!!ultima&&ultima.moneda==='PEN'&&ultima.desde<hoy;
+ const puedeGuardar=transicion?puedeTransicion:canEdit&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&(!ultima||integral(ultima));
  const minFecha=minimumContractStart(hoy,ultima?nextDay(ultima.desde):hoy);
- const esAsesor=trabajador?.cargo==='ASESOR_INMOBILIARIO',servicios=trabajador?.vinculo==='SERVICIOS',practicas=trabajador?.vinculo==='PRACTICAS';
+ const vinculoSeleccionado=catalogos?.tiposVinculoLaboral.find(v=>String(v.idTipoVinculoLaboral)===vinculoDestino);
+ const vinculo=transicion?vinculoSeleccionado?.codigo:trabajador?.vinculo;
+ const esAsesor=trabajador?.cargo==='ASESOR_INMOBILIARIO',servicios=vinculo==='SERVICIOS',practicas=vinculo==='PRACTICAS';
  function seleccionar(r:Trabajador){
-  const last=r.historial[0];setSeleccion(r.idTrabajador);setForm({...condicionInicial(),modalidad:last&&integral(last)?last.modalidad as ModalidadRemuneracion:''});
+  const last=r.historial[0];setTransicion(false);setVinculoDestino('');setSeleccion(r.idTrabajador);setForm({...condicionInicial(),modalidad:last&&integral(last)?last.modalidad as ModalidadRemuneracion:''});
   setHorario(r.vinculo==='SERVICIOS'?'':String(last?.idHorario??r.idHorario??''));setFecha(minimumContractStart(hoy,last?nextDay(last.desde):hoy));setMotivo('');setFormError('');
+ }
+ function iniciarTransicion(){
+  if(!trabajador||!puedeTransicion)return;
+  setTransicion(true);setVinculoDestino(String(catalogos?.tiposVinculoLaboral.find(v=>v.codigo===trabajador.vinculo)?.idTipoVinculoLaboral??''));
+  setFecha(hoy);setMotivo('');setFormError('');setForm({...condicionInicial(),modalidad:ultima&&integral(ultima)?ultima.modalidad as ModalidadRemuneracion:''});
+  setHorario(String(trabajador.idHorario??''));
  }
  async function guardar(e:FormEvent){
   e.preventDefault();if(!trabajador||!puedeGuardar||submitting.current)return;
   const preparada=prepararCondicion(form,esAsesor,servicios,horario);
   if('error' in preparada){setFormError(preparada.error??'Revise modalidad, importe y jornada.');return;}
-  if(ultima&&preparada.payload.modalidad!==ultima.modalidad){setFormError('La transición a otra modalidad requiere revisión especializada. Conserva la modalidad actual.');return;}
-  if(!fecha||fecha<minFecha||(!ultima&&fecha!==hoy)||motivo.trim().length<10||motivo.trim().length>500){setFormError('Revise la fecha de vigencia y el sustento (10 a 500 caracteres).');return;}
+  if(!transicion&&ultima&&preparada.payload.modalidad!==ultima.modalidad){setFormError('La transición a otra modalidad requiere revisión especializada. Conserva la modalidad actual.');return;}
+  if(!fecha||fecha<minFecha||((transicion||!ultima)&&fecha!==hoy)||motivo.trim().length<(transicion?20:10)||motivo.trim().length>500){setFormError('Revise la fecha de vigencia y el sustento.');return;}
+  if(transicion&&(!ultima||!vinculoSeleccionado)){setFormError('Seleccione el nuevo vínculo laboral.');return;}
+  if(transicion&&ultima&&preparada.payload.modalidad===ultima.modalidad&&vinculo===trabajador.vinculo&&(servicios?null:Number(horario))===trabajador.idHorario){setFormError('Para modificar solo el importe, utilice la nueva versión económica.');return;}
   submitting.current=true;setBusy(true);setFormError('');
   try{
-   await commercialMutation(0,'ASESOR_LABORAL',endpoint,'POST',{idTrabajador:trabajador.idTrabajador,idCondicionEsperada:ultima?.id??null,desde:fecha,idHorario:servicios?null:Number(horario),motivo:motivo.trim(),condicionEconomica:preparada.payload});
-   toast.success(ultima?'Nueva versión registrada':'Condición económica registrada');
+   await commercialMutation(0,'ASESOR_LABORAL',endpoint+(transicion?'/transicion':''),'POST',{idTrabajador:trabajador.idTrabajador,idCondicionEsperada:ultima?.id??null,desde:fecha,idHorario:servicios?null:Number(horario),motivo:motivo.trim(),condicionEconomica:preparada.payload,...(transicion?{idTipoVinculoLaboral:Number(vinculoDestino)}:{})});
+   toast.success(transicion?'Transición laboral registrada':ultima?'Nueva versión registrada':'Condición económica registrada');
    setSeleccion(null);setRev(r=>r+1);onSuccess();
   }catch(err){setFormError(err instanceof Error?err.message:'No se pudo registrar la condición');}
   finally{submitting.current=false;setBusy(false)}
@@ -65,13 +77,16 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,onSuccess}:{catalog
   </Card>
   {trabajador&&<Card className="space-y-4 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{trabajador.nombre}</h3><p className="text-xs text-brand-500">Expediente {trabajador.codigo}</p></div><Button disabled={busy} onClick={()=>setSeleccion(null)}>Cerrar</Button></div>
    <div className="space-y-2"><h4 className="text-sm font-semibold">Historial económico</h4>{!trabajador.historial.length&&<p className="text-sm text-brand-600">No existe condición registrada. No se asignará ningún importe automáticamente.</p>}{trabajador.historial.map(c=><article key={c.id} className="rounded-lg border border-brand-100 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{etiquetas[c.modalidad]??c.modalidad}</strong><span>{moneda(c.monto,c.moneda)}</span></div><p className="text-xs text-brand-600">Desde {c.desde}{c.desde>hoy?' · Programada':vigente(trabajador)?.id===c.id?' · Vigente':' · Histórica'} · {c.responsable||'Responsable no disponible'}</p><p className="mt-1 break-words text-xs">{c.motivo}</p></article>)}</div>
+   {puedeTransicion&&!transicion&&<Button type="button" disabled={busy||!catalogos} onClick={iniciarTransicion}>Cambiar vínculo o tipo de jornada</Button>}
+   {transicion&&<Button type="button" disabled={busy} onClick={()=>seleccionar(trabajador)}>Volver a la versión económica</Button>}
    {!puedeGuardar&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{!trabajador.otroTrabajador?'No puedes modificar tu propio expediente.':!trabajador.contratoVigente?'Regulariza el contrato antes de registrar remuneraciones.':ultima&&!integral(ultima)?'La condición comercial histórica se conserva. Requiere revisión especializada para cambiar de esquema.':'Tu perfil solo permite consultar.'}</p>}
-   {puedeGuardar&&<form onSubmit={guardar} className="space-y-3"><h4 className="font-semibold">{ultima?'Programar nueva versión':'Registrar condición inicial'}</h4><p className="text-xs text-brand-600">Sin cambios retroactivos. {ultima?'Conserva la modalidad y tipo de horario existentes.':'La primera condición empieza hoy.'} Los pagos anteriores no se modifican.</p>
-    <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Vigente desde<Input type="date" min={minFecha} value={fecha} onChange={e=>setFecha(e.target.value)} disabled={busy||!ultima} required/></label>{!servicios&&<label className="text-xs font-medium">Tipo de horario<Select aria-label="Tipo de horario" value={horario} onChange={e=>setHorario(e.target.value)} disabled={busy||!!ultima||!catalogos} required><option value="">Selecciona horario</option>{catalogos?.horarios.map(h=><option key={h.idHorario} value={h.idHorario}>{h.nombre}</option>)}</Select></label>}</div>
+   {puedeGuardar&&<form onSubmit={guardar} className="space-y-3"><h4 className="font-semibold">{transicion?'Transición laboral desde hoy':ultima?'Programar nueva versión':'Registrar condición inicial'}</h4><p className="text-xs text-brand-600">Sin cambios retroactivos. {transicion?'La ficha, la nueva remuneración y la jornada se actualizan juntas. Si cambia el vínculo, registra previamente un contrato nuevo con inicio hoy. No se modifican ventas firmadas ni periodos cerrados.':ultima?'Conserva la modalidad y tipo de horario existentes.':'La primera condición empieza hoy.'} Los pagos anteriores no se modifican.</p>
+    {transicion&&<label className="block text-xs font-medium">Nuevo vínculo laboral<Select aria-label="Nuevo vínculo laboral" value={vinculoDestino} disabled={busy||!catalogos} onChange={e=>{setVinculoDestino(e.target.value);setHorario('');setForm(condicionInicial());}}><option value="">Seleccione vínculo</option>{catalogos?.tiposVinculoLaboral.filter(v=>['PLANILLA','PRACTICAS','SERVICIOS'].includes(v.codigo)).map(v=><option key={v.idTipoVinculoLaboral} value={v.idTipoVinculoLaboral}>{v.nombre}</option>)}</Select></label>}
+    <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Vigente desde<Input type="date" min={minFecha} value={fecha} onChange={e=>setFecha(e.target.value)} disabled={busy||!ultima||transicion} required/></label>{!servicios&&<label className="text-xs font-medium">Tipo de horario<Select aria-label="Tipo de horario" value={horario} onChange={e=>setHorario(e.target.value)} disabled={busy||(!transicion&&!!ultima)||!catalogos} required><option value="">Selecciona horario</option>{catalogos?.horarios.map(h=><option key={h.idHorario} value={h.idHorario}>{h.nombre}</option>)}</Select></label>}</div>
     <WorkerCompensationFields value={form} onChange={setForm} asesor={esAsesor} servicios={servicios} practicas={practicas} busy={busy} version={!!ultima}/>
-    <label className="block text-xs font-medium">Sustento de la condición<Input value={motivo} onChange={e=>setMotivo(e.target.value)} minLength={10} maxLength={500} required disabled={busy}/></label>
+    <label className="block text-xs font-medium">Sustento de la condición<Input value={motivo} onChange={e=>setMotivo(e.target.value)} minLength={transicion?20:10} maxLength={500} required disabled={busy}/></label>
     {formError&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
-    <Button type="submit" variant="primary" disabled={busy||(!servicios&&!catalogos)||motivo.trim().length<10}>{busy?'Confirmando…':'Confirmar con MFA'}</Button>
+    <Button type="submit" variant="primary" disabled={busy||(!servicios&&!catalogos)||motivo.trim().length<(transicion?20:10)||(transicion&&!vinculoSeleccionado)}>{busy?'Confirmando…':'Confirmar con MFA'}</Button>
    </form>}
   </Card>}
  </div>;

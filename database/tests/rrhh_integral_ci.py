@@ -1,4 +1,4 @@
-"""Ejecuta 328/329/330/331/332/333/334 contra un esquema local sintético, nunca Supabase."""
+"""Ejecuta 328/329/330/331/332/333/334/335 contra un esquema local sintético, nunca Supabase."""
 import os
 import subprocess
 from asesores_finanzas_ci import ROOT, source, function
@@ -55,5 +55,8 @@ parts = [
     (ROOT / "tests/rrhh_finanzas_cases.sql").read_text(),
     source(334),
     (ROOT / "tests/rrhh_sedes_cases.sql").read_text(),
+    "CREATE TABLE public.ven_contratos(id_contrato bigint PRIMARY KEY,id_venta bigint,fecha_firma date);",
+    source(335),
+    (ROOT / "tests/rrhh_transiciones_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)
