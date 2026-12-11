@@ -339,6 +339,24 @@ CREATE FUNCTION rrhh_contratos_privado.notificar() RETURNS void
   ON CONFLICT(clave_deduplicacion) DO NOTHING;
  END $;
 
+
+-- No se cambian las asignaciones históricas ni se afecta su liquidación.
+-- Impide nuevas asignaciones incluso durante el minuto anterior al job.
+CREATE FUNCTION rrhh_contratos_privado.validar_asignacion_asesor() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ BEGIN
+  IF TG_OP='UPDATE' THEN
+   IF NEW.id_asesor IS NOT DISTINCT FROM OLD.id_asesor THEN RETURN NEW; END IF;
+  END IF;
+  IF EXISTS(SELECT 1 FROM public.com_asesores a JOIN public.rrhh_trabajadores t USING(id_persona)
+      WHERE a.id_asesor=NEW.id_asesor AND t.requiere_vigencia_contractual
+       AND NOT rrhh_contratos_privado.vigente(t.id_trabajador,rrhh_contratos_privado.hoy()))
+  THEN RAISE EXCEPTION 'ASESOR_INVALIDO|El contrato laboral del asesor no está vigente.'; END IF;
+  RETURN NEW;
+ END $;
+CREATE TRIGGER trg_crm_asesor_vigencia_contractual BEFORE INSERT OR UPDATE OF id_asesor ON public.com_asignaciones_prospecto
+ FOR EACH ROW EXECUTE FUNCTION rrhh_contratos_privado.validar_asignacion_asesor();
+
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA rrhh_contratos_privado FROM PUBLIC,anon,authenticated,sigi_app_user;
 REVOKE ALL ON FUNCTION public.fn_rrhh_contratos_resumen(bigint),public.fn_rrhh_contratos_historial(bigint,bigint),public.fn_rrhh_registrar_contrato(bigint,bigint,text,date,date,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_rrhh_contratos_resumen(bigint),public.fn_rrhh_contratos_historial(bigint,bigint),public.fn_rrhh_registrar_contrato(bigint,bigint,text,date,date,text) TO sigi_app_user;

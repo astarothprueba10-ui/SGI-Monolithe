@@ -10,3 +10,6 @@ Migración 324, reservada tras las migraciones 318–323 de la rama CMS.
 - La renovación no elimina roles, trabajadores, ventas ni comisiones.
 - No aplicar antes de validar los procedimientos en una base de ensayo y desplegar el formulario compatible. La migración debe acompañar al despliegue de alta con contrato.
 - Alcance de este primer bloque: contratos e historial de periodos, control de acceso y reconciliación. Incluye alertas de 30, 15, 7 y 1 día y aviso posterior al vencimiento, con deduplicación. El cese termina los periodos vigentes y futuros. Los validadores deben utilizar la fecha de emisión de la sesión para impedir que se reviva después de una interrupción. Los adjuntos PDF se mantienen como mejora opcional. Se requiere prueba integral de autenticación y CRM en ensayo.
+
+- Los JWT y refresh tokens consultan la fecha de inicio de la cadena contractual continua, además de la versión de sesión. El trigger de asignaciones CRM impide nuevas asignaciones a asesores con contrato vencido sin eliminar las anteriores.
+- El alta requiere migración y Backoffice compatibles; los tres servicios Java que validan JWT deben actualizarse después de instalar la función sobrecargada de tres parámetros. La migración conserva la función de dos parámetros para compatibilidad de despliegue.
