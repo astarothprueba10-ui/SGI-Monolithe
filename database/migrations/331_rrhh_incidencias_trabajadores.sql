@@ -108,11 +108,11 @@ BEGIN
  SELECT * INTO a FROM sgi_asesores_privado.asistencias WHERE id_trabajador=p_trabajador AND fecha=p_fecha;
  IF p_decision='FALTA_INJUSTIFICADA' THEN
   IF coalesce((d->>'minutos')::integer,0)<=0 OR (d->>'suspendida')::boolean OR d->>'idEntrada' IS NOT NULL OR d->>'idSalida' IS NOT NULL OR (a.id_asistencia IS NOT NULL AND a.estado NOT IN ('FALTA_PENDIENTE','INJUSTIFICADA')) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Solo ausencia completa comprobada, sin marcas ni exclusión.'; END IF;
-  IF a.id_asistencia IS NULL THEN x:=public.sp_trabajadores_asistencia_registrar_v1(p_actor,p_trabajador,p_fecha,'FALTA_PENDIENTE',p_motivo);SELECT * INTO a FROM sgi_asesores_privado.asistencias WHERE id_asistencia=(x->>'id')::bigint; END IF;
-  IF a.estado='FALTA_PENDIENTE' THEN PERFORM public.sp_trabajadores_asistencia_decidir_v1(p_actor,a.id_asistencia,a.version,'INJUSTIFICADA',p_motivo); END IF;
+  IF a.id_asistencia IS NULL THEN x:=public.sp_rrhh_asistencia_registrar_v1(p_actor,p_trabajador,p_fecha,'FALTA_PENDIENTE',p_motivo);SELECT * INTO a FROM sgi_asesores_privado.asistencias WHERE id_asistencia=(x->>'id')::bigint; END IF;
+  IF a.estado='FALTA_PENDIENTE' THEN PERFORM public.sp_asesores_asistencia_decidir_v1(p_actor,a.id_asistencia,a.version,'INJUSTIFICADA',p_motivo); END IF;
  ELSE
   IF a.estado='INJUSTIFICADA' THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Rectifique primero el descuento oficial en Asistencia.'; END IF;
-  IF a.estado='FALTA_PENDIENTE' THEN PERFORM public.sp_trabajadores_asistencia_decidir_v1(p_actor,a.id_asistencia,a.version,'JUSTIFICADA',p_motivo); END IF;
+  IF a.estado='FALTA_PENDIENTE' THEN PERFORM public.sp_asesores_asistencia_decidir_v1(p_actor,a.id_asistencia,a.version,'JUSTIFICADA',p_motivo); END IF;
  END IF;
  d:=sgi_asesores_privado.incidencia_dia_rrhh(p_trabajador,p_fecha);
  IF r.id IS NULL THEN
