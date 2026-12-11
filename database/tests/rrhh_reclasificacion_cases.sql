@@ -1,6 +1,8 @@
 DO $$
 DECLARE d date:=rrhh_contratos_privado.hoy(); w bigint; w2 bigint; r jsonb;
 BEGIN
+ INSERT INTO public.seg_permisos(codigo) VALUES('hr.view') ON CONFLICT DO NOTHING;
+ INSERT INTO public.seg_roles_permisos SELECT 4,id_permiso FROM public.seg_permisos WHERE codigo='hr.view' ON CONFLICT DO NOTHING;
  INSERT INTO public.cfg_tipos_asesor VALUES(2,'EXTERNO') ON CONFLICT DO NOTHING;
  INSERT INTO public.core_personas VALUES(21,'Reclasificación','Prueba','',true),(22,'Reclasificación','Bloqueada','',true);
  INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso) VALUES(21,'QA-RECLAS',2,1,1,1,d) RETURNING id_trabajador INTO w;
