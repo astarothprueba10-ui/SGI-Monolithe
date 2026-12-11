@@ -614,3 +614,26 @@ test('Historial integrado: entrada de hoy, par pendiente y asistencia oficial si
  await expect.poll(()=>payloads.length).toBe(1);
  expect(payloads[0]).toMatchObject({accion:'ASESOR_ASISTENCIA',datos:{idTrabajador:3,fecha:ayer,estado:'PRESENTE'}});
 });
+
+
+test('Condiciones de asesores: solo activos, comisión heredada de Trabajadores y personalización MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia QA',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','advisors.view','advisors.conditions_view','advisors.commercial_configure']})));
+ const version={id:10,desde:'2020-01-01',sueldo:0,moneda:'PEN',horario:null,esquema:'SOLO_COMISION',motivo:'Alta desde Trabajadores',actor:1,creadoEn:'2020-01-01T12:00:00Z'};
+ const asesores=[{id:14,codigo:'ASE-014',nombre:'Asesora activa QA',tipo:'INTERNO',operativo:true,externoRegistrado:false,idTrabajador:26,horarioActual:null,laborales:[version],comerciales:[],personalizadas:[]},{id:15,codigo:'ASE-015',nombre:'Asesor histórico QA',tipo:'INTERNO',operativo:false,externoRegistrado:false,laborales:[version],comerciales:[],personalizadas:[]}];
+ const payloads:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos'),r=>r.fulfill({json:{motorHabilitado:true,politicas:[{id:1,desde:'2020-01-01',tasaContado:4,tasaFinanciada:2,motivo:'QA',actor:null,creadoEn:'2020-01-01T12:00:00Z'}],horarios:[],monedas:[],asesores}}));
+ await page.route(u=>u.pathname.endsWith('/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/asesores?tab=condiciones');
+ await expect(page.getByText('1 de 1 asesores',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Asesor histórico QA/})).toHaveCount(0);
+ await page.getByRole('button',{name:/Asesora activa QA/}).click();
+ await expect(page.getByText('Aplica la política general vigente. No necesita una versión individual.')).toBeVisible();
+ await page.getByRole('button',{name:'Personalizar comisión',exact:true}).click();
+ await page.getByLabel('Comisión contado (%)',{exact:true}).fill('5');
+ await page.getByLabel('Comisión financiada (%)',{exact:true}).fill('3');
+ await page.getByLabel('Motivo / sustento',{exact:true}).fill('Tasas comerciales QA');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_TASAS',datos:{idAsesor:14,usarGeneral:false,tasaContado:5,tasaFinanciada:3}});
+});
