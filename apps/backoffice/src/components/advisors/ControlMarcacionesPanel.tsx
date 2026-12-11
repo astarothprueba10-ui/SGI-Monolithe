@@ -12,7 +12,7 @@ import {Link} from 'react-router-dom';
 import {TerminalesAsistencia} from './TerminalesAsistencia';
 
 type Sede={id:number;nombre:string;lat:number;lon:number;radio:number;precision_max:number;activa:boolean};
-type MarcaControl=Marca&{idAsesor:number;asesor:string;distancia:number;precision:number;estadoOficial:string|null;minutosProgramados:number;entradaProgramada?:number|null;salidaProgramada?:number|null;pausaProgramada?:number|null};
+type MarcaControl=Marca&{idTrabajador:number;idAsesor:number|null;asesor:string;distancia:number;precision:number;estadoOficial:string|null;minutosProgramados:number;entradaProgramada?:number|null;salidaProgramada?:number|null;pausaProgramada?:number|null};
 type Datos={sedes:Sede[];marcaciones:MarcaControl[]};
 function EditarSede({sede,onCerrar,onGuardar}:{sede?:Sede;onCerrar:()=>void;onGuardar:()=>void}){
  const [nombre,setNombre]=useState(sede?.nombre??''),[lat,setLat]=useState(sede?String(sede.lat):''),[lon,setLon]=useState(sede?String(sede.lon):''),[radio,setRadio]=useState(String(sede?.radio??80)),[precision,setPrecision]=useState(String(sede?.precision_max??35)),[activa,setActiva]=useState(sede?.activa??true),[motivo,setMotivo]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[coordenadas,setCoordenadas]=useState(sede?String(sede.lat)+', '+String(sede.lon):'');
@@ -28,8 +28,8 @@ export function ControlMarcacionesPanel({onCambio}:{onCambio:()=>void}){
  useEffect(()=>{const a=new AbortController();setError('');setDatos(null);setTerminalId(null);setNombreTerminal('');void coreApi.get<Datos>(rutaMarcaciones+'/control?fecha='+fecha,{cache:'no-store',signal:a.signal}).then(x=>{if(!a.signal.aborted){setDatos(x);setSede(old=>x.sedes.some(s=>String(s.id)===old&&s.activa)?old:String(x.sedes.find(s=>s.activa)?.id??''));}}).catch(e=>{if(!a.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar.');});return()=>a.abort();},[fecha,rev]);
  const sedeActiva=datos?.sedes.find(x=>String(x.id)===sede&&x.activa);
  const [validar,setValidar]=useState<number|null>(null),[sustento,setSustento]=useState(''),[validando,setValidando]=useState(false);
- const grupos=useMemo(()=>{const m=new Map<number,MarcaControl[]>();for(const x of datos?.marcaciones??[]){const l=m.get(x.idAsesor)??[];l.push(x);m.set(x.idAsesor,l);}return [...m.entries()];},[datos]);
- async function confirmarPresencia(id:number){if(validando||sustento.trim().length<10)return;setValidando(true);setError('');try{await commercialMutation(0,'ASESOR_ASISTENCIA',rutaMarcaciones+'/validar','POST',{idAsesor:id,fecha,estado:'PRESENTE',motivo:sustento.trim()});setValidar(null);setSustento('');setRev(v=>v+1);onCambio();}catch(e){setError(e instanceof Error?e.message:'No se pudo validar.');}finally{setValidando(false);}}
+ const grupos=useMemo(()=>{const m=new Map<number,MarcaControl[]>();for(const x of datos?.marcaciones??[]){const l=m.get(x.idTrabajador)??[];l.push(x);m.set(x.idTrabajador,l);}return [...m.entries()];},[datos]);
+ async function confirmarPresencia(id:number){if(validando||sustento.trim().length<10)return;setValidando(true);setError('');try{await commercialMutation(0,'ASESOR_ASISTENCIA',rutaMarcaciones+'/validar-trabajador','POST',{idTrabajador:id,fecha,estado:'PRESENTE',motivo:sustento.trim()});setValidar(null);setSustento('');setRev(v=>v+1);onCambio();}catch(e){setError(e instanceof Error?e.message:'No se pudo validar.');}finally{setValidando(false);}}
  const hh=mostrarHora;
  const minutoLima=(s:string)=>{const partes=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(s));return Number(partes.find(p=>p.type==='hour')?.value)*60+Number(partes.find(p=>p.type==='minute')?.value);};
  const bloqueado=editar!==null||validar!==null||editandoTerminal;
@@ -38,7 +38,7 @@ export function ControlMarcacionesPanel({onCambio}:{onCambio:()=>void}){
   <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="rounded-xl bg-accent-400 p-3 text-brand-950"><QrCode className="h-6 w-6"/></span><div><p className="text-xs font-semibold uppercase tracking-widest text-accent-300">Control presencial</p><h2 className="text-lg font-semibold">Marcaciones presenciales y sedes</h2><p className="mt-1 text-xs text-brand-200">Configura oficinas, terminales y revisa las marcaciones recibidas.</p></div></div><Button icon={RefreshCw} disabled={bloqueado} onClick={()=>setRev(v=>v+1)}>Actualizar</Button></div>
  </header>
  <div className="space-y-4 bg-brand-50/40 p-4 sm:p-5">
- <div className="flex items-start gap-3 rounded-xl border border-accent-300 bg-accent-100/70 p-3 text-brand-900"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent-600"/><div><p className="text-sm font-semibold">El ordenador no necesita GPS</p><p className="text-xs leading-relaxed">La emisión se realiza en Control de asistencia. El GPS del teléfono del asesor verifica su presencia al marcar entrada o salida.</p></div></div>
+ <div className="flex items-start gap-3 rounded-xl border border-accent-300 bg-accent-100/70 p-3 text-brand-900"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent-600"/><div><p className="text-sm font-semibold">El ordenador no necesita GPS</p><p className="text-xs leading-relaxed">La emisión se realiza en Control de asistencia. El GPS del teléfono del trabajador verifica su presencia al marcar entrada o salida.</p></div></div>
  {error&&<p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
  {!datos&&!error&&<p role="status" className="rounded-xl bg-white p-4 text-sm text-brand-600">Cargando sedes y marcaciones…</p>}
  {datos&&<>
