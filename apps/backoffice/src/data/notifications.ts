@@ -7,6 +7,7 @@ export interface Notification {
   title: string;
   description: string;
   time: string;
+  timestamp?: number;
   module: 'financing' | 'sales' | 'annulments' | 'advisors' | 'crm';
   importance?: 'Evaluación' | 'Acción requerida' | 'Urgente';
   to: string;
@@ -33,6 +34,7 @@ export function notificationFromFinancialAlert(a: CrmAlertaCuota): Notification 
     id: `cuota:${a.idCuota}:${a.tipoAlerta}`,
     title: vencida ? 'Cuota vencida con saldo' : 'Cuota próxima a vencer',
     description: `${a.codigoVenta} · Cuota N.º ${a.numeroCuota} · Saldo ${currency(a.saldoCuota)}`,
+    timestamp: Date.parse(a.fechaVencimiento),
     time: vencida
       ? `Venció el ${fecha(a.fechaVencimiento)} · ${a.diasMora} días de atraso`
       : `Vence el ${fecha(a.fechaVencimiento)} · ${a.diasParaVencer} días restantes`,

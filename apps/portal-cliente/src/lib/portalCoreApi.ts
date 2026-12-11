@@ -48,6 +48,7 @@ async function readCoreResponse<T>(response: Response,path: string): Promise<T> 
       data
     );
   }
+  if (!contentType.includes('application/json')) throw new ApiError(502, 'El servidor no devolvió una respuesta válida.');
   return data as T;
 }
 

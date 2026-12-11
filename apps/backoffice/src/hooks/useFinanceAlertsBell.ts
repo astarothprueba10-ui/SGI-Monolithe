@@ -14,7 +14,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|lead-web:\d+|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+|asesor:[a-z]+:\d+:[A-Z_0-9]+)$/.test(x)
+          typeof x === 'string' && /^(?:evento:\d+|cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|lead-web:\d+|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+|asesor:[a-z]+:\d+:[A-Z_0-9]+)$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
@@ -34,7 +34,7 @@ function saveSeen(userId: string, seen: string[]) {
 export function useFinanceAlertsBell() {
   const {user,can}=useAuth();
   const puedeFinanzas=can('financing.view') && can('sales.view');
-  const puedeComercial=can('sales.view')||(can('finance.view')&&can('finance.edit'));
+  const puedeComercial=can('crm.view')||can('sales.view')||(can('finance.view')&&can('finance.edit'));
   const gerente=can('annulments.view')&&can('annulments.approve');
   const revisorFinanzas=can('annulments.view')&&can('annulments.review_finance')&&!can('annulments.approve')&&!can('annulments.reject');
   const revisorLegal=can('annulments.view')&&can('annulments.review_legal')&&!can('annulments.approve')&&!can('annulments.reject');
@@ -77,8 +77,9 @@ export function useFinanceAlertsBell() {
       }
       for(const aviso of avisos.items) unique.set(aviso.id,{
         id:aviso.id,title:aviso.titulo,description:aviso.mensaje,
+        timestamp:Date.parse(aviso.fecha),
         time:new Date(aviso.fecha).toLocaleString('es-PE',{timeZone:'America/Lima'}),
-        module:aviso.id.startsWith('lead-web:')?'crm':'sales',to:aviso.id.startsWith('lead-web:')&&aviso.ruta==='/crm'?'/crm':aviso.ruta&&(/^(?:\/ventas(?:\?tab=cambios-reserva|\?tab=subsanaciones&operacion=(?:VENTA|SEPARACION)-\d+)?|\/finanzas(?:\?tab=ingresos&subtab=(?:cuotas&voucher=\d+&codigo=[A-Z0-9-]+|ventas&venta=\d+&codigo=[A-Z0-9-]+|amortizaciones&solicitud=[0-9a-f-]{36}))?|\/crm\?comprador=[A-Z0-9-]+|\/financiamiento|\/plano|\/anulaciones\?expediente=\d+)$/.test(aviso.ruta))?aviso.ruta:'/ventas',tone:(aviso.id.startsWith('lote-liberado:')||aviso.id.startsWith('lote-rechazo:'))?'info':'warning'
+        module:aviso.ruta?.startsWith('/crm')?'crm':'sales',to:aviso.ruta==='/crm'||aviso.ruta==='/crm?tab=retrocesos'?aviso.ruta:aviso.ruta&&(/^(?:\/ventas(?:\?tab=cambios-reserva|\?tab=subsanaciones&operacion=(?:VENTA|SEPARACION)-\d+)?|\/finanzas(?:\?tab=ingresos&subtab=(?:cuotas&voucher=\d+&codigo=[A-Z0-9-]+|ventas&venta=\d+&codigo=[A-Z0-9-]+|amortizaciones&solicitud=[0-9a-f-]{36}))?|\/crm\?comprador=[A-Z0-9-]+|\/financiamiento|\/plano|\/anulaciones\?expediente=\d+)$/.test(aviso.ruta))?aviso.ruta:'/ventas',tone:(aviso.id.startsWith('lote-liberado:')||aviso.id.startsWith('lote-rechazo:'))?'info':'warning'
       });
       // Solo expedientes autorizados por el backend y con acciones de este rol.
       const estados=[...(revisorFinanzas?['PENDIENTE_FINANZAS']:[]),...(revisorLegal?['PENDIENTE_LEGAL']:[]),...(gerente?['SOLICITADA','EN_REVISION','PENDIENTE_LEGAL']:[]),...((gerente||revisorFinanzas||revisorLegal)?['REGULARIZACION']:[]),...(solicitante?['EJECUTADA','RECHAZADA']:[])];
@@ -117,7 +118,7 @@ export function useFinanceAlertsBell() {
         const urgente=s.categoriaMotivo==='MORA_TRES_CUOTAS';
         unique.set('anulacion:'+s.idSolicitud+':'+s.version+':'+paso,{
           id:'anulacion:'+s.idSolicitud+':'+s.version+':'+paso,title,description:codigo+' · '+s.codigoOperacion+' · '+description,
-          time:'Expediente activo',module:'annulments',to:'/anulaciones?expediente='+s.idSolicitud,
+          timestamp:Date.parse(s.fechaEjecucion??s.fechaDecision??''),time:'Expediente activo',module:'annulments',to:'/anulaciones?expediente='+s.idSolicitud,
           importance:urgente?'Urgente':importance,tone:urgente?'danger':importance==='Acción requerida'?'warning':'info'
         });
       }
@@ -128,16 +129,9 @@ export function useFinanceAlertsBell() {
           for(const aviso of avisosAsesores)if(/^asesor:[a-z]+:\d+:[A-Z_0-9]+$/.test(aviso.id)&&/^\/(?:asesores\?tab=(?:liquidaciones|recuperaciones|asistencia|quincenas)|finanzas\?tab=asesores)$/.test(aviso.to))unique.set(aviso.id,aviso);
         } catch(cause){if(current!==requestId.current)return;setError(cause instanceof Error?cause.message:'No se pudieron consultar los avisos de asesores.');}
       }
-      const active=[...unique.values()].sort((a,b)=>Number(b.module==='annulments')-Number(a.module==='annulments')||Number(b.tone==='danger')-Number(a.tone==='danger'));
+      const active=[...unique.values()].sort((a,b)=>(Number.isFinite(b.timestamp)?b.timestamp!:0)-(Number.isFinite(a.timestamp)?a.timestamp!:0)||a.id.localeCompare(b.id));
       setNotifications(active);
-      // Si una cuota fue pagada o dejó de estar en alerta, eliminar el acuse
-      // anterior para que un eventual nuevo vencimiento vuelva a ser "nuevo".
-      setSeen(previous=>{
-        const valid=new Set(active.map(n=>n.id));
-        const next=previous.filter(id=>valid.has(id));
-        saveSeen(user.id,next);
-        return next;
-      });
+      // Una ausencia temporal del resultado no invalida una lectura anterior.
     }catch(cause){
       if(current===requestId.current) {
         setError(cause instanceof Error?cause.message:'No fue posible consultar las alertas.');
@@ -178,10 +172,7 @@ export function useFinanceAlertsBell() {
 
   const seenSet=useMemo(()=>new Set(seen),[seen]);
   const unreadCount=notifications.filter(n=>!seenSet.has(n.id)).length;
-  const ordered=useMemo(()=>[
-    ...notifications.filter(n=>!seenSet.has(n.id)),
-    ...notifications.filter(n=>seenSet.has(n.id))
-  ],[notifications,seenSet]);
+  const ordered=useMemo(()=>notifications.filter(n=>!seenSet.has(n.id)),[notifications,seenSet]);
 
   return {
     autorizado,notifications:ordered,unreadCount,loading,error,
