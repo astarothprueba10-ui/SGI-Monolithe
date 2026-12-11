@@ -1,7 +1,7 @@
 name: RRHH integral - PostgreSQL aislado
 on:
   push:
-    branches: [feature/gestion-integral-rrhh, fix/correcciones-post-despliegue]
+    branches: [feature/gestion-integral-rrhh, fix/correcciones-post-despliegue, fix/validacion-integral-produccion]
   workflow_dispatch:
 permissions:
   contents: read

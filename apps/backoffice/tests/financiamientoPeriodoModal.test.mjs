@@ -35,7 +35,7 @@ test('el periodo limita los planes y los KPI son de saldos vigentes de ventas de
   assert.match(sql,/fn_crm_puede_consultar_venta_v1/);
   assert.match(sql,/REVOKE ALL.*FROM PUBLIC,anon,authenticated/);
   assert.match(sql,/GRANT EXECUTE.*TO sigi_app_user/);
-  assert.match(ctr,/hasAuthority\('financing\.view'\) and hasAuthority\('sales\.view'\)/);
+  assert.match(ctr,/hasAuthority\('financing\.view'\) and \(hasAuthority\('sales\.view'\) or \(hasAuthority\('ROLE_FINANZAS'\) and hasAuthority\('finance\.view'\) and hasAuthority\('financing\.view'\)\)\)/);
   assert.match(ctr,/RequestParam\(required = true\) String desde/);
   assert.match(service,/OffsetDateTime\.parse\(desde\)/);
   assert.match(service,/sp_fin_cartera_backoffice_v3/);
@@ -220,7 +220,7 @@ test('alertas y causales contractuales usan KPI modernos sin cambiar derechos',(
     assert.match(p,/grid grid-cols-1 gap-3 sm:grid-cols-3/);
     assert.match(p,/formatSoles/);
   }
-  assert.match(alertas,/can\('sales\.view'\)/);
+  assert.match(alertas,/can\('sales\.view'\)\|\|\(can\('financing\.view'\)&&can\('finance\.view'\)\)/);
   assert.match(alertas,/can\('financing\.approve'\)/);
   assert.match(legal,/can\('sales\.legal\.review'\)/);
   assert.match(legal,/resolución|resuelve ni anula/i);

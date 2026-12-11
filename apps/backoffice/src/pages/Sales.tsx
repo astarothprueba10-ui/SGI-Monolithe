@@ -202,7 +202,8 @@ function EstadoSeparacionBadge({ estado }: { estado: string }) {
 
 
 export function Sales() {
-  const { can } = useAuth();
+  const { can, role } = useAuth();
+  const soloFinanzas = role === 'Finanzas';
   const location = useLocation();
   const puedeReasignarComprador = can('crm.edit') && can('sales.reassign_advisor');
   const [tab, setTab] = useState<
@@ -210,9 +211,10 @@ export function Sales() {
   >('Separación');
   useEffect(()=>{
     const destino=new URLSearchParams(location.search).get('tab');
+    if(soloFinanzas){setTab(actual=>actual==='Venta'?'Venta':'Separación');return;}
     if(destino==='cambios-reserva') setTab('CambiosReserva');
     if(destino==='subsanaciones') setTab('Subsanaciones');
-  },[location.search]);
+  },[location.search,soloFinanzas]);
   const [filtrosVenta, setFiltrosVenta] = useState<FiltrosVentas>(FILTROS_VENTAS_INICIALES);
   const [paginaVentas, setPaginaVentas] = useState(1);
   const tamanoPaginaVentas = 15;
@@ -228,10 +230,10 @@ export function Sales() {
   const enlaceSubsanacionProcesado=React.useRef('');
   useEffect(()=>{
     const params=new URLSearchParams(location.search),id=params.get('operacion');
-    if(params.get('tab')!=='subsanaciones'||!id||enlaceSubsanacionProcesado.current===location.search)return;
+    if(soloFinanzas||params.get('tab')!=='subsanaciones'||!id||enlaceSubsanacionProcesado.current===location.search)return;
     const operacion=salesList.find(s=>s.id===id&&['OBSERVADA','REQUIERE_REVISION'].includes(s.status));
     if(operacion){enlaceSubsanacionProcesado.current=location.search;setDetail(operacion);}
-  },[location.search,salesList]);
+  },[location.search,salesList,soloFinanzas]);
   const [documentosPorVenta, setDocumentosPorVenta] = useState<
     Record<string, CrmContratoDocumentacion>
   >({});
@@ -1895,6 +1897,7 @@ export function Sales() {
         className="mb-5"
         active={tab}
         onChange={(id) => {
+          if(soloFinanzas&&id!=='Separación'&&id!=='Venta')return;
           setTab(id as typeof tab);
           limpiarFiltrosVenta();
           limpiarFiltrosSeparacion();
@@ -1931,21 +1934,21 @@ export function Sales() {
             id: 'Anexos',
             label: 'Gestionar anexos de ventas'
           }
-        ]}
+        ].filter(item=>!soloFinanzas||['Separación','Venta'].includes(item.id))}
       />
 
-      {tab === 'CambiosReserva' && <CambiosReservaPanel onRecuperar={can('sales.create')?recuperarProcesoVenta:undefined}/>}
+      {!soloFinanzas && tab === 'CambiosReserva' && <CambiosReservaPanel onRecuperar={can('sales.create')?recuperarProcesoVenta:undefined}/>}
 
-      {tab==='Subsanaciones'&&<Gate permission="sales.view"><BandejaSubsanaciones operaciones={salesList} cargando={loading} onRecuperar={setDetail} onActualizar={()=>void fetchSalesData()}/></Gate>}
+      {!soloFinanzas&&tab==='Subsanaciones'&&<Gate permission="sales.view"><BandejaSubsanaciones operaciones={salesList} cargando={loading} onRecuperar={setDetail} onActualizar={()=>void fetchSalesData()}/></Gate>}
 
-      {tab === 'Agrupadas' && (
+      {!soloFinanzas && tab === 'Agrupadas' && (
         <Gate permission="sales.view">
           <OperacionesAgrupadasPanel />
         </Gate>
       )}
 
       {/* Contratos pendientes de firma */}
-      {tab === 'Contratos' && (
+      {!soloFinanzas && tab === 'Contratos' && (
         <Gate permission="sales.view">
           <ContratosPendientesPanel />
           <details className="mt-5 rounded-xl border border-brand-200 bg-white p-4">
@@ -1956,7 +1959,7 @@ export function Sales() {
       )}
 
       {/* Gestión de anexos de ventas */}
-      {tab === 'Anexos' && (
+      {!soloFinanzas && tab === 'Anexos' && (
         <Gate permission="sales.view">
           <DocumentacionContratosPanel />
         </Gate>

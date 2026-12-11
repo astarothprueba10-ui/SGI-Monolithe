@@ -526,12 +526,12 @@ export function CrmSolicitudesRetroceso({ rangoPeriodo, onDecisionSuccess }: Pro
             <Button
               variant="secondary"
               size="sm"
-              className="min-w-[130px] whitespace-nowrap flex items-center justify-center"
+              className="min-w-[130px] whitespace-nowrap"
+              icon={RefreshCw}
               onClick={cargarDatos}
               disabled={cargando}
             >
-              <RefreshCw className={`h-4 w-4 mr-1.5 ${cargando ? 'animate-spin' : ''}`} />
-              Actualizar
+              {cargando ? 'Actualizando…' : 'Actualizar'}
             </Button>
           }
         />
@@ -709,12 +709,13 @@ export function CrmSolicitudesRetroceso({ rangoPeriodo, onDecisionSuccess }: Pro
                     <Button
                       size="sm"
                       variant={sol.estado === 'PENDIENTE' ? 'primary' : 'secondary'}
+                      icon={Eye}
+                      className="min-w-[100px] whitespace-nowrap"
                       onClick={() => {
                         setSeleccionada(sol);
                         setModalAbierto(true);
                       }}
                     >
-                      <Eye className="h-3.5 w-3.5 mr-1" />
                       {sol.estado === 'PENDIENTE' ? 'Revisar' : 'Detalle'}
                     </Button>
                   </TD>

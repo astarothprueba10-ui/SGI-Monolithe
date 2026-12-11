@@ -1,7 +1,15 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/api/auth/:path*",
+      "destination": "https://auth-service-production-52e642ae.up.railway.app/api/auth/:path*"
+    },
+    {
+      "source": "/api/core/:path*",
+      "destination": "https://sgi-monolithe-production-4f147d21.up.railway.app/api/core/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

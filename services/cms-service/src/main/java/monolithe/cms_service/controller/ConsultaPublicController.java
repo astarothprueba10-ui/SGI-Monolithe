@@ -29,7 +29,15 @@ public class ConsultaPublicController {
     public ResponseEntity<ConsultaWebResponse> registrarConsulta(
             @Valid @RequestBody ConsultaWebRequest request) {
 
-        ConsultaWebResponse respuesta = consultaWebService.registrarConsulta(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
+        try {
+            ConsultaWebResponse respuesta = consultaWebService.registrarConsulta(request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
+        } catch (org.springframework.dao.DataAccessException e) {
+            String mensaje=e.getMostSpecificCause().getMessage();
+            if(mensaje!=null&&mensaje.contains("LEAD_LIMITE|")) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After","60").build();
+            }
+            throw e;
+        }
     }
 }

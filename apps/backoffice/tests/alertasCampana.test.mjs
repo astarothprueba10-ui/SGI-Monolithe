@@ -32,12 +32,16 @@ test('campana muestra cuotas reales, no notificaciones de demostración',()=>{
   assert.match(hook,/crmBackend\.listarAlertasCuotas/);
   assert.match(hook,/tipo:'TODAS'/);
   assert.match(hook,/p_pagina|pagina:1|pagina,tamano:PAGINA_TAMANO/);
-  assert.match(hook,/can\('financing\.view'\) && can\('sales\.view'\)/);
+  assert.match(hook,/can\('financing\.view'\) && \(can\('sales\.view'\) \|\| can\('finance\.view'\)\)/);
   assert.match(hook,/setInterval/);
   assert.match(hook,/visibilitychange/);
   assert.match(hook,/window\.addEventListener\('focus'/);
   assert.match(hook,/seenKey = \(userId: string\)/);
-  assert.match(hook,/filter\(id=>valid\.has\(id\)\)/);
+  assert.doesNotMatch(hook,/filter\(id=>valid\.has\(id\)\)/);
+  assert.match(hook,/coreApi\.get<\{ids:string\[\]\}>\('\/crm\/avisos-lecturas'/);
+  assert.match(hook,/coreApi\.post\('\/crm\/avisos-lecturas'/);
+  assert.match(hook,/notifications\.filter\(n=>!seenSet\.has\(n\.id\)\)/);
+  assert.match(hook,/b\.timestamp/);
 });
 
 test('recarga manual sincroniza alerta visible con campana',()=>{
@@ -51,7 +55,7 @@ test('servidor exige permisos y limita alertas a la cartera del JWT',()=>{
   const ctrl=read('../../../services/core-service/src/main/java/monolithe/core_service/controller/CrmVentaController.java');
   const svc=read('../../../services/core-service/src/main/java/monolithe/core_service/service/CrmVentaService.java');
   assert.match(ctrl,/GetMapping\("\/financiamiento\/alertas"\)/);
-  assert.match(ctrl,/PreAuthorize\("hasAuthority\('sales\.view'\)"\)/);
+  assert.match(ctrl,/GetMapping\("\/financiamiento\/alertas"\)\s*@PreAuthorize\("hasAuthority\('sales\.view'\) or \(hasAuthority\('ROLE_FINANZAS'\) and hasAuthority\('finance\.view'\) and hasAuthority\('financing\.view'\)\)"\)/);
   assert.match(ctrl,/service\.alertasCuotas\(obtenerActor\(jwt\)/);
   assert.match(svc,/sp_fin_alertas_cuotas_v1/);
 });

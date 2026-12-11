@@ -150,7 +150,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/ventas/operaciones-agrupadas")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public ResponseEntity<JsonNode> listarOperacionesAgrupadas(
                 @AuthenticationPrincipal Jwt jwt,
                 @RequestParam(defaultValue="1") Integer pagina,
@@ -622,7 +622,7 @@ public class CrmVentaController {
 
         /** Expediente del comprador, domicilio, pago y plan financiero: solo lectura. */
         @GetMapping("/ventas/{idVenta}/cronograma")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('ROLE_FINANZAS') and hasAuthority('finance.view') and hasAuthority('financing.view'))")
         public ResponseEntity<JsonNode> cronogramaVenta(
                 @AuthenticationPrincipal Jwt jwt,@PathVariable Long idVenta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -631,7 +631,7 @@ public class CrmVentaController {
 
             /** Solo JWT con financing.view y sales.view; procedimientos comprueban cartera. */
         @GetMapping("/financiamiento/cartera")
-        @PreAuthorize("hasAuthority('financing.view') and hasAuthority('sales.view')")
+        @PreAuthorize("hasAuthority('financing.view') and (hasAuthority('sales.view') or (hasAuthority('ROLE_FINANZAS') and hasAuthority('finance.view') and hasAuthority('financing.view')))")
         public ResponseEntity<JsonNode> carteraFinanciera(
                 @AuthenticationPrincipal Jwt jwt,
                 @RequestParam(defaultValue = "PLANES") String vista,
@@ -861,7 +861,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/cambios-reserva")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public ResponseEntity<JsonNode> listarCambiosReserva(@AuthenticationPrincipal Jwt jwt,
                 @RequestParam(required = false) Long idProspecto) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -880,10 +880,22 @@ public class CrmVentaController {
             return ResponseEntity.ok(service.decidirCambioReserva(obtenerActor(jwt),idSolicitud,req));
         }
         @GetMapping("/avisos-comerciales")
-        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
         public ResponseEntity<JsonNode> avisosComerciales(@AuthenticationPrincipal Jwt jwt) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.avisosComerciales(obtenerActor(jwt)));
+        }
+
+        @GetMapping("/avisos-lecturas")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
+        public ResponseEntity<JsonNode> lecturasAvisos(@AuthenticationPrincipal Jwt jwt) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.lecturasAvisos(obtenerActor(jwt)));
+        }
+        public record LecturasAvisosRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(max=500) java.util.List<@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=150) String> ids) {}
+        @PostMapping("/avisos-lecturas")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
+        public ResponseEntity<JsonNode> marcarLecturasAvisos(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody LecturasAvisosRequest req) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.marcarLecturasAvisos(obtenerActor(jwt),req.ids()));
         }
 
         @GetMapping("/finanzas/separaciones/vencidas-revision")
@@ -973,7 +985,7 @@ public class CrmVentaController {
 
     /** Alerta dinámica de cuotas: sin información fuera de la cartera del JWT. */
         @GetMapping("/financiamiento/alertas")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('ROLE_FINANZAS') and hasAuthority('finance.view') and hasAuthority('financing.view'))")
         public ResponseEntity<JsonNode> alertasCuotas(
                 @AuthenticationPrincipal Jwt jwt,
                 @RequestParam(defaultValue = "TODAS") String tipo,
@@ -1010,7 +1022,7 @@ public class CrmVentaController {
 
         /** Saldo registrado por venta: aplicaciones confirmadas, no comprobantes pendientes. */
         @GetMapping("/ventas/{idVenta}/saldo")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('ROLE_FINANZAS') and hasAuthority('finance.view') and hasAuthority('financing.view'))")
         public ResponseEntity<JsonNode> saldoVenta(
                 @AuthenticationPrincipal Jwt jwt, @PathVariable Long idVenta) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -1276,7 +1288,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/contratos/{idContrato}/anexos")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public JsonNode listarAnexosContrato(
                         @AuthenticationPrincipal Jwt jwt,
                         @PathVariable Long idContrato) {
@@ -1287,7 +1299,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/contratos/{idContrato}/publicacion-portal")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public JsonNode documentosPortal(@AuthenticationPrincipal Jwt jwt,@PathVariable Long idContrato) {
                 return service.documentosPortal(obtenerActor(jwt),idContrato);
         }
@@ -1307,7 +1319,7 @@ public class CrmVentaController {
                 @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min=5,max=500) String motivo) {}
 
         @GetMapping("/contratos/documentacion")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public JsonNode listarContratosDocumentacion(
                         @AuthenticationPrincipal Jwt jwt,
                         @RequestParam(required = false) String busqueda,
@@ -1322,7 +1334,7 @@ public class CrmVentaController {
         }
 
         @GetMapping("/contratos/pendientes")
-        @PreAuthorize("hasAuthority('sales.view')")
+        @PreAuthorize("(hasAuthority('sales.view')) and (!hasAuthority('ROLE_FINANZAS') or hasAnyAuthority('ROLE_GERENCIA','ROLE_SUPERVISOR_COMERCIAL','ROLE_ASESOR','ROLE_ASESORIA_LEGAL','ROLE_ADMINISTRADOR'))")
         public JsonNode listarContratosPendientes(
                         @AuthenticationPrincipal Jwt jwt,
                         @RequestParam(required = false) String busqueda,

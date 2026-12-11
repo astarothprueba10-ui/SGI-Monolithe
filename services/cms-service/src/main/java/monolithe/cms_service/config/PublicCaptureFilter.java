@@ -20,6 +20,7 @@ public class PublicCaptureFilter extends OncePerRequestFilter {
     private final HashMap<String,Integer> sources=new HashMap<>();
     private long minute=-1;
     private int total;
+    private final java.util.concurrent.Semaphore concurrentes = new java.util.concurrent.Semaphore(4);
 
     private synchronized boolean permitted(String source){
         long current=System.currentTimeMillis()/60000L;
@@ -35,6 +36,8 @@ public class PublicCaptureFilter extends OncePerRequestFilter {
 
     @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)
             throws ServletException,IOException {
+        if(!concurrentes.tryAcquire()){res.setHeader("Retry-After","5");res.sendError(429);return;}
+        try {
         if(!permitted(req.getRemoteAddr())){res.setHeader("Retry-After","60");res.sendError(429);return;}
         if(req.getContentLengthLong()>MAX_BODY){res.sendError(413);return;}
         byte[] body=req.getInputStream().readNBytes(MAX_BODY+1);
@@ -55,5 +58,6 @@ public class PublicCaptureFilter extends OncePerRequestFilter {
             @Override public BufferedReader getReader(){return new BufferedReader(new InputStreamReader(getInputStream(),StandardCharsets.UTF_8));}
         };
         chain.doFilter(wrapped,res);
+        } finally { concurrentes.release(); }
     }
 }

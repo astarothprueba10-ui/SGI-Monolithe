@@ -17,8 +17,8 @@ import type {CatalogosTrabajadorResponse} from '../../types/workers';
 type Condicion={id:number;desde:string;modalidad:string;monto:number;moneda:string;idHorario:number|null;motivo:string;responsable:string};
 type Trabajador={idTrabajador:number;codigo:string;nombre:string;cargo:string;vinculo:string;tipoAsesor?:'INTERNO'|'EXTERNO'|null;idAsesor?:number|null;comisionExterna?:{desde:string;contado:number;financiada:number}|null;idHorario:number|null;contratoVigente:boolean;otroTrabajador:boolean;historial:Condicion[]};
 const endpoint='/crm/asesores-fundamentos/rrhh-remuneraciones';
-const etiquetas:Record<string,string>={SUELDO_FIJO:'Sueldo fijo / subvención',SOLO_COMISION:'Solo comisión',HONORARIOS_FIJOS:'Honorarios fijos',GENERAL:'Comisión general histórica',PERSONALIZADA:'Comisión personalizada histórica'};
-const integral=(c:Condicion)=>['SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS'].includes(c.modalidad)&&c.moneda==='PEN';
+const etiquetas:Record<string,string>={SUELDO_FIJO:'Sueldo fijo / subvención',SUELDO_COMISION:'Sueldo + comisión',SOLO_COMISION:'Solo comisión',HONORARIOS_FIJOS:'Honorarios fijos',GENERAL:'Comisión general histórica',PERSONALIZADA:'Comisión personalizada histórica'};
+const integral=(c:Condicion)=>['SUELDO_FIJO','SUELDO_COMISION','SOLO_COMISION','HONORARIOS_FIJOS'].includes(c.modalidad)&&c.moneda==='PEN';
 const normalizar=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const moneda=(m:number,c:string)=>new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m)+' '+c;
 

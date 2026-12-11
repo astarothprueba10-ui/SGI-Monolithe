@@ -57,6 +57,9 @@ function createApiClient(baseUrl: string) {
       throw new ApiError(response.status, message, data);
     }
 
+    if (!contentType.includes('application/json') && response.status !== 204 && response.status !== 205) {
+      throw new ApiError(502, 'El servicio de autenticación no devolvió una respuesta válida.');
+    }
     return data as T;
   }
 
@@ -88,6 +91,6 @@ function createApiClient(baseUrl: string) {
 }
 
 const authApiUrl =
-  import.meta.env.VITE_AUTH_API_URL ?? 'http://localhost:8081/api/auth';
+  import.meta.env.VITE_AUTH_API_URL ?? '/api/auth';
 
 export const authApi = createApiClient(authApiUrl);

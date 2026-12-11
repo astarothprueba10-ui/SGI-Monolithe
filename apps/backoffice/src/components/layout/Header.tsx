@@ -168,7 +168,7 @@ export function Header({
                 <p className="px-3 py-5 text-center text-xs text-brand-500">Consultando alertas reales…</p>}
               {autorizado && !loadingAlerts && !alertsError && notifications.length===0 &&
                 <p className="px-3 py-5 text-center text-xs text-brand-500">
-                  No tienes notificaciones activas.
+                  No tienes notificaciones sin leer.
                 </p>}
               {notifications.slice(0,30).map(n=>(
                 <button key={n.id} type="button"
