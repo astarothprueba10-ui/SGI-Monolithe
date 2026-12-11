@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import {contractBlocksActivation,contractLabels} from '../components/Workers/contractPolicy';
+import {formatWorkerDate} from '../components/Workers/workerForm';
 import { toast } from 'sonner';
 import { FilterIcon, PencilIcon, PlusIcon, PowerIcon, RotateCcwIcon, ShieldCheckIcon } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -118,6 +120,7 @@ export function UsersAndRoles() {
   };
 
   const cambiarEstadoUsuario = async (user: SecurityUser) => {
+    if(user.estado!=='ACTIVO'&&contractBlocksActivation(user.contratoLaboral)){toast.error('Contrato no vigente',{description:'Registra una renovación en Trabajadores antes de activar la cuenta.'});return;}
     try {
       setUpdatingUserId(user.idUsuario);
 
@@ -375,6 +378,7 @@ export function UsersAndRoles() {
                 <TH>Roles asignados</TH>
                 <TH>Último acceso</TH>
                 <TH>Estado</TH>
+                <TH>Vigencia contractual</TH>
                 <TH align="right">Acciones</TH>
               </>
             }
@@ -427,6 +431,7 @@ export function UsersAndRoles() {
                 <TD>
                   <StatusBadge status={user.estadoNombre} />
                 </TD>
+                <TD>{user.contratoLaboral?<><span className={'block text-xs font-medium '+(contractBlocksActivation(user.contratoLaboral)?'text-rose-700':'text-brand-700')}>{contractLabels[user.contratoLaboral.estado]}</span><span className="text-xs text-brand-500">{user.contratoLaboral.fechaFin?formatWorkerDate(user.contratoLaboral.fechaFin):user.contratoLaboral.modalidad==='INDETERMINADO'?'Sin vencimiento':'—'}</span></>:<span className="text-xs text-brand-400">No aplica / sin consultar</span>}</TD>
 
                 <TD align="right">
                   <div className="flex justify-end gap-1.5">
@@ -498,7 +503,8 @@ export function UsersAndRoles() {
                         <Button
                           size="sm"
                           variant="success"
-                          disabled={updatingUserId === user.idUsuario}
+                          disabled={updatingUserId === user.idUsuario||contractBlocksActivation(user.contratoLaboral)}
+                          title={contractBlocksActivation(user.contratoLaboral)?'Renueva el contrato desde Trabajadores':undefined}
                           onClick={() => cambiarEstadoUsuario(user)}
                         >
                           {updatingUserId === user.idUsuario ? 'Procesando...' : 'Activar'}

@@ -1,3 +1,4 @@
+import type {ContractSummary} from '../components/Workers/contractPolicy';
 import { getAccessToken } from '../lib/authSession';
 import { formatPersonName } from '../lib/personName';
 
@@ -24,6 +25,7 @@ export interface SecurityUser {
   passwordTemporalExpiraEn: string | null;
   roles: SecurityUserRole[];
   gestionable: boolean;
+  contratoLaboral?: ContractSummary|null;
 }
 
 export interface SecurityRole {

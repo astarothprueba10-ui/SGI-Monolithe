@@ -10,6 +10,10 @@ import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/Feedback';
 import { Tabs } from '../components/ui/Tabs';
 import { coreService } from '../services/coreService';
+import {coreApi} from '../lib/apiClient';
+import {WorkerContractsModal} from '../components/Workers/WorkerContractsModal';
+import {contractLabels,type ContractSummary} from '../components/Workers/contractPolicy';
+import {FileTextIcon} from 'lucide-react';
 import type { CatalogosTrabajadorResponse, MetricasTrabajadoresResponse, TrabajadorResponse } from '../types/workers';
 import { EyeIcon, PencilIcon, PlusIcon, UserCheckIcon } from 'lucide-react';
 import { IconButton } from '../components/ui/Button';
@@ -71,6 +75,9 @@ export function Workers() {
   const [error, setError] = useState<string | null>(null);
   const [errorMetricas, setErrorMetricas] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [contracts,setContracts]=useState<ContractSummary[]|null>(null),[contractError,setContractError]=useState(''),[contractWorker,setContractWorker]=useState<TrabajadorResponse|null>(null);
+  useEffect(()=>{let active=true;setContractError('');coreApi.get<ContractSummary[]>('/trabajadores/contratos/resumen',{cache:'no-store'}).then(c=>{if(active)setContracts(c)}).catch(e=>{if(active){setContracts(null);setContractError(e instanceof Error?e.message:'No se pudo consultar la vigencia')}});return()=>{active=false}},[reloadKey]);
+  const contractById=useMemo(()=>new Map((contracts??[]).map(c=>[c.idTrabajador,c])),[contracts]);
   const [newWorkerOpen, setNewWorkerOpen] = useState(false);
   const [workerDetailId, setWorkerDetailId] = useState<number | null>(null);
   const [workerEditId, setWorkerEditId] = useState<number | null>(null);
@@ -333,6 +340,8 @@ export function Workers() {
             ))}
           </div>
 
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{label:'Contratos vigentes',states:['VIGENTE','INDETERMINADO']},{label:'Por vencer (30 días)',states:['POR_VENCER']},{label:'Vencidos',states:['VENCIDO','SIN_CONTRATO']},{label:'Pendientes de regularización',states:['PENDIENTE_REGULARIZACION']}]).map(item=><Card key={item.label} className="p-4"><p className="text-xs text-brand-500">{item.label}</p><p className="mt-1 text-xl font-semibold text-brand-900">{contracts?contracts.filter(c=>item.states.includes(c.estado)).length:'—'}</p></Card>)}</div>
+          {contractError&&<p className="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Vigencia contractual no disponible: {contractError}</p>}
           {errorMetricas ? (
             <p className="mb-4 text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-1.5">
               No se pudieron actualizar las métricas: {errorMetricas}
@@ -437,6 +446,7 @@ export function Workers() {
                 <TH>Cargo</TH>
                 <TH className="text-center">Ficha</TH>
                 <TH>Estado</TH>
+                <TH>Vigencia contractual</TH>
                 <TH className="text-center">Acciones</TH>
               </>
             }
@@ -444,6 +454,7 @@ export function Workers() {
             {rows.map((trabajador) => {
               const personal = trabajador.informacionPersonal;
               const laboral = trabajador.informacionLaboral;
+              const contrato=contractById.get(trabajador.idTrabajador);
               const nombre = nombreCompleto(trabajador);
               const tipoDocumento = catalogos?.tiposDocumento.find(
                 (tipo) => tipo.idTipoDocumento === personal.idTipoDocumento
@@ -515,8 +526,10 @@ export function Workers() {
                     )}
                   </TD>
 
+                  <TD>{contrato?<><span className={'block text-xs font-medium '+(contrato.estado==='VENCIDO'?'text-rose-700':contrato.estado==='POR_VENCER'||contrato.estado==='PENDIENTE_REGULARIZACION'?'text-amber-700':'text-brand-700')}>{contractLabels[contrato.estado]}</span><span className="text-xs text-brand-500">{contrato.fechaFin?formatWorkerDate(contrato.fechaFin):contrato.modalidad==='INDETERMINADO'?'Sin vencimiento':'—'}</span></>:<span className="text-xs text-brand-400">Sin consultar</span>}</TD>
                   <TD className="text-center">
                     <div className="flex items-center justify-center gap-1">
+                      <Gate permission="hr.view"><IconButton icon={FileTextIcon} label={'Contratos laborales de '+nombre} onClick={()=>setContractWorker(trabajador)}/></Gate>
                       {laboral.codigoEstadoTrabajador === 'CESADO' &&
                        !pendingReincIds.has(trabajador.idTrabajador) && (
                         <Gate permission="hr.edit">
@@ -545,6 +558,7 @@ export function Workers() {
       </>
       )}
 
+      <WorkerContractsModal worker={contractWorker} canEdit={can('hr.edit')&&can('hr.manage_all')} onClose={()=>setContractWorker(null)} onSuccess={()=>setReloadKey(k=>k+1)}/>
       <NewWorkerModal
         open={newWorkerOpen}
         onClose={() => setNewWorkerOpen(false)}
