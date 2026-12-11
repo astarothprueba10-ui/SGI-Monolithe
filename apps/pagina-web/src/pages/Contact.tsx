@@ -1,15 +1,17 @@
 import { ClockIcon, MailIcon, MapPinIcon, MessageCircleIcon, PhoneIcon } from 'lucide-react';
 import { PageHero } from '../components/public/PageHero';
 import { LeadForm } from '../components/public/LeadForm';
-import { contactInfo, portalClienteUrl } from '../data/site';
+import { portalClienteUrl } from '../data/site';
+import { useContactInfo,useEditorial,safeHttps } from '../contexts/EditorialContext';
 import { IMAGES } from '../data/projects';
 
 export function Contact() {
+ const contactInfo=useContactInfo(),c=useEditorial();
  return (<>
-  <PageHero crumbs={[{label:'Inicio',to:'/'},{label:'Contacto'}]} eyebrow="Contacto"
-    title="Conversemos sobre tu próximo terreno"
-    description="Un asesor podrá ayudarte a conocer nuestros proyectos inmobiliarios."
-    image={IMAGES.heroHouse}/>
+  <PageHero crumbs={[{label:'Inicio',to:'/'},{label:'Contacto'}]} eyebrow={c.CONTACTO_PORTADA?.subtitulo??"Contacto"}
+    title={c.CONTACTO_PORTADA?.titulo??"Conversemos sobre tu próximo terreno"}
+    description={c.CONTACTO_PORTADA?.contenido??"Un asesor podrá ayudarte a conocer nuestros proyectos inmobiliarios."}
+    image={safeHttps(c.WEB_FOTOS?.contenido)||IMAGES.heroHouse}/>
   <section className="bg-white py-12 lg:py-20">
    <div className="shell grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-start">
     <div className="space-y-5"><LeadForm/>
@@ -62,7 +64,7 @@ export function Contact() {
                   <MapPinIcon className="h-5 w-5 shrink-0 text-gold" strokeWidth={1.6} />
                   <div>
                     <p className="font-semibold">Oficina</p>
-                    <p className="text-white/70">{contactInfo.address}</p>
+                    <p className="text-white/70">{contactInfo.address}</p>{contactInfo.mapUrl&&<a href={contactInfo.mapUrl} target="_blank" rel="noreferrer" className="underline">Ver ubicación</a>}
                   </div>
                 </li>
                 <li className="flex gap-3">

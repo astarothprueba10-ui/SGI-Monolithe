@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import {useEditorial,safeHttps} from '../../contexts/EditorialContext';
 import { cn } from '../../utils/cn';
 
 interface LogoProps {
@@ -9,7 +10,9 @@ interface LogoProps {
 }
 
 export function Logo({ light = false, to = '/', className }: LogoProps) {
-  const content =
+  const c=useEditorial();
+  const image=safeHttps(light?c.WEB_IMAGENES?.contenido:c.WEB_IMAGENES?.titulo)||safeHttps(c.WEB_IMAGENES?.titulo);
+  const content = image?<img src={image} alt={c.WEB_IDENTIDAD?.titulo??'MONOLITHE'} className={cn('max-h-12 max-w-[180px] object-contain',className)}/>: 
   <span className={cn('flex items-center gap-2.5', className)}>
       <span
       aria-hidden="true"
@@ -26,7 +29,7 @@ export function Logo({ light = false, to = '/', className }: LogoProps) {
           light ? 'text-white' : 'text-night'
         )}>
         
-          MONOLITHE
+          {c.WEB_IDENTIDAD?.titulo??'MONOLITHE'}
         </span>
         <span
         className={cn(
@@ -34,7 +37,7 @@ export function Logo({ light = false, to = '/', className }: LogoProps) {
           light ? 'text-gold-400' : 'text-gold-600'
         )}>
         
-          Inmobiliaria
+          {c.WEB_IDENTIDAD?.subtitulo??'Inmobiliaria'}
         </span>
       </span>
     </span>;

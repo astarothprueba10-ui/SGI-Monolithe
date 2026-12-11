@@ -3,15 +3,17 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { MessageCircleIcon } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
-import { contactInfo } from '../../data/site';
+import { EditorialProvider,useContactInfo,useEditorial,safeHttps } from '../../contexts/EditorialContext';
 import { PublicProjectsProvider } from '../../contexts/PublicProjectsContext';
 
 export function PublicLayout() {
-  return <PublicProjectsProvider><PublicLayoutContent /></PublicProjectsProvider>;
+  return <PublicProjectsProvider><EditorialProvider><PublicLayoutContent /></EditorialProvider></PublicProjectsProvider>;
 }
 
 function PublicLayoutContent() {
   const { pathname } = useLocation();
+  const contactInfo=useContactInfo(),c=useEditorial();
+  useEffect(()=>{const seo=c.WEB_SEO;if(!seo)return;if(!pathname.startsWith('/proyectos/')) document.title=seo.titulo||'MONOLITHE';const setMeta=(key:string,value:string,property=false)=>{const attr=property?'property':'name';let meta=document.head.querySelector<HTMLMetaElement>('meta['+attr+'="'+key+'"]');if(!value){meta?.remove();return;}if(!meta){meta=document.createElement('meta');meta.setAttribute(attr,key);document.head.appendChild(meta);}meta.content=value;};if(!pathname.startsWith('/proyectos/'))setMeta('description',seo.subtitulo);setMeta('og:image',safeHttps(seo.contenido),true);const favicon=safeHttps(c.WEB_IMAGENES?.subtitulo);if(favicon){let link=document.querySelector<HTMLLinkElement>('link[rel="icon"]');if(!link){link=document.createElement('link');link.rel='icon';document.head.appendChild(link);}link.removeAttribute('type');link.href=favicon;}},[c,pathname]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });

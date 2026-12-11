@@ -17,7 +17,7 @@ import { PublicLotMap } from '../components/public/PublicLotMap';
 import { getProject } from '../data/projects';
 import { obtenerProyectoPublicoPorCodigo, type ProyectoDto } from '../services/api';
 import type { Project } from '../types/content';
-import { contactInfo } from '../data/site';
+import {useContactInfo} from '../contexts/EditorialContext';
 
 const docs = [
   {
@@ -35,6 +35,7 @@ const docs = [
 ];
 
 export function ProjectDetail() {
+ const contactInfo=useContactInfo();
   const { slug = '' } = useParams();
   const [dto, setDto] = useState<ProyectoDto | null>(null);
   const [cargando, setCargando] = useState(true);
