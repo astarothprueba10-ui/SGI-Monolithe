@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 
 class JwtSessionVersionValidatorTest {
 
-        private static final String SQL_VIGENTE = "SELECT public.fn_seguridad_token_vigente(?, ?)";
+        private static final String SQL_VIGENTE = "SELECT public.fn_seguridad_token_vigente(?, ?, ?)";
 
         private JdbcTemplate jdbcTemplate;
         private JwtSessionVersionValidator validator;
@@ -35,7 +35,7 @@ class JwtSessionVersionValidatorTest {
                                 eq(SQL_VIGENTE),
                                 eq(Boolean.class),
                                 eq(1L),
-                                eq(0L)))
+                                eq(0L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.TRUE);
 
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
@@ -55,7 +55,7 @@ class JwtSessionVersionValidatorTest {
                                 resultado.getErrors().iterator().next().getErrorCode());
 
                 verify(jdbcTemplate, never()).queryForObject(
-                                any(), eq(Boolean.class), any(), any());
+                                any(), eq(Boolean.class), any(), any(), any());
         }
 
         @Test
@@ -66,7 +66,7 @@ class JwtSessionVersionValidatorTest {
                                 eq(SQL_VIGENTE),
                                 eq(Boolean.class),
                                 eq(1L),
-                                eq(0L)))
+                                eq(0L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.FALSE);
 
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
@@ -85,7 +85,7 @@ class JwtSessionVersionValidatorTest {
                                 eq(SQL_VIGENTE),
                                 eq(Boolean.class),
                                 eq(2L),
-                                eq(0L)))
+                                eq(0L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.FALSE);
 
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
@@ -104,7 +104,7 @@ class JwtSessionVersionValidatorTest {
                                 eq(SQL_VIGENTE),
                                 eq(Boolean.class),
                                 eq(3L),
-                                eq(0L)))
+                                eq(0L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.FALSE);
 
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
@@ -123,7 +123,7 @@ class JwtSessionVersionValidatorTest {
                                 eq(SQL_VIGENTE),
                                 eq(Boolean.class),
                                 eq(1L),
-                                eq(0L)))
+                                eq(0L), any(java.time.OffsetDateTime.class)))
                                 .thenThrow(new DataAccessResourceFailureException("Conexión perdida"));
 
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
@@ -141,7 +141,7 @@ class JwtSessionVersionValidatorTest {
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
 
                 assertTrue(resultado.hasErrors());
-                verify(jdbcTemplate, never()).queryForObject(any(), eq(Boolean.class), any(), any());
+                verify(jdbcTemplate, never()).queryForObject(any(), eq(Boolean.class), any(), any(), any());
         }
 
         @Test
@@ -151,7 +151,7 @@ class JwtSessionVersionValidatorTest {
                 OAuth2TokenValidatorResult resultado = validator.validate(jwt);
 
                 assertTrue(resultado.hasErrors());
-                verify(jdbcTemplate, never()).queryForObject(any(), eq(Boolean.class), any(), any());
+                verify(jdbcTemplate, never()).queryForObject(any(), eq(Boolean.class), any(), any(), any());
         }
 
         private Jwt crearJwt(String sub, Long sessionVersion) {

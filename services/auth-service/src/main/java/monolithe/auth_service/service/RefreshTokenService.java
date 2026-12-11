@@ -64,7 +64,7 @@ public class RefreshTokenService {
                 }
 
                 User usuario = sesion.getUsuario();
-                validarUsuario(usuario, ahora);
+                validarUsuario(usuario, ahora, sesion.getFechaInicio());
                 sesion.setUltimaActividad(ahora);
                 sesion.setFechaRevocacion(ahora);
                 sesion.setMotivoRevocacion("ROTACION_REFRESH_TOKEN");
@@ -132,10 +132,11 @@ public class RefreshTokenService {
 
         private void validarUsuario(
                         User usuario,
-                        LocalDateTime ahora) {
+                        LocalDateTime ahora,
+                        LocalDateTime inicioSesion) {
 
                 validarAccesoAdministrativo(usuario, ahora);
-                validarAccesoLaboral(usuario.getIdPersona());
+                validarAccesoLaboral(usuario.getIdPersona(), inicioSesion);
         }
 
         private void validarAccesoAdministrativo(
@@ -164,13 +165,13 @@ public class RefreshTokenService {
                 }
         }
 
-        private void validarAccesoLaboral(Long idPersona) {
-                if (idPersona == null) {
-                        throw new IllegalArgumentException("Usuario sin persona asociada");
+        private void validarAccesoLaboral(Long idPersona, LocalDateTime inicioSesion) {
+                if (idPersona == null || inicioSesion == null) {
+                        throw new IllegalArgumentException("Usuario sin persona o sesión válida");
                 }
                 try {
-                        String sql = "SELECT public.fn_seguridad_acceso_laboral_permitido(?)";
-                        Boolean permitido = jdbcTemplate.queryForObject(sql, Boolean.class, idPersona);
+                        String sql = "SELECT public.fn_rrhh_sesion_contractual_permitida(?, ?)";
+                        Boolean permitido = jdbcTemplate.queryForObject(sql, Boolean.class, idPersona, inicioSesion.atOffset(ZoneOffset.UTC));
                         if (!Boolean.TRUE.equals(permitido)) {
                                 throw new IllegalArgumentException("Acceso laboral no permitido");
                         }

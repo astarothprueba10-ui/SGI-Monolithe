@@ -35,10 +35,10 @@ class JwtSessionVersionValidatorTest {
     @Test
     void debeAceptarVersionVigente() {
         when(jdbcTemplate.queryForObject(
-                eq("SELECT public.fn_seguridad_token_vigente(?, ?)"),
+                eq("SELECT public.fn_seguridad_token_vigente(?, ?, ?)"),
                 eq(Boolean.class),
                 eq(1L),
-                eq(0L)))
+                eq(0L), any(java.time.OffsetDateTime.class)))
                 .thenReturn(true);
 
         assertFalse(validator.validate(crearJwt(true)).hasErrors());
@@ -54,10 +54,10 @@ class JwtSessionVersionValidatorTest {
     @Test
     void debeRechazarVersionRevocada() {
         when(jdbcTemplate.queryForObject(
-                eq("SELECT public.fn_seguridad_token_vigente(?, ?)"),
+                eq("SELECT public.fn_seguridad_token_vigente(?, ?, ?)"),
                 eq(Boolean.class),
                 eq(1L),
-                eq(0L)))
+                eq(0L), any(java.time.OffsetDateTime.class)))
                 .thenReturn(false);
 
         assertTrue(validator.validate(crearJwt(true)).hasErrors());
@@ -66,10 +66,10 @@ class JwtSessionVersionValidatorTest {
     @Test
     void debeRechazarJwtSiFallaLaBaseDeDatos() {
         when(jdbcTemplate.queryForObject(
-                eq("SELECT public.fn_seguridad_token_vigente(?, ?)"),
+                eq("SELECT public.fn_seguridad_token_vigente(?, ?, ?)"),
                 eq(Boolean.class),
                 eq(1L),
-                eq(0L)))
+                eq(0L), any(java.time.OffsetDateTime.class)))
                 .thenThrow(new RuntimeException("DB no disponible"));
 
         assertTrue(validator.validate(crearJwt(true)).hasErrors());

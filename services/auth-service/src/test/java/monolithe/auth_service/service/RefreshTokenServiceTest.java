@@ -98,6 +98,7 @@ class RefreshTokenServiceTest {
                 String refreshTokenActual = "refresh-token-valido";
 
                 Session sesionActual = new Session();
+                sesionActual.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesionActual.setUsuario(usuario);
                 sesionActual.setFechaExpiracion(
                                 LocalDateTime.now().plusDays(1));
@@ -109,9 +110,9 @@ class RefreshTokenServiceTest {
                                 .thenReturn(Optional.of(sesionActual));
 
                 when(jdbcTemplate.queryForObject(
-                                eq("SELECT public.fn_seguridad_acceso_laboral_permitido(?)"),
+                                eq("SELECT public.fn_rrhh_sesion_contractual_permitida(?, ?)"),
                                 eq(Boolean.class),
-                                eq(10L)))
+                                eq(10L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.TRUE);
 
                 RefreshTokenRotation rotacion = refreshTokenService.rotarRefreshToken(
@@ -154,6 +155,7 @@ class RefreshTokenServiceTest {
                 String refreshTokenActual = "refresh-token-expirado";
 
                 Session sesion = new Session();
+                sesion.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesion.setUsuario(usuario);
                 sesion.setFechaExpiracion(
                                 LocalDateTime.now().minusMinutes(1));
@@ -200,6 +202,7 @@ class RefreshTokenServiceTest {
                 String refreshTokenActual = "refresh-token-valido";
 
                 Session sesionActual = new Session();
+                sesionActual.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesionActual.setUsuario(usuario);
                 sesionActual.setFechaExpiracion(
                                 LocalDateTime.now().plusDays(1));
@@ -228,6 +231,7 @@ class RefreshTokenServiceTest {
 
                 String token = "refresh-token-inactivo";
                 Session sesion = new Session();
+                sesion.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesion.setUsuario(usuario);
                 sesion.setFechaExpiracion(LocalDateTime.now().plusDays(1));
 
@@ -246,6 +250,7 @@ class RefreshTokenServiceTest {
 
                 String token = "refresh-token-laboral";
                 Session sesion = new Session();
+                sesion.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesion.setUsuario(usuario);
                 sesion.setFechaExpiracion(LocalDateTime.now().plusDays(1));
 
@@ -253,9 +258,9 @@ class RefreshTokenServiceTest {
                                 refreshTokenService.calcularSha256(token)))
                                 .thenReturn(Optional.of(sesion));
                 when(jdbcTemplate.queryForObject(
-                                eq("SELECT public.fn_seguridad_acceso_laboral_permitido(?)"),
+                                eq("SELECT public.fn_rrhh_sesion_contractual_permitida(?, ?)"),
                                 eq(Boolean.class),
-                                eq(10L)))
+                                eq(10L), any(java.time.OffsetDateTime.class)))
                                 .thenReturn(Boolean.FALSE);
 
                 assertThrows(IllegalArgumentException.class,
@@ -269,6 +274,7 @@ class RefreshTokenServiceTest {
 
                 String token = "refresh-token-db-error";
                 Session sesion = new Session();
+                sesion.setFechaInicio(LocalDateTime.now().minusHours(1));
                 sesion.setUsuario(usuario);
                 sesion.setFechaExpiracion(LocalDateTime.now().plusDays(1));
 
@@ -276,9 +282,9 @@ class RefreshTokenServiceTest {
                                 refreshTokenService.calcularSha256(token)))
                                 .thenReturn(Optional.of(sesion));
                 when(jdbcTemplate.queryForObject(
-                                eq("SELECT public.fn_seguridad_acceso_laboral_permitido(?)"),
+                                eq("SELECT public.fn_rrhh_sesion_contractual_permitida(?, ?)"),
                                 eq(Boolean.class),
-                                eq(10L)))
+                                eq(10L), any(java.time.OffsetDateTime.class)))
                                 .thenThrow(new RuntimeException("DB down"));
 
                 assertThrows(IllegalArgumentException.class,
@@ -289,6 +295,7 @@ class RefreshTokenServiceTest {
         @Test
         void debeIncrementarVersionAlCerrarTodasLasSesiones() {
                 Session sesion = new Session();
+                sesion.setFechaInicio(LocalDateTime.now().minusHours(1));
 
                 when(sessionRepository
                                 .findByUsuarioIdUsuarioAndFechaRevocacionIsNull(1L))
