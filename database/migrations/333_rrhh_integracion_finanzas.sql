@@ -187,6 +187,16 @@ BEGIN
 END $function$;
 
 
+CREATE OR REPLACE FUNCTION public.sp_rrhh_liquidaciones_listar_v1(p_actor bigint,p_periodo date) RETURNS jsonb
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ PERFORM sgi_asesores_privado.exigir_trabajador(p_actor,NULL); PERFORM sgi_asesores_privado.periodo_valido(p_periodo);
+ RETURN jsonb_build_object('trabajadores',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id_trabajador,'nombre',concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno)) ORDER BY p.nombres,w.id_trabajador) FROM public.rrhh_trabajadores w JOIN public.core_personas p USING(id_persona) WHERE sgi_asesores_privado.trabajador_liquidacion_general(w.id_trabajador) AND w.fecha_ingreso<=sgi_asesores_privado.fin_quincena(p_periodo) AND (w.fecha_cese IS NULL OR w.fecha_cese>=p_periodo)),'[]'),
+ 'monedas',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id_moneda,'codigo',trim(codigo))) FROM public.cfg_monedas WHERE activo AND trim(codigo)='PEN'),'[]'),
+ 'bonos',coalesce((SELECT jsonb_agg(to_jsonb(b)||jsonb_build_object('cumple',b.anulado_en IS NULL,'avance',0,'responsable',concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno)) ORDER BY b.id_bono DESC) FROM sgi_asesores_privado.bonos b LEFT JOIN public.seg_usuarios u ON u.id_usuario=b.actor LEFT JOIN public.core_personas p ON p.id_persona=u.id_persona WHERE b.id_trabajador IS NOT NULL AND b.periodo=p_periodo),'[]'),
+ 'liquidaciones',coalesce((SELECT jsonb_agg(to_jsonb(l)||jsonb_build_object('revisadoNombre',concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno),'aprobadoNombre',sgi_asesores_privado.nombre_actor(l.aprobado_por),'eventos',(SELECT coalesce(jsonb_agg(to_jsonb(e)||jsonb_build_object('responsable',sgi_asesores_privado.nombre_actor(e.actor)) ORDER BY e.id),'[]') FROM sgi_asesores_privado.liquidacion_eventos e WHERE e.id_liquidacion=l.id_liquidacion)) ORDER BY l.id_liquidacion DESC) FROM sgi_asesores_privado.liquidaciones l LEFT JOIN public.seg_usuarios u ON u.id_usuario=l.revisado_por LEFT JOIN public.core_personas p ON p.id_persona=u.id_persona WHERE l.id_trabajador IS NOT NULL AND l.periodo=p_periodo),'[]'));
+END $$;
+
 -- Impedir cambios de fuente en periodos pagados o con un egreso en revisión.
 -- En revisiones abiertas el cambio invalida la huella y la aprobación.
 CREATE FUNCTION sgi_asesores_privado.proteger_periodo_general(p_trabajador bigint,p_desde date,p_hasta date,p_motivo text) RETURNS void
