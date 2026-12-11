@@ -21,7 +21,7 @@ const fecha=(v:string)=>{
 /** Alertas autorizadas y financieras reales. No usa fixtures de Financing.tsx. */
 export function AlertasCuotasPanel({revision=0}:{revision?:number}) {
   const {can}=useAuth();
-  const tieneAcceso=can('sales.view');
+  const tieneAcceso=can('sales.view')||(can('financing.view')&&can('finance.view'));
   const puedePreparar=can('financing.approve');
   const [tipo,setTipo]=useState<CrmTipoAlertaCuota>('TODAS');
   const [pagina,setPagina]=useState(1);
