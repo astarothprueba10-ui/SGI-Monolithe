@@ -154,6 +154,13 @@ public class AsesoresFundamentosService {
     public JsonNode terminalAlta(long actor,long sede,String nombre,String huella,String motivo){return consultar("SELECT public.sp_asesores_terminal_alta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,sede,nombre,huella,motivo);}
     @Transactional
     public JsonNode terminalRevocar(long actor,long terminal,String motivo){return consultar("SELECT public.sp_asesores_terminal_revocar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,terminal,motivo);}
+    @Transactional(readOnly=true)
+    public JsonNode sedesTrabajadores(long actor){return consultar("SELECT public.sp_rrhh_sedes_listar_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional
+    public JsonNode sedesTrabajadorAsignar(long actor,long trabajador,Long version,String modo,java.util.List<Long> sedes,String motivo){
+        String ids="{"+sedes.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_rrhh_sedes_asignar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint[]),CAST(? AS text))::text",actor,trabajador,version,modo,ids,motivo);
+    }
     @Transactional
     public JsonNode sedesAsignar(long actor,long asesor,String modo,java.util.List<Long> sedes,String motivo){
         String ids="{"+sedes.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";

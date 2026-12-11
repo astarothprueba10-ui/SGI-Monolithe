@@ -10,6 +10,7 @@ import {useAuth} from '../contexts/AuthContext';
 import {diaLima,rutaMarcaciones} from './MiAsistencia';
 import {credencialTerminal} from '../utils/terminalAsistencia';
 import {Tabs} from '../components/ui/Tabs';
+import {WorkerSedesPanel} from '../components/Workers/WorkerSedesPanel';
 import {IncidenciasLaboralesPanel} from '../components/advisors/IncidenciasLaboralesPanel';
 import {AsistenciaAsesoresPanel} from '../components/advisors/AsistenciaAsesoresPanel';
 import {puedeGestionarHorarios} from '../utils/asistenciaNavigation';
@@ -28,11 +29,11 @@ export function ControlAsistencia(){
  const [params,setParams]=useSearchParams();
  const horarios=puedeGestionarHorarios(user.roles,can('advisors.labor_configure'));
  const solicitado=params.get('tab');
- const tab=horarios&&(solicitado==='horarios'||solicitado==='incidencias')?solicitado:'control';
+ const tab=horarios&&(solicitado==='horarios'||solicitado==='incidencias'||solicitado==='sedes')?solicitado:'control';
  return <div className="space-y-4">
   <PageHeader title="Control de asistencia" description="Emisión del QR presencial y gestión de jornadas e incidencias del personal."/>
-  {horarios&&<Tabs active={tab} onChange={id=>{if(id==='horarios'||id==='incidencias'||id==='control')setParams(id==='control'?{}:{tab:id},{replace:true});}} items={[{id:'control',label:'Control de asistencia'},{id:'horarios',label:'Horarios y asistencia'},{id:'incidencias',label:'Incidencias laborales'}]}/>}
-  {tab==='horarios'&&horarios?<AsistenciaAsesoresPanel/>:tab==='incidencias'&&horarios?<IncidenciasLaboralesPanel permitePolitica={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')}/>:<PantallaQrAsistencia configuracion={horarios}/>}
+  {horarios&&<Tabs active={tab} onChange={id=>{if(id==='horarios'||id==='incidencias'||id==='sedes'||id==='control')setParams(id==='control'?{}:{tab:id},{replace:true});}} items={[{id:'control',label:'Control de asistencia'},{id:'horarios',label:'Horarios y asistencia'},{id:'incidencias',label:'Incidencias laborales'},{id:'sedes',label:'Sedes del personal'}]}/>}
+  {tab==='horarios'&&horarios?<AsistenciaAsesoresPanel/>:tab==='incidencias'&&horarios?<IncidenciasLaboralesPanel permitePolitica={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')}/>:tab==='sedes'&&horarios?<WorkerSedesPanel canEdit={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')}/>:<PantallaQrAsistencia configuracion={horarios}/>}
  </div>;
 }
 

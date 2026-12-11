@@ -120,6 +120,7 @@ public class AsesoresFundamentosController {
     public record SedeAsistencia(@Positive Long id,@NotBlank @Size(min=3,max=120) String nombre,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @Min(30) @Max(200) Integer radio,@NotNull @Min(10) @Max(80) Integer precision,@NotNull Boolean activa,@NotBlank @Size(min=10,max=500) String motivo){}
     public record TerminalAlta(@NotBlank @Pattern(regexp="TERMINAL_ALTA") String operacion,@NotNull @Positive Long idSede,@NotBlank @Size(min=3,max=120) String nombre,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String huella,@NotBlank @Size(min=10,max=500) String motivo){}
     public record TerminalRevocar(@NotBlank @Pattern(regexp="TERMINAL_REVOCAR") String operacion,@NotNull @Positive Long idTerminal,@NotBlank @Size(min=10,max=500) String motivo){}
+    public record SedesTrabajador(@NotBlank @Pattern(regexp="SEDES_ASIGNAR") String operacion,@NotNull @Positive Long idTrabajador,@Positive Long versionEsperada,@NotBlank @Pattern(regexp="TODAS|FIJA|MULTIPLE") String modo,@NotNull @Size(max=500) List<@NotNull @Positive Long> sedes,@NotBlank @Size(min=10,max=500) String motivo){}
     public record SedesAsignar(@NotBlank @Pattern(regexp="SEDES_ASIGNAR") String operacion,@NotNull @Positive Long idAsesor,@NotBlank @Pattern(regexp="TODAS|FIJA|MULTIPLE") String modo,@NotNull @Size(max=500) List<@NotNull @Positive Long> sedes,@NotBlank @Size(min=10,max=500) String motivo){}
     public record QrTerminal(@NotNull @Positive Long idTerminal,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String credencial){}
     public record QrAsistencia(@NotNull @Positive Long idSede,@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,@NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lon,@NotNull @DecimalMin("1") @DecimalMax("80") BigDecimal precision){}
@@ -144,7 +145,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_SEDE" -> switch(r.datos().path("operacion").asText("")){
                     case "TERMINAL_ALTA" -> mapper.treeToValue(r.datos(),TerminalAlta.class);
                     case "TERMINAL_REVOCAR" -> mapper.treeToValue(r.datos(),TerminalRevocar.class);
-                    case "SEDES_ASIGNAR" -> mapper.treeToValue(r.datos(),SedesAsignar.class);
+                    case "SEDES_ASIGNAR" -> r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),SedesTrabajador.class):mapper.treeToValue(r.datos(),SedesAsignar.class);
                     case "" -> mapper.treeToValue(r.datos(),SedeAsistencia.class);
                     default -> throw new IllegalArgumentException();
                 };
@@ -386,6 +387,15 @@ public class AsesoresFundamentosController {
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> terminalRevocar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody TerminalRevocar r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);return privada(servicio.terminalRevocar(actor(jwt),r.idTerminal(),r.motivo()));
+    }
+    @GetMapping("/marcaciones/rrhh-sedes")
+    @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+    public ResponseEntity<JsonNode> sedesTrabajadores(@AuthenticationPrincipal Jwt jwt){return privada(servicio.sedesTrabajadores(actor(jwt)));}
+    @PostMapping("/marcaciones/rrhh-sedes")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('advisors.labor_configure') and hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> sedesTrabajadorAsignar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SedesTrabajador r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_SEDE",r,token);
+        return privada(servicio.sedesTrabajadorAsignar(actor(jwt),r.idTrabajador(),r.versionEsperada(),r.modo(),r.sedes(),r.motivo()));
     }
     @PostMapping("/marcaciones/sedes-asignar")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
