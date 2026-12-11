@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { contactInfo as originalContact } from '../data/site';
+import {resolverWhatsApp} from '../lib/whatsapp';
 type Copy = {titulo:string;subtitulo:string;contenido:string};
 type Catalog = Record<string,Copy>;
 const EditorialContext=createContext<Catalog>({});
@@ -25,6 +26,6 @@ export function EditorialProvider({children}:{children:ReactNode}){
 export function usePublishedEditorial(){return useContext(PublishedContext)}
 export function useEditorial(){return useContext(EditorialContext)}
 export function safeHttps(value:string|undefined){try{const u=new URL(value||'');return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}}
-export function useContactInfo(){const c=useEditorial(),a=c.CONTACTO_CANALES,b=c.CONTACTO_OFICINA;const whatsapp=a?a.subtitulo:originalContact.whatsapp;return {...originalContact,phone:a?a.titulo:originalContact.phone,whatsapp,email:a?a.contenido:originalContact.email,address:b?b.titulo:originalContact.address,schedule:b?b.subtitulo:originalContact.schedule,whatsappUrl:safeHttps(c.CONTACTO_ENLACES?.titulo)||originalContact.whatsappUrl,mapUrl:safeHttps(b?.contenido)}}
+export function useContactInfo(){const c=useEditorial(),a=c.CONTACTO_CANALES,b=c.CONTACTO_OFICINA;const whatsapp=a?a.subtitulo:originalContact.whatsapp;return {...originalContact,phone:a?a.titulo:originalContact.phone,whatsapp,email:a?a.contenido:originalContact.email,address:b?b.titulo:originalContact.address,schedule:b?b.subtitulo:originalContact.schedule,whatsappUrl:resolverWhatsApp(c.CONTACTO_ENLACES?.titulo,whatsapp,originalContact.whatsapp),mapUrl:safeHttps(b?.contenido)}}
 
 export function useWebAsset(slot:string){const assets=useContext(AssetsContext),rev=assets[slot];const base=import.meta.env.VITE_API_URL||'http://localhost:8082';return rev?base.replace(/\/+$/,'')+'/api/public/web/activos/'+encodeURIComponent(slot)+'?v='+rev:''}
