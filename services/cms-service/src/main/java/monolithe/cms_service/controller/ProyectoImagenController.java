@@ -66,6 +66,12 @@ public class ProyectoImagenController {
        if(archivo!=null&&!archivo.isEmpty()){if(!java.util.Set.of("image/jpeg","image/png").contains(archivo.getContentType()))throw new IllegalArgumentException("Selecciona JPG o PNG");bytes=normalizar(validador.validar(archivo).bytes());}
        try{Boolean ok=jdbc.queryForObject("SELECT "+SCHEMA+"editar_imagen(?,?,?,?,?,?,?,?,?,CAST(? AS bytea))",Boolean.class,actor(jwt),proyecto,imagen,revision,categoria,titulo.trim(),detalle.trim(),tipo,orden,bytes);return ResponseEntity.ok(Map.of("actualizado",Boolean.TRUE.equals(ok)));}catch(DataAccessException e){throw traducir(e);}
     }
+    public record Orden(String categoria,tools.jackson.databind.JsonNode items){}
+    @PostMapping("/api/cms/proyectos/{proyecto}/imagenes/reordenar")
+    public ResponseEntity<Map<String,Boolean>> ordenar(@PathVariable Long proyecto,@RequestBody Orden r,JwtAuthenticationToken jwt){
+       if(r.categoria()==null||r.items()==null)throw new IllegalArgumentException("Categoría y orden obligatorios");
+       try{Boolean ok=jdbc.queryForObject("SELECT "+SCHEMA+"reordenar_imagenes(?,?,?,CAST(? AS jsonb))",Boolean.class,actor(jwt),proyecto,r.categoria(),r.items().toString());return ResponseEntity.ok(Map.of("ordenado",Boolean.TRUE.equals(ok)));}catch(DataAccessException e){throw traducir(e);}
+    }
     public record Restore(Long revision,Long revisionActual){}
     @PostMapping("/api/cms/proyectos/{proyecto}/imagenes/{imagen}/restaurar")
     public ResponseEntity<Map<String,Boolean>> restaurar(@PathVariable Long proyecto,@PathVariable Long imagen,@RequestBody Restore r,JwtAuthenticationToken jwt){

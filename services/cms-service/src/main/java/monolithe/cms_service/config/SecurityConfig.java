@@ -125,6 +125,8 @@ public class SecurityConfig {
                         .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit")))
                         .requestMatchers(HttpMethod.POST, "/api/cms/web/activos/{slot}/publicar")
                         .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
+                        .requestMatchers(HttpMethod.POST, "/api/cms/proyectos/{proyecto}/imagenes/reordenar")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
                         .requestMatchers(HttpMethod.GET, "/api/cms/**")
                         .hasAuthority("web_content.view")
 

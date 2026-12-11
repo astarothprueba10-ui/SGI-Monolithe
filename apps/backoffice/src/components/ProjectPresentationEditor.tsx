@@ -4,10 +4,11 @@ type Project={idProyecto:number;nombre:string;codigo:string};
 type Copy={nombre:string;resumen:string;descripcion:string;orden:number;destacado:boolean};
 type State={publicado:Copy;revision:number;borrador:null|{revisionBase:number;revisionEdicion:number;contenido:Copy}};
 type Version={revision:number;actor:number;anterior:Copy;nuevo:Copy;fecha:string};
-export function ProjectPresentationEditor({canEdit,canPublish}:{canEdit:boolean;canPublish:boolean}){
+export function ProjectPresentationEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boolean;canPublish:boolean;onBlockedChange:(blocked:boolean)=>void}){
  const [projects,setProjects]=useState<Project[]>([]),[id,setId]=useState(0),[state,setState]=useState<State|null>(null),[form,setForm]=useState<Copy|null>(null),[history,setHistory]=useState<Version[]>([]),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[preview,setPreview]=useState(false);
  const endpoint='/cms/proyectos/'+id+'/presentacion';
  const dirty=!!state&&!!form&&JSON.stringify(form)!==JSON.stringify(state.borrador?.contenido??state.publicado);
+ useEffect(()=>{onBlockedChange(dirty||busy);return()=>onBlockedChange(false)},[dirty,busy,onBlockedChange]);
  const valid=!!form&&!!form.nombre.trim()&&form.nombre.length<=180&&form.resumen.length<=500&&form.descripcion.length<=10000&&![form.nombre,form.resumen,form.descripcion].some(v=>/[<>]/.test(v))&&Number.isInteger(form.orden)&&form.orden>=0&&form.orden<=9999;
  const errorText=(e:unknown)=>e instanceof Error?e.message:'No se pudo completar la operación.';
  useEffect(()=>{let active=true;cmsApi.get<Project[]>('/cms/proyectos/galeria/catalogo').then(p=>{if(active){setProjects(p);setId(p[0]?.idProyecto??0);if(!p.length)setLoading(false)}}).catch(e=>{if(active){setError(errorText(e));setLoading(false)}});return()=>{active=false}},[]);

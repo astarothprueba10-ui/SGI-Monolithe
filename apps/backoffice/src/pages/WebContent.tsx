@@ -124,6 +124,7 @@ export function WebContent() {
   const [galeriaVisitada, setGaleriaVisitada] = useState(false);
   const [errorNavegacion, setErrorNavegacion] = useState('');
   const [somosBloqueado, setSomosBloqueado] = useState(false);
+  const [extraBloqueado,setExtraBloqueado]=useState(false);
 
   const puedeEditar = can('web_content.edit');
   const puedePublicar = can('web_content.publish');
@@ -737,8 +738,8 @@ export function WebContent() {
   function cambiarPanel(destino: WebWorkspace | 'resumen') {
     if (ocupado || destino === panelActivo) return;
     if (destino === 'proyectos' && !can('web_content.projects_visibility')) return;
-    if (somosBloqueado) {
-      setErrorNavegacion('Guarda o descarta los cambios institucionales antes de cambiar de sección.');
+    if (somosBloqueado || extraBloqueado) {
+      setErrorNavegacion('Guarda o descarta los cambios pendientes antes de cambiar de sección.');
       return;
     }
     if (panelActivo === 'inicio' && hayCambiosFormulario) {
@@ -765,8 +766,8 @@ export function WebContent() {
       {panelActivo !== 'resumen' && <button type="button" disabled={ocupado} className="mb-3 flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-900 disabled:opacity-50" onClick={() => cambiarPanel('resumen')}><ArrowLeft size={16}/> Volver al resumen</button>}
       {galeriaVisitada && <div id="editor-galeria" className={panelActivo === 'galeria' ? '' : 'hidden'}><ProjectMediaEditor canPublish={puedeEditar && puedePublicar}/></div>}
       {(panelActivo === 'somos' || panelActivo === 'valores' || panelActivo === 'nosotros' || panelActivo === 'contacto' || panelActivo === 'configuracion') && <HomeInstitutionalEditor key={panelActivo} group={panelActivo} canEdit={puedeEditar} canPublish={puedePublicar && PUBLICACION_TEXTOS_HABILITADA} onBlockedChange={setSomosBloqueado}/>}
-      {panelActivo === 'historial' && <EditorialHistory canEdit={puedeEditar}/>}
-      {panelActivo === 'configuracion' && <WebAssetsEditor canEdit={puedeEditar} canPublish={puedeEditar&&puedePublicar}/>}
+      {panelActivo === 'historial' && <EditorialHistory canEdit={puedeEditar} canVisibility={can('web_content.projects_visibility')}/>}
+      {panelActivo === 'configuracion' && <WebAssetsEditor canEdit={puedeEditar} canPublish={puedeEditar&&puedePublicar} onBlockedChange={setExtraBloqueado}/>}
       <div id="editor-inicio" className={panelActivo === 'inicio' ? '' : 'hidden'}>
       <section aria-label="Guía de publicación" className="mb-4 rounded-xl border border-brand-100 bg-white px-5 py-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-brand-500">Página pública · Inicio</p>
@@ -1544,7 +1545,7 @@ export function WebContent() {
 
       <div id="editor-proyectos" className={panelActivo === 'proyectos' ? '' : 'hidden'}>
         <WebContentVisibilidad />
-        {panelActivo === 'proyectos' && <ProjectPresentationEditor canEdit={puedeEditar} canPublish={puedePublicar && puedeEditar}/>}
+        {panelActivo === 'proyectos' && <ProjectPresentationEditor canEdit={puedeEditar} canPublish={puedePublicar && puedeEditar} onBlockedChange={setExtraBloqueado}/>}
       </div>
     </div>
   );

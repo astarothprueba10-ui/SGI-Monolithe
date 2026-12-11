@@ -10,6 +10,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EditorialHistoryController {
  private final CmsPublicacionHistorialRepository repository;
+ private final monolithe.cms_service.repository.CmsVisibilidadHistorialRepository visibility;
+ @GetMapping("/visibilidad")
+ public List<monolithe.cms_service.entity.CmsVisibilidadHistorial> visibility(@RequestParam(defaultValue="0") int page){
+  if(page<0||page>10000)throw new IllegalArgumentException("Página inválida");
+  return visibility.findAllByOrderByFechaPublicacionDescIdHistorialDesc(PageRequest.of(page,20));
+ }
  @GetMapping("/paginas/{idPagina}")
  public List<CmsPublicacionHistorial> list(@PathVariable Long idPagina,@RequestParam(defaultValue="0") int page){
   if(page<0||page>10000)throw new IllegalArgumentException("Página inválida");
