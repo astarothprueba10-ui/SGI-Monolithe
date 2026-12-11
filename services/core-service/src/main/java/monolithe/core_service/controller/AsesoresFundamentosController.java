@@ -284,10 +284,9 @@ public class AsesoresFundamentosController {
     }
     @PostMapping("/rrhh-liquidaciones/decidir")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('advisors.commercial_configure') and hasAuthority('advisors.labor_configure')")
-    public ResponseEntity<JsonNode> anularLiquidacionTrabajador(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionLiquidacion r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
-        if(!"ANULAR".equals(r.accion()))throw new ResponseStatusException(HttpStatus.CONFLICT,"La aprobación general requiere la integración financiera.");
-        mfa.exigir(jwt,0,"ASESOR_LIQ_ANULAR",r,token);
-        return privada(servicio.anularLiquidacionTrabajador(actor(jwt),r.idLiquidacion(),r.huella(),r.motivo()));
+    public ResponseEntity<JsonNode> decidirLiquidacionTrabajador(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody DecisionLiquidacion r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"APROBAR".equals(r.accion())?"ASESOR_LIQ_APROBAR":"ASESOR_LIQ_ANULAR",r,token);
+        return privada(servicio.decidirLiquidacionTrabajador(actor(jwt),r.idLiquidacion(),r.accion(),r.huella(),r.motivo()));
     }
     @GetMapping("/liquidaciones")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")

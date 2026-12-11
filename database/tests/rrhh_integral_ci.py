@@ -1,4 +1,4 @@
-"""Ejecuta 328/329/330/331/332 contra un esquema local sintético, nunca Supabase."""
+"""Ejecuta 328/329/330/331/332/333 contra un esquema local sintético, nunca Supabase."""
 import os
 import subprocess
 from asesores_finanzas_ci import ROOT, source, function
@@ -45,5 +45,13 @@ parts = [
     (ROOT / "tests/rrhh_regularizacion_cases.sql").read_text(),
     (ROOT / "tests/rrhh_incidencias_cases.sql").read_text(),
     (ROOT / "tests/rrhh_liquidaciones_cases.sql").read_text(),
+    (ROOT / "tests/fixtures/rrhh_finanzas_adapters.sql").read_text(),
+    block(291, "CREATE TABLE sgi_asesores_privado.fin_evidencias", "CREATE OR REPLACE FUNCTION public.sp_asesores_fin_cuenta_v1"),
+    function(291, "sgi_asesores_privado.guard_liq_finanzas"),
+    function(291, "sgi_asesores_privado.guard_mov_asesor"),
+    "CREATE TRIGGER trg_guard_liq_finanzas BEFORE UPDATE ON sgi_asesores_privado.liquidaciones FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.guard_liq_finanzas();",
+    "CREATE TRIGGER trg_guard_mov_asesor BEFORE INSERT OR UPDATE OR DELETE ON public.fin_movimientos FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.guard_mov_asesor();",
+    source(333),
+    (ROOT / "tests/rrhh_finanzas_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)

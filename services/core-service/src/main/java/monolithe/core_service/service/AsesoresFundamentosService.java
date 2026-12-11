@@ -105,7 +105,7 @@ public class AsesoresFundamentosService {
     @Transactional
     public JsonNode revisarLiquidacionTrabajador(long actor,long trabajador,LocalDate periodo,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_revisar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,trabajador,periodo,huella,motivo);}
     @Transactional
-    public JsonNode anularLiquidacionTrabajador(long actor,long id,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_anular_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,id,huella,motivo);}
+    public JsonNode decidirLiquidacionTrabajador(long actor,long id,String accion,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,huella,motivo);}
     @Transactional(readOnly=true)
     public JsonNode liquidaciones(long actor,LocalDate periodo){return consultar("SELECT public.sp_asesores_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
     @Transactional(readOnly=true)
