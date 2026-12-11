@@ -54,7 +54,7 @@ export function WebContentOverview({ canManageProjects, onOpen }: {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-brand-200"><LayoutDashboard size={16}/> Administración de contenidos</p>
           <h2 className="mt-3 text-2xl font-bold sm:text-3xl">Tu página web, desde un solo lugar</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-100">Gestiona el contenido comercial sin modificar el inventario ni el código. Revisa los borradores antes de publicar y confirma los cambios de imágenes.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-100">Gestiona el contenido comercial de forma rápida y sencilla, revisa los borradores antes de publicar y confirma los cambios.</p>
         </div>
         <button type="button" onClick={() => setRefresh(n => n + 1)} disabled={drafts.status === 'loading' || (canManageProjects && projects.status === 'loading')} className="flex items-center gap-2 rounded-lg border border-white/40 px-3 py-2 text-sm font-medium hover:bg-white/10 disabled:opacity-50"><RefreshCw size={16}/> Actualizar resumen</button>
       </div>

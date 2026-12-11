@@ -10,6 +10,7 @@ interface Props {
   movil: boolean;
   imagenLocal?: string | null;
   imagenGuardada?: string | null;
+  imagenPublicada?: string | null;
   onErrorImagen?: () => void;
 }
 
@@ -24,6 +25,7 @@ export function CmsHeroVisualPreview({
   movil,
   imagenLocal,
   imagenGuardada,
+  imagenPublicada,
   onErrorImagen
 }: Props) {
   const hero = proyectarHeroVisual(
@@ -35,7 +37,7 @@ export function CmsHeroVisualPreview({
   );
 
   const imagenMostrar =
-    hero.imagenPrivada ?? hero.imagenOriginal;
+    hero.imagenPrivada ?? imagenPublicada ?? hero.imagenOriginal;
 
   return (
     <div
