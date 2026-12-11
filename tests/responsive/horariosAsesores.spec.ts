@@ -390,3 +390,31 @@ test('RRHH: transición a tiempo completo mediante MFA',async({page})=>{
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
  expect(writes).toBe(0);
 });
+
+
+test('RRHH: corrección inicial a asesor externo sin sueldo ni jornada y con MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.commercial_configure']}));});
+ const rows=[{idTrabajador:42,idAsesor:13,tipoAsesor:'INTERNO',codigo:'QA-42',nombre:'Asesora de prueba',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[]}];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),r=>r.fulfill({json:rows}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones/reclasificar-externo'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await page.getByRole('button',{name:'Regularizar',exact:true}).click();
+ await page.getByRole('button',{name:'Corregir clasificación a asesor externo',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Regularización de asesor externo',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Tipo de horario',{exact:true})).toHaveCount(0);
+ await expect(page.locator('#remuneracion-inicial')).toHaveCount(0);
+ await page.getByLabel('Comisión contado (%)',{exact:true}).fill('3');
+ await page.getByLabel('Comisión financiada (%)',{exact:true}).fill('2');
+ await page.getByLabel('Sustento de la corrección',{exact:true}).fill('Error de clasificación confirmado en prueba');
+ await expect(page.getByRole('button',{name:'Confirmar con MFA',exact:true})).toBeDisabled();
+ await page.getByRole('checkbox',{name:/Confirmo que revisé el acuerdo vigente/}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:42,idAsesor:13,tasaContado:3,tasaFinanciada:2,contratoConfirmado:true}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
