@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Building2, FilePenLine, Globe2, Images, LayoutDashboard, RefreshCw, AlertCircle, BookOpen, ContactRound, Settings, History } from 'lucide-react';
 import { webContentDraftService, type BorradorCms, type ProyectoVisibilidadCms } from '../services/webContentDraftService';
 
-export type WebWorkspace = 'inicio' | 'proyectos' | 'galeria' | 'somos' | 'valores' | 'nosotros' | 'contacto' | 'configuracion';
+export type WebWorkspace = 'inicio' | 'proyectos' | 'galeria' | 'somos' | 'valores' | 'nosotros' | 'contacto' | 'configuracion' | 'historial';
 type Result<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
 
 export function WebContentOverview({ canManageProjects, onOpen }: {
@@ -45,6 +45,7 @@ export function WebContentOverview({ canManageProjects, onOpen }: {
     { id: 'nosotros' as const, icon: BookOpen, title: 'Nosotros', detail: 'Portada, historia, misión, visión y valores corporativos.', color: 'bg-amber-50 text-amber-700' },
     { id: 'contacto' as const, icon: ContactRound, title: 'Contacto y redes sociales', detail: 'Canales oficiales, horarios, oficina y redes.', color: 'bg-sky-50 text-sky-700' },
     { id: 'configuracion' as const, icon: Settings, title: 'Configuración web y SEO', detail: 'Identidad, imágenes institucionales, buscadores y pie de página.', color: 'bg-violet-50 text-violet-700' },
+    { id: 'historial' as const, icon: History, title: 'Historial de publicaciones', detail: 'Consulta versiones publicadas y prepara restauraciones de texto.', color: 'bg-slate-100 text-slate-700' },
     ...(canManageProjects ? [{ id: 'proyectos' as const, icon: Building2, title: 'Proyectos inmobiliarios', detail: 'Controla qué proyectos del inventario se muestran en el sitio.', color: 'bg-sky-50 text-sky-700' }] : []),
     { id: 'galeria' as const, icon: Images, title: 'Biblioteca multimedia', detail: 'Fotografías, renders y áreas a disfrutar por proyecto.', color: 'bg-violet-50 text-violet-700' },
   ];
@@ -78,11 +79,6 @@ export function WebContentOverview({ canManageProjects, onOpen }: {
           <span className="font-semibold text-brand-900">{title}</span><span className="text-sm leading-relaxed text-brand-600">{detail}</span>
         </button>)}
       </div>
-    </section>
-    <section className="rounded-xl border border-brand-100 bg-white p-5">
-      <h2 className="text-sm font-semibold text-brand-900">Siguientes editores</h2>
-      <p className="mt-1 text-xs text-brand-500">Aún no habilitados para edición. Se incorporarán con sus controles de persistencia y publicación.</p>
-      <div className="mt-4 flex items-center gap-3 rounded-lg bg-brand-50 p-3 text-sm"><History size={18}/> Historial integral de publicaciones</div>
     </section>
   </div>;
 }

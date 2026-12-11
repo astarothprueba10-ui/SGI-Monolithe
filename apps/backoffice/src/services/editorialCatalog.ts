@@ -1,6 +1,7 @@
 export type EditorialGroup = 'somos' | 'valores' | 'nosotros' | 'contacto' | 'configuracion';
 export interface EditorialSection {code:string;group:EditorialGroup;label:string;labels:string[];optional:boolean;urls:string[]}
 export const editorialSections: EditorialSection[] = [
+  {code:'CONTACTO_ENLACES',group:'contacto',label:'Enlace oficial de WhatsApp',labels:['URL HTTPS de WhatsApp','Campo reservado','Campo reservado'],optional:true,urls:['titulo']},
   {
     "code": "INICIO_SOMOS",
     "group": "somos",
