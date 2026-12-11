@@ -1,8 +1,13 @@
 {
   "rewrites": [
     {
+      "source": "/cms-api/api/public/:path*",
+      "destination": "https://cms-service-production-1e6872ba.up.railway.app/api/public/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "buildCommand": "VITE_API_URL=/cms-api npm run build"
 }

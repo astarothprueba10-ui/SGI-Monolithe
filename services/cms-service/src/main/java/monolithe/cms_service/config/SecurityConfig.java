@@ -201,6 +201,12 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
+        // Los aliases estables de la web pública pueden llegar por el proxy de Vercel
+        // conservando Origin. No extender estos permisos a la administración CMS.
+        CorsConfiguration publicConfiguration = new CorsConfiguration(configuration);
+        publicConfiguration.addAllowedOrigin("https://sgi-monolithe-web-ten.vercel.app");
+        publicConfiguration.addAllowedOrigin("https://sgi-monolithe-web-develop-315b.vercel.app");
+        source.registerCorsConfiguration("/api/public/**", publicConfiguration);
         source.registerCorsConfiguration(
                 "/**",
                 configuration);

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8082';
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/cms-api').trim().replace(/\/+$/, '');
 
 export interface ConsultaPayload {
   nombre: string;
@@ -81,8 +81,10 @@ export async function registrarLeadWeb(payload:LeadWebPayload):Promise<void>{
     body:JSON.stringify(payload)
   });
   if(response.status===409&&payload.idLote){const body=await response.json().catch(()=>null);if(body?.loteNoDisponible===true)throw new Error('LOTE_NO_DISPONIBLE');}
-  if(!response.ok)throw new Error('No se pudo confirmar el registro');
-  const data:unknown=await response.json();
+  if(response.status===400)throw new Error('LEAD_DATOS_INVALIDOS');
+  if(response.status===429)throw new Error('LEAD_LIMITE');
+  if(!response.ok)throw new Error('LEAD_NO_CONFIRMADO');
+  const data:unknown=await response.json().catch(()=>null);
   if(!data||typeof data!=='object'||!('recibido' in data)||data.recibido!==true)throw new Error('Respuesta de captación inválida');
 }
 

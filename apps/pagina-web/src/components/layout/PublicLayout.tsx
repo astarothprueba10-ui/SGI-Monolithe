@@ -30,7 +30,8 @@ function PublicLayoutContent() {
       <a
         href={contactInfo.whatsappUrl}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
+        aria-label="Chatear con MONOLITHE por WhatsApp"
         className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-brand px-4 py-3 text-sm font-semibold text-white shadow-lift transition-[background-color,transform] duration-150 ease-out hover:bg-brand-700 active:translate-y-px">
         
         <MessageCircleIcon className="h-5 w-5" />

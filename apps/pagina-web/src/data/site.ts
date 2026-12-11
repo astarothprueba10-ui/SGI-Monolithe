@@ -8,7 +8,7 @@ import { IMAGES } from './projects';
 export const contactInfo = {
   phone: '+51 976 514 477',
   whatsapp: '+51 976 514 477',
-  whatsappUrl: '/contacto',
+  whatsappUrl: 'https://wa.me/51976514477',
   email: 'info@monolithe.com',
   address: 'Chiclayo, Lambayeque',
   schedule: 'Lunes a Viernes de 9:00 am a 6:00 pm y sábados de 9:00 am a 1:00 pm'

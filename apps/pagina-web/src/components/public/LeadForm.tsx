@@ -2,10 +2,12 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2Icon, MessageCircleIcon, UserRoundIcon, ArrowRightIcon, LockKeyholeIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { registrarLeadWeb } from '../../services/api';
+import {useContactInfo} from '../../contexts/EditorialContext';
 import { esCelularPublicoValido, esNombrePublicoValido, filtrarNombrePublico } from '../../lib/publicContactPolicy';
 
 export function LeadForm({ compact = false, idProyecto, idLote, codigoLote, onLoteNoDisponible }: { compact?: boolean; idProyecto?: number; idLote?:number; codigoLote?:string; onLoteNoDisponible?:()=>void }) {
   const id = useId();
+  const {whatsappUrl}=useContactInfo();
   const [name,setName] = useState('');
   const [phone,setPhone] = useState('');
   const [busy,setBusy] = useState(false);
@@ -39,7 +41,9 @@ export function LeadForm({ compact = false, idProyecto, idLote, codigoLote, onLo
       setSuccess(true);
     } catch (error) {
       if(error instanceof Error&&error.message==='LOTE_NO_DISPONIBLE'){setErrors({send:'Este lote ya no está disponible. Elige otro lote.'});onLoteNoDisponible?.();}
-      else setErrors({send:'No pudimos confirmar tu solicitud. Inténtalo nuevamente.'});
+      else if(error instanceof Error&&error.message==='LEAD_DATOS_INVALIDOS')setErrors({send:'Revisa tu nombre y número de celular antes de volver a enviar.'});
+      else if(error instanceof Error&&error.message==='LEAD_LIMITE')setErrors({send:'Hay demasiadas solicitudes. Espera un momento o comunícate por WhatsApp.'});
+      else setErrors({send:'No pudimos confirmar tu solicitud. Reintenta con los mismos datos o comunícate directamente por WhatsApp.'});
     } finally { inFlight.current=false;setBusy(false); }
   }
   const panel=compact?'space-y-4':'space-y-4 rounded-[28px] border border-slate-200 bg-white p-5 shadow-xl sm:p-7';
@@ -72,7 +76,7 @@ export function LeadForm({ compact = false, idProyecto, idLote, codigoLote, onLo
       </div>
       {errors.phone&&<p role="alert" className="mt-1 text-xs text-red-700">{errors.phone}</p>}
     </div>
-    {errors.send&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errors.send}</p>}
+    {errors.send&&<div role="alert" className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"><p>{errors.send}</p><a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold underline"><MessageCircleIcon size={16}/> Chatear por WhatsApp</a></div>}
     <button type="submit" disabled={busy} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-4 text-base font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-60">
       <MessageCircleIcon size={21}/>{busy?'Registrando…':codigoLote?'Solicitar cotización':'Solicitar información'}<ArrowRightIcon size={19}/>
     </button>

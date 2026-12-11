@@ -13,6 +13,7 @@ import {
 import { toast } from 'sonner';
 import { ALL_NAV_ITEMS } from '../../data/navigation';
 import { useFinanceAlertsBell } from '../../hooks/useFinanceAlertsBell';
+import { mostrarAccesoAsistencia,useAplicabilidadAsistencia } from '../../contexts/AsistenciaContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { Dropdown, DropdownItem, DropdownLabel } from '../ui/Dropdown';
 import { Badge } from '../ui/Badge';
@@ -35,6 +36,7 @@ export function Header({
 }: HeaderProps) {
   const { user, can } = useAuth();
   const navigate = useNavigate();
+  const asistencia=useAplicabilidadAsistencia();
   const [query, setQuery] = useState('');
 
   const {
@@ -50,9 +52,10 @@ export function Header({
     return ALL_NAV_ITEMS.filter(
       (item) =>
         can(item.permission) &&
+        (item.permission!=='hr.attendance_self'||mostrarAccesoAsistencia(asistencia)) &&
         item.label.toLowerCase().includes(q)
     ).slice(0, 5);
-  }, [query, can]);
+  }, [query, can, asistencia]);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-brand-100 bg-white/95 px-3 md:backdrop-blur md:gap-4 md:px-5">

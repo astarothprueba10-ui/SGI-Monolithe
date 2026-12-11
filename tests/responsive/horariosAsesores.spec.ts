@@ -531,3 +531,109 @@ test('Mi asistencia: cámara integrada decodifica QR y no registra sin confirmac
  await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
  expect(writes).toBe(0);
 });
+
+
+test('Mi asistencia: asesor sin jornada queda excluido del menú, buscador y acceso directo',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:26,usuario:'00000026',nombreMostrar:'Asesor de prueba',iniciales:'AP',requiereCambioPassword:false,autoridades:['ROLE_ASESOR','dashboard.view','crm.view','hr.attendance_self']}));});
+ let aplica=false,writes=0;
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:aplica,fecha:'2026-12-11',minutos:aplica?480:null,entradaProgramada:aplica?510:null,salidaProgramada:aplica?1050:null,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ await expect(page.getByRole('heading',{name:'No te corresponde marcar asistencia'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Escanear QR con cámara'})).toHaveCount(0);
+ await page.getByRole('searchbox',{name:'Buscador global'}).fill('Marcar asistencia');
+ await expect(page.getByRole('button',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Abrir menú de navegación'}).click();
+ await expect(page.getByRole('dialog',{name:'Menú de navegación'}).getByRole('link',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Cerrar menú'}).click();
+ aplica=true;
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Escanear QR con cámara'})).toBeVisible();
+ await page.getByRole('button',{name:'Abrir menú de navegación'}).click();
+ await expect(page.getByRole('dialog',{name:'Menú de navegación'}).getByRole('link',{name:'Marcar asistencia',exact:true})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+
+test('Mi asistencia: permiso GPS denegado, recuperación previa al QR y envío seguro',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));
+  let intentos=0;
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(ok:PositionCallback,fail:PositionErrorCallback){const id=++intentos;window.setTimeout(()=>{if(id===1)fail({code:1,message:'Denied',PERMISSION_DENIED:1,POSITION_UNAVAILABLE:2,TIMEOUT:3});else ok({coords:{latitude:-6.7,longitude:-79.8,accuracy:15,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()});},10);return id;},clearWatch(){}}});
+ });
+ const enviados:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{enviados.push(r.request().postDataJSON());return r.fulfill({json:{id:1,tipo:'ENTRADA',hora:'2026-12-11T14:00:00Z',sede:'Oficina QA'}})});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ await page.getByRole('button',{name:'Verificar ubicación',exact:true}).click();
+ await expect(page.getByText(/Permiso de ubicación denegado/)).toBeVisible();
+ await expect(page.getByText('Cómo habilitar la ubicación')).toBeVisible();
+ expect(enviados).toHaveLength(0);
+ await page.getByRole('button',{name:'Reintentar ubicación',exact:true}).click();
+ await expect(page.getByText(/Ubicación disponible \(±15 m\)/)).toBeVisible();
+ expect(enviados).toHaveLength(0);
+ await page.getByPlaceholder('Escanea el QR o pega el código').fill('a'.repeat(64));
+ await page.getByRole('button',{name:'Marcar entrada',exact:true}).click();
+ await expect(page.getByText(/Entrada registrada a las/)).toBeVisible();
+ expect(enviados).toEqual([{codigo:'a'.repeat(64),tipo:'ENTRADA',lat:-6.7,lon:-79.8,precision:15}]);
+});
+
+
+test('Historial integrado: entrada de hoy, par pendiente y asistencia oficial sin duplicación',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','advisors.view','advisors.labor_configure','advisors.commercial_configure']}));});
+ const hoy=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const ayer=new Date(Date.parse(hoy+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+ const marca=(id:number,w:number,nombre:string,d:string,tipo:'ENTRADA'|'SALIDA')=>({id,idTrabajador:w,idJornada:w+10,idCondicion:w+20,asesor:nombre,fecha:d,tipo,hora:d+(tipo==='ENTRADA'?'T14:28:54Z':'T23:00:00Z'),sede:'Oficina QA',distancia:4.83,precision:8.7,minutosProgramados:540,entradaProgramada:480,salidaProgramada:1080,pausaProgramada:60});
+ const marcaciones=[marca(1,2,'Trabajador Entrada',hoy,'ENTRADA'),marca(2,3,'Trabajador Par',ayer,'ENTRADA'),marca(3,3,'Trabajador Par',ayer,'SALIDA'),marca(4,4,'Trabajador Oficial',ayer,'ENTRADA'),marca(5,4,'Trabajador Oficial',ayer,'SALIDA')];
+ const registros=[{id:9,idTrabajador:4,idJornada:14,idCondicion:24,asesor:'Trabajador Oficial',fecha:ayer,estado:'PRESENTE',minutos:540,sueldo:1500,moneda:'PEN',divisor:30,motivo:'Validado en QA',justificacion:null,descuento:0,version:1,responsable:'Gerencia',historial:[],validacionQr:{entrada:4,salida:5,responsable:'Gerencia',fecha:ayer+'T23:10:00Z'}}];
+ const payloads:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/rrhh-asistencia'),r=>r.fulfill({json:{trabajadores:[],registros,marcaciones}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/control'),r=>r.fulfill({json:{sedes:[],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/terminales'),r=>r.fulfill({json:{terminales:[]}}));
+ await page.route(u=>u.pathname.endsWith('/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
+ const entrada=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Entrada',exact:true})}),par=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Par',exact:true})}),oficial=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Oficial',exact:true})});
+ await expect(entrada.getByText('Entrada registrada',{exact:true})).toBeVisible();
+ await expect(entrada.getByText('Pendiente',{exact:true})).toBeVisible();
+ await expect(entrada.getByRole('button',{name:'Validar como presente'})).toHaveCount(0);
+ await expect(oficial).toHaveCount(1);
+ await expect(oficial.getByText('Presente validado',{exact:true})).toBeVisible();
+ await oficial.getByText('Trazabilidad y revisión',{exact:true}).click();
+ await expect(oficial.getByText(/Validación QR: entrada #4 · salida #5/)).toBeVisible();
+ await par.getByRole('button',{name:'Validar como presente'}).click();
+ await par.getByLabel('Sustento de revisión',{exact:true}).fill('Revisión presencial automatizada QA');
+ await par.getByRole('button',{name:'Validar con MFA'}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_ASISTENCIA',datos:{idTrabajador:3,fecha:ayer,estado:'PRESENTE'}});
+});
+
+
+test('Condiciones de asesores: solo activos, comisión heredada de Trabajadores y personalización MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia QA',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','advisors.view','advisors.conditions_view','advisors.commercial_configure']})));
+ const version={id:10,desde:'2020-01-01',sueldo:0,moneda:'PEN',horario:null,esquema:'SOLO_COMISION',motivo:'Alta desde Trabajadores',actor:1,creadoEn:'2020-01-01T12:00:00Z'};
+ const asesores=[{id:14,codigo:'ASE-014',nombre:'Asesora activa QA',tipo:'INTERNO',operativo:true,externoRegistrado:false,idTrabajador:26,horarioActual:null,laborales:[version],comerciales:[],personalizadas:[]},{id:15,codigo:'ASE-015',nombre:'Asesor histórico QA',tipo:'INTERNO',operativo:false,externoRegistrado:false,laborales:[version],comerciales:[],personalizadas:[]}];
+ const payloads:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos'),r=>r.fulfill({json:{motorHabilitado:true,politicas:[{id:1,desde:'2020-01-01',tasaContado:4,tasaFinanciada:2,motivo:'QA',actor:null,creadoEn:'2020-01-01T12:00:00Z'}],horarios:[],monedas:[],asesores}}));
+ await page.route(u=>u.pathname.endsWith('/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/asesores?tab=condiciones');
+ await expect(page.getByText('1 de 1 asesores',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Asesor histórico QA/})).toHaveCount(0);
+ await page.getByRole('button',{name:/Asesora activa QA/}).click();
+ await expect(page.getByText('Aplica la política general vigente. No necesita una versión individual.')).toBeVisible();
+ await page.getByRole('button',{name:'Personalizar comisión',exact:true}).click();
+ await page.getByLabel('Comisión contado (%)',{exact:true}).fill('5');
+ await page.getByLabel('Comisión financiada (%)',{exact:true}).fill('3');
+ await page.getByLabel('Motivo / sustento',{exact:true}).fill('Tasas comerciales QA');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_TASAS',datos:{idAsesor:14,usarGeneral:false,tasaContado:5,tasaFinanciada:3}});
+});

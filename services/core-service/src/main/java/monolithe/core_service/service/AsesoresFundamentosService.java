@@ -46,6 +46,9 @@ public class AsesoresFundamentosService {
         return consultar("SELECT public.sp_asesores_externo_alta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text))::text",actor,persona,nombre,motivo);
     }
     @Transactional
+    public JsonNode personalizada(long actor,Long id,LocalDate desde,boolean general,BigDecimal contado,BigDecimal financiada,String motivo) {
+        return consultar("SELECT public.sp_asesores_tasa_personalizada_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS boolean),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,general,contado,financiada,motivo);
+    }
     public JsonNode externo(long actor,Long id,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
         return consultar("SELECT public.sp_asesores_externo_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,contado,financiada,motivo);
     }

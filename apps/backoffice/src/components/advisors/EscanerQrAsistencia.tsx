@@ -39,7 +39,9 @@ export function EscanerQrAsistencia({onClose,onCodigo}:{onClose:()=>void;onCodig
        if(lectura){
         const codigo=codigoQrAsistencia(lectura.data,window.location.origin);
         if(codigo){detener();acciones.current.onCodigo(codigo);return;}
-        setEstado('El QR leído no corresponde a la asistencia de este sistema.');
+        setEstado('QR no reconocido. Apunta al QR vigente de Control de asistencia, abierto en el mismo dominio del Backoffice.');
+       }else{
+        setEstado('Apunta al QR vigente de la sede.');
        }
       }
       timer=window.setTimeout(leer,160);
@@ -56,7 +58,7 @@ export function EscanerQrAsistencia({onClose,onCodigo}:{onClose:()=>void;onCodig
   return()=>{document.removeEventListener('visibilitychange',visibilidad);detener();};
  },[]);
  return <Modal open title="Escanear QR de asistencia" description="Usa la cámara de tu dispositivo. No se guardan ni envían imágenes." onClose={onClose} footer={<Button onClick={onClose}>Cancelar</Button>}>
-  <div className="space-y-3"><div className="relative overflow-hidden rounded-xl bg-brand-900"><video ref={video} autoPlay playsInline muted aria-label="Vista previa de la cámara" className="aspect-[4/3] w-full object-contain"/>{!error&&<div aria-hidden="true" className="pointer-events-none absolute inset-[18%] rounded-xl border-2 border-accent-400"/>}</div>
+  <div className="space-y-3"><div className="relative overflow-hidden rounded-xl bg-brand-900"><video ref={video} autoPlay playsInline muted aria-label="Vista previa de la cámara" className="aspect-square w-full object-contain sm:aspect-[4/3]"/>{!error&&<div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[65%] -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-accent-400"/>}</div>
   {error?<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error} Puedes usar el código manual.</p>:<p role="status" className="flex items-center gap-2 text-sm text-brand-700"><Camera className="h-4 w-4"/>{estado}</p>}
   <p className="text-xs text-brand-600">La cámara se apaga al detectar el código, cancelar o salir de la pantalla. Luego confirma la marcación para verificar tu ubicación.</p></div>
  </Modal>;

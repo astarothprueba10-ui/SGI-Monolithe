@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { Breadcrumbs } from './Breadcrumbs';
+import { AsistenciaProvider } from '../../contexts/AsistenciaContext';
 import { NavigationProvider } from '../../contexts/NavigationContext';
 import { useModalDialog } from '../../hooks/useModalDialog';
 
@@ -57,5 +58,5 @@ function AppShellLayout({ initialCollapsed = false }: AppShellProps) {
 
 /** Estructura adaptable con ubicación compartida y navegación móvil accesible. */
 export function AppShell(props: AppShellProps) {
-  return <NavigationProvider><AppShellLayout {...props} /></NavigationProvider>;
+  return <AsistenciaProvider><NavigationProvider><AppShellLayout {...props} /></NavigationProvider></AsistenciaProvider>;
 }
