@@ -54,7 +54,7 @@ BEGIN
  IF jsonb_typeof(p_datos) IS DISTINCT FROM 'object' OR NOT (p_datos ?& ARRAY['nombre','resumen','descripcion','orden','destacado']) OR (SELECT count(*) FROM jsonb_object_keys(p_datos))<>5 THEN RAISE EXCEPTION 'CMS_PRESENTACION_INVALIDA'; END IF;
  FOREACH k IN ARRAY ARRAY['nombre','resumen','descripcion'] LOOP
   v:=p_datos->>k;
-  IF jsonb_typeof(p_datos->k) IS DISTINCT FROM 'string' OR v ~ '[<>]' OR char_length(v)>CASE k WHEN 'nombre' THEN 180 WHEN 'resumen' THEN 500 ELSE 10000 END OR (k='nombre' AND trim(v)='') THEN RAISE EXCEPTION 'CMS_PRESENTACION_INVALIDA'; END IF;
+  IF jsonb_typeof(p_datos->k) IS DISTINCT FROM 'string' OR v ~ '[<>]' OR char_length(v)>(CASE k WHEN 'nombre' THEN 180 WHEN 'resumen' THEN 500 ELSE 10000 END) OR (k='nombre' AND trim(v)='') THEN RAISE EXCEPTION 'CMS_PRESENTACION_INVALIDA'; END IF;
  END LOOP;
  IF jsonb_typeof(p_datos->'orden') IS DISTINCT FROM 'number' OR (p_datos->>'orden') !~ '^[0-9]{1,4}$' OR jsonb_typeof(p_datos->'destacado') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'CMS_PRESENTACION_INVALIDA'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('cms-presentacion:'||p_id::text,0));
