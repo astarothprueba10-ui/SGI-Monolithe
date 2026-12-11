@@ -535,7 +535,7 @@ test('Mi asistencia: cámara integrada decodifica QR y no registra sin confirmac
 
 test('Mi asistencia: asesor sin jornada queda excluido del menú, buscador y acceso directo',async({page})=>{
  await prepareContext(page.context(),'backoffice');
- await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:26,usuario:'00000026',nombreMostrar:'Asesor de prueba',iniciales:'AP',requiereCambioPassword:false,autoridades:['ROLE_ASESOR_COMERCIAL','dashboard.view','crm.view','hr.attendance_self']}));});
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:26,usuario:'00000026',nombreMostrar:'Asesor de prueba',iniciales:'AP',requiereCambioPassword:false,autoridades:['ROLE_ASESOR','dashboard.view','crm.view','hr.attendance_self']}));});
  let aplica=false,writes=0;
  await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:aplica,fecha:'2026-12-11',minutos:aplica?480:null,entradaProgramada:aplica?510:null,salidaProgramada:aplica?1050:null,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
  await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
