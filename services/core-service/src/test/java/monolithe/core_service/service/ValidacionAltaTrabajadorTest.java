@@ -155,10 +155,23 @@ class ValidacionAltaTrabajadorTest {
         when(repository.registrarTrabajador(eq(1L), anyString()))
                 .thenReturn(new ResultadoProcedimiento(mapper.createObjectNode(), "OK", "OK"));
         String fecha = LocalDate.now(ZoneId.of("America/Lima")).toString();
-        new TrabajadorService(repository, mapper).registrarTrabajador(1L, datos(fecha, 11, "Ana@EMPRESA.PE"));
+        ObjectNode solicitud = datos(fecha, 11, "Ana@EMPRESA.PE");
+        solicitud.putObject("condicionEconomica").put("modalidad", "SUELDO_FIJO").put("monto", 1500);
+        new TrabajadorService(repository, mapper).registrarTrabajador(1L, solicitud);
         ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
         verify(repository).registrarTrabajador(eq(1L), payload.capture());
         assertTrue(payload.getValue().contains("Ana@empresa.pe"));
+        assertTrue(payload.getValue().contains("condicionEconomica"));
+    }
+
+    @Test
+    void elServicioNuevoRechazaAltaSinCondicionEconomica() {
+        TrabajadorProcedureRepository repository = mock(TrabajadorProcedureRepository.class);
+        String fecha = LocalDate.now(ZoneId.of("America/Lima")).toString();
+        var error = assertThrows(ResponseStatusException.class, () ->
+            new TrabajadorService(repository, mapper).registrarTrabajador(1L, datos(fecha, 11, "Ana@empresa.pe")));
+        assertEquals(400, error.getStatusCode().value());
+        verify(repository, never()).registrarTrabajador(anyLong(), anyString());
     }
 
     private JsonNode validar(JsonNode datos) {

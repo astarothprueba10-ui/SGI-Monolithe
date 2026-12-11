@@ -58,5 +58,7 @@ parts = [
     "CREATE TABLE public.ven_contratos(id_contrato bigint PRIMARY KEY,id_venta bigint,fecha_firma date);",
     source(335),
     (ROOT / "tests/rrhh_transiciones_cases.sql").read_text(),
+    source(336),
+    (ROOT / "tests/rrhh_compatibilidad_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)
