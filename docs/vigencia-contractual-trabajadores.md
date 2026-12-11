@@ -16,3 +16,6 @@ Migración 324, reservada tras las migraciones 318–323 de la rama CMS.
 
 ## Cierre de regularización (325)
 La migración exige que todos los trabajadores tengan historial y vigencia obligatoria; aborta si queda alguno pendiente. Se preserva el historial. La columna anterior queda restringida a true por compatibilidad. Nuevos periodos deben iniciar hoy o después (America/Lima), sin solaparse. El vencimiento tampoco puede ser pasado. La interfaz confirma con una única acción principal en el pie, muestra el toast y cierra al guardar. No se alteran permisos.
+
+## Pruebas de despliegue (326)
+El estado laboral ACTIVO no sustituye la vigencia contractual. Si el inicio es futuro, el acceso y el alta de cuenta permanecen bloqueados hasta las 00:00 de ese día en Lima. El alta preselecciona el día de Perú y advierte sobre el inicio futuro. El selector recibe estado, fecha de inicio y acceso laboral sin cambiar elegibilidad. El historial muestra nombre del responsable junto al ID conservado en auditoría. Los instantes de registro se presentan en Lima; fechas de contrato se conservan como fechas calendario.

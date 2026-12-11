@@ -65,6 +65,7 @@ class NombrePersonaTest {
         var data = mapper.createObjectNode(); data.putObject("informacionPersonal").put("idTipoDocumento", 17)
                 .put("numeroDocumento", "00000001").put("nombres", "MARÍA lucía").put("apellidoPaterno", "muñoz");
         data.putObject("informacionLaboral").put("fechaIngreso", LocalDate.now(ZoneId.of("America/Lima")).toString());
+        data.putObject("condicionEconomica").put("modalidad", "SUELDO_FIJO").put("monto", 1500);
         new TrabajadorService(repository, mapper).registrarTrabajador(1L, data);
         verify(repository).registrarTrabajador(eq(1L), argThat(json -> {
             var personal = mapper.readTree(json).path("informacionPersonal");

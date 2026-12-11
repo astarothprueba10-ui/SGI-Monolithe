@@ -2,7 +2,7 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [main, master, develop, "feature/**", "fix/**", "MFA-en-portal-cliente", gestion-de-pagina-web, gestion-contratos-laborales]
+    branches: [main, master, develop, "feature/**", "fix/**", "MFA-en-portal-cliente", gestion-de-pagina-web, gestion-contratos-laborales, Testeo-Deploy]
   pull_request:
     branches: [main, master]
   # El despliegue a Oracle requiere lanzamiento manual desde Actions.
@@ -62,6 +62,10 @@ jobs:
         if: matrix.app == 'apps/backoffice'
         working-directory: apps/backoffice
         run: node --test tests/securityAccess.test.cjs
+      - name: Password compliance indicators (Backoffice)
+        if: matrix.app == 'apps/backoffice'
+        working-directory: apps/backoffice
+        run: node --require ./tests/register-types.cjs --test tests/passwordPolicy.test.cjs
 
       - name: Verify Workers DNI lookup, name normalization and form regressions
         if: matrix.app == 'apps/backoffice'
@@ -69,6 +73,7 @@ jobs:
         run: |
           npm run test:worker-identity
           npm run test:workers
+          node --require ./tests/register-types.cjs --test tests/workerCompensationPolicy.test.cjs
           npm run test:lead-identity
 
       - name: Verify real financial dashboards and JWT safeguards

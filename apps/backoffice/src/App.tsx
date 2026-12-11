@@ -265,7 +265,7 @@ export function App({
             />
 
             <Route path="/control-asistencia" element={<PermissionRoute permission="advisors.labor_configure"><ControlAsistencia /></PermissionRoute>} />
-            <Route path="/mi-asistencia" element={<PermissionRoute permission="advisors.attendance_self"><MiAsistencia /></PermissionRoute>} />
+            <Route path="/mi-asistencia" element={<PermissionRoute permission="hr.attendance_self"><MiAsistencia /></PermissionRoute>} />
             <Route path="/mesa-ayuda" element={<PermissionRoute permission="crm.view"><MesaAyuda /></PermissionRoute>} />
 
             <Route path="/no-autorizado" element={<Unauthorized />} />

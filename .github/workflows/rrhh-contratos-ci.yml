@@ -1,11 +1,13 @@
 name: RRHH - vigencia contractual
 on:
   push:
-    branches: [gestion-contratos-laborales]
+    branches: [gestion-contratos-laborales, Testeo-Deploy]
   pull_request:
     paths:
       - 'database/migrations/324_rrhh_vigencia_contractual_v1.sql'
       - 'database/migrations/325_rrhh_cierre_regularizacion.sql'
+      - 'database/migrations/326_rrhh_responsable_elegibilidad.sql'
+      - 'database/tests/rrhh_responsable_elegibilidad_test.sql'
       - 'database/tests/rrhh_cierre_regularizacion_test.sql'
       - 'database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql'
       - 'database/tests/rrhh_vigencia_contractual_pg_test.sql'
@@ -45,6 +47,8 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql
       - run: psql -v ON_ERROR_STOP=1 -f database/migrations/325_rrhh_cierre_regularizacion.sql
       - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_cierre_regularizacion_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/migrations/326_rrhh_responsable_elegibilidad.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_responsable_elegibilidad_test.sql
   frontend-contract-policy:
     runs-on: ubuntu-latest
     steps:

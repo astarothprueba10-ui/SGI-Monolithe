@@ -10,6 +10,7 @@ import {
   evaluarRolesIniciales,
   motivoNoElegiblePersona,
   personaElegibleParaSeleccion,
+  personaTieneRelacionCuenta,
   personasUnicasPorId,
   puedeAsignarRolesInternosProtegidos
 } from '../src/components/users/createUserPolicy.ts';
@@ -231,4 +232,19 @@ test('un cliente con identidad verificada necesita firma aprobada por Gerencia',
   };
   assert.match(motivoNoElegiblePersona(base) ?? '', /Contrato pendiente de firma/i);
   assert.equal(motivoNoElegiblePersona({ ...base, elegible: true, contratoAprobado: true }), null);
+});
+
+
+test('explica el inicio futuro sin permitir seleccionar ni activar al trabajador',()=>{
+ const p={elegible:false,relaciones:['TRABAJADOR'],documentoActivo:true,tipoDocumento:'DNI',numeroDocumento:'12345678',contratoLaboral:{estado:'PENDIENTE_INICIO',fechaInicio:'2026-12-11',accesoLaboral:false}} as Parameters<typeof motivoNoElegiblePersona>[0];
+ assert.match(motivoNoElegiblePersona(p)??'',/11\/12\/2026/);
+ assert.equal(personaElegibleParaSeleccion(p),false);
+ assert.match(motivoNoElegiblePersona({...p,contratoLaboral:{estado:'VENCIDO',fechaInicio:'2026-10-01',accesoLaboral:false}})??'',/vencido/);
+});
+
+test('oculta personas sin relación de cliente o trabajador, conserva bloqueos explicables',()=>{
+ assert.equal(personaTieneRelacionCuenta({relaciones:[]}),false);
+ assert.equal(personaTieneRelacionCuenta({relaciones:['TRABAJADOR']}),true);
+ assert.equal(personaTieneRelacionCuenta({relaciones:['CLIENTE']}),true);
+ assert.equal(personaElegibleParaSeleccion({relaciones:['TRABAJADOR'],elegible:false}),false);
 });

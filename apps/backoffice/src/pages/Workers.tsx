@@ -21,6 +21,10 @@ import { Gate } from '../components/auth/PermissionRoute';
 import { useAuth } from '../contexts/AuthContext';
 import { NewWorkerModal } from '../components/Workers/NewWorkerModal';
 import { EditWorkerModal } from '../components/Workers/EditWorkerModal';
+import {LiquidacionesAsesoresPanel} from '../components/advisors/LiquidacionesAsesoresPanel';
+import {IncidenciasLaboralesPanel} from '../components/advisors/IncidenciasLaboralesPanel';
+import {WorkerRemuneracionesPanel} from '../components/Workers/WorkerRemuneracionesPanel';
+import {puedeGestionarHorarios} from '../utils/asistenciaNavigation';
 import { WorkerDetailModal } from '../components/Workers/WorkerDetailModal';
 import { ReincorporarWorkerModal } from '../components/Workers/ReincorporarWorkerModal';
 import { CorreccionesPendientesPanel } from '../components/Workers/CorreccionesPendientesPanel';
@@ -52,10 +56,12 @@ function obtenerIniciales(nombre: string): string {
 }
 
 export function Workers() {
-  const { can } = useAuth();
+  const { can,user } = useAuth();
+  const verRemuneraciones=can('hr.view')&&puedeGestionarHorarios(user.roles,can('advisors.labor_configure'));
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial'>(() => {
+  const [activeTab, setActiveTab] = useState<'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones' | 'liquidaciones' | 'incidencias'>(() => {
+    if ((tabParam === 'remuneraciones'||tabParam === 'liquidaciones'||tabParam === 'incidencias') && verRemuneraciones) return tabParam;
     if (tabParam === 'reincorporaciones' || tabParam === 'correcciones' || tabParam === 'historial') return tabParam;
     return 'trabajadores';
   });
@@ -262,17 +268,19 @@ export function Workers() {
     { id: 'trabajadores', label: 'Listado de trabajadores', count: trabajadores.length },
     ...(can('hr.approve') ? [{ id: 'correcciones', label: 'Correcciones pendientes' }] : []),
     ...(can('hr.view') ? [{ id: 'reincorporaciones', label: 'Reincorporaciones' }] : []),
-    ...(can('hr.view') ? [{ id: 'historial', label: 'Historial' }] : [])
-  ], [trabajadores.length, can]);
+    ...(can('hr.view') ? [{ id: 'historial', label: 'Historial' }] : []),
+    ...(verRemuneraciones ? [{id:'remuneraciones',label:'Condiciones económicas'},{id:'incidencias',label:'Incidencias laborales'},{id:'liquidaciones',label:'Bonos y liquidaciones'}] : [])
+  ], [trabajadores.length, can,verRemuneraciones]);
 
   useEffect(() => {
+    if (tabParam === 'remuneraciones'||tabParam === 'liquidaciones'||tabParam === 'incidencias') {setActiveTab(verRemuneraciones?tabParam:'trabajadores');return;}
     if (tabParam === 'reincorporaciones' || tabParam === 'correcciones' || tabParam === 'trabajadores' || tabParam === 'historial') {
       setActiveTab(tabParam);
     }
-  }, [tabParam]);
+  }, [tabParam,verRemuneraciones]);
 
   function handleTabChange(id: string) {
-    const newTab = id as 'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial';
+    const newTab = id as 'trabajadores' | 'correcciones' | 'reincorporaciones' | 'historial' | 'remuneraciones' | 'liquidaciones' | 'incidencias';
     setActiveTab(newTab);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -314,7 +322,13 @@ export function Workers() {
         className="mb-5"
       />
 
-      {activeTab === 'correcciones' ? (
+      {activeTab === 'incidencias' && verRemuneraciones ? (
+        <IncidenciasLaboralesPanel permitePolitica={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')}/>
+      ) : activeTab === 'liquidaciones' && verRemuneraciones ? (
+        <LiquidacionesAsesoresPanel general/>
+      ) : activeTab === 'remuneraciones' && verRemuneraciones ? (
+        <WorkerRemuneracionesPanel catalogos={catalogos} canEdit={can('hr.edit')} canTransition={can('advisors.commercial_configure')&&user.roles.includes('Gerencia')} onSuccess={()=>setReloadKey(k=>k+1)}/>
+      ) : activeTab === 'correcciones' ? (
         <CorreccionesPendientesPanel
           onSuccessAction={() => setReloadKey((k) => k + 1)}
         />

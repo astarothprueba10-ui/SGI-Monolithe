@@ -1,0 +1,32 @@
+name: RRHH integral - PostgreSQL aislado
+on:
+  push:
+    branches: [feature/gestion-integral-rrhh]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rrhh-integral:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: monolithe_rrhh_integral_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d monolithe_rrhh_integral_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGDATABASE: monolithe_rrhh_integral_ci
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 database/tests/rrhh_integral_ci.py

@@ -19,6 +19,7 @@ import {
   evaluarRolesIniciales,
   motivoNoElegiblePersona,
   personaElegibleParaSeleccion,
+  personaTieneRelacionCuenta,
   personasUnicasPorId,
   puedeAsignarRolesInternosProtegidos
 } from './createUserPolicy';
@@ -28,6 +29,7 @@ interface CreateUserModalProps {
   onClose: () => void;
   roles: SecurityRole[];
   onSuccess: () => Promise<void>;
+  onActivationPending?: () => void;
   user?: SecurityUser | null;
 }
 
@@ -119,6 +121,7 @@ export function CreateUserModal({
   onClose,
   roles,
   onSuccess,
+  onActivationPending,
   user = null
 }: CreateUserModalProps) {
   const modoEdicion = Boolean(user);
@@ -175,7 +178,7 @@ export function CreateUserModal({
   };
 
   const personasUnicas = useMemo(
-    () => personasUnicasPorId(personas),
+    () => personasUnicasPorId(personas).filter(personaTieneRelacionCuenta),
     [personas]
   );
 
@@ -237,6 +240,7 @@ export function CreateUserModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(submitting) return;
 
     if (!modoEdicion && (!idPersona || !esElegible)) {
       toast.error('Selecciona una persona elegible.');
@@ -300,7 +304,6 @@ export function CreateUserModal({
       onClose();
       await onSuccess();
     } catch (error) {
-      await onSuccess();
       const rawMsg = error instanceof Error ? error.message : 'Ocurrio un error inesperado.';
 
       if (rawMsg.startsWith('LOGIN_FAIL:')) {
@@ -312,8 +315,11 @@ export function CreateUserModal({
           description: rawMsg.replace('ROL_FAIL:', '')
         });
       } else if (rawMsg.startsWith('CREAR_ROL_OK_ACT_FAIL:')) {
-        toast.error('La cuenta fue creada, pero no pudo activarse.', {
-          description: rawMsg.replace('CREAR_ROL_OK_ACT_FAIL:', '')
+        limpiarFormulario();
+        onClose();
+        onActivationPending?.();
+        toast.error('Cuenta registrada; falta confirmar la activación', {
+          description: 'Busca la cuenta en Usuarios y roles (Todos) y reintenta su activación si sigue inactiva. '+rawMsg.replace('CREAR_ROL_OK_ACT_FAIL:', '')
         });
       } else {
         toast.error(
@@ -321,6 +327,18 @@ export function CreateUserModal({
           { description: rawMsg }
         );
       }
+      try {
+        await onSuccess();
+        if(!modoEdicion&&!rawMsg.startsWith('CREAR_ROL_OK_ACT_FAIL:')) {
+          const disponibles=await securityApi.listarPersonasDisponibles();
+          setPersonas(disponibles);
+          if(!disponibles.some(p=>p.idPersona===Number(idPersona)&&p.elegible)) {
+            limpiarFormulario();
+            onClose();
+            onActivationPending?.();
+          }
+        }
+      } catch {toast.error('No se pudo actualizar la lista de usuarios. Recarga la página antes de reintentar.');}
     } finally {
       setSubmitting(false);
     }

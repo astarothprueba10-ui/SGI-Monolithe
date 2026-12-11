@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Modal } from '../ui/Modal';
 import {ContractFields,contractEnd,emptyContract} from './ContractFields';
 import {validateContract} from './contractPolicy';
+import {WorkerCompensationFields} from './WorkerCompensationFields';
+import {condicionInicial,prepararCondicion} from './workerCompensationPolicy';
 import { Input, Select, FieldLabel } from '../ui/Field';
 import { Button } from '../ui/Button';
 import { coreService } from '../../services/coreService';
@@ -148,6 +150,7 @@ export function NewWorkerModal({
 
   const [form, setForm] = useState<FormState>(estadoInicial());
   const [contract,setContract]=useState(emptyContract);
+  const [condicion,setCondicion]=useState(condicionInicial);
   const [errores, setErrores] = useState<FormErrors>({});
   const [touched, setTouched] = useState<TouchedFields>({});
   const [submitting, setSubmitting] = useState(false);
@@ -190,10 +193,16 @@ export function NewWorkerModal({
     };
   }, [open]);
 
+  // Al abrir, preseleccionar hoy en Perú; una fecha futura requiere elección explícita.
+  useEffect(() => {
+    if (open) setForm(current => current.fechaIngreso ? current : {...current, fechaIngreso:getPeruTodayDateString()});
+  }, [open]);
+
   // Limpiar formulario al cerrar
   useEffect(() => {
     if (!open) {
       setContract(emptyContract());
+      setCondicion(condicionInicial());
       setForm(estadoInicial());
       setErrores({});
       setTouched({});
@@ -316,7 +325,13 @@ export function NewWorkerModal({
     setErrores((prev) => ({ ...prev, [field]: errMap[field] }));
   }
 
-  function construirPayloadTrabajador(): Record<string, unknown> {
+  const cargoActual=catalogos?.cargos.find(c=>String(c.idCargo)===form.idCargo);
+  const vinculoActual=catalogos?.tiposVinculoLaboral.find(c=>String(c.idTipoVinculoLaboral)===form.idTipoVinculoLaboral);
+  const esAsesor=cargoActual?.codigo==='ASESOR_INMOBILIARIO';
+  const esServicio=vinculoActual?.codigo==='SERVICIOS';
+  const esPracticas=vinculoActual?.codigo==='PRACTICAS';
+  useEffect(()=>{setCondicion(condicionInicial());},[form.idCargo,form.idTipoVinculoLaboral]);
+  function construirPayloadTrabajador(condicionEconomica:unknown): Record<string, unknown> {
     const esPersonaConfirmadaValida =
       personaIdentificada !== null &&
       personaConfirmada !== null &&
@@ -341,10 +356,11 @@ export function NewWorkerModal({
         provincia: form.provincia.trim(),
         distrito: form.distrito.trim()
       },
+      condicionEconomica,
       contratoLaboral:{modalidad:contract.modalidad,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},
       informacionLaboral: {
         idCargo: Number(form.idCargo),
-        idHorario: form.idHorario ? Number(form.idHorario) : null,
+        idHorario: !esServicio&&form.idHorario ? Number(form.idHorario) : null,
         idTipoVinculoLaboral: Number(form.idTipoVinculoLaboral),
         fechaIngreso: form.fechaIngreso,
         observaciones: form.observaciones.trim() || null
@@ -391,9 +407,11 @@ export function NewWorkerModal({
     if(!contract.modalidad){toast.error('Selecciona la modalidad contractual.');return;}
     const contractError=validateContract({modalidad:contract.modalidad,fechaInicio:form.fechaIngreso,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},form.fechaIngreso,getPeruTodayDateString());
     if(contractError){toast.error(contractError);return;}
+    const preparada=prepararCondicion(condicion,esAsesor,esServicio,form.idHorario);
+    if('error' in preparada){toast.error(preparada.error);return;}
     setSubmitting(true);
     try {
-      await coreService.createWorker(construirPayloadTrabajador());
+      await coreService.createWorker(construirPayloadTrabajador(preparada.payload));
       toast.success('Trabajador registrado', {
         description: 'El trabajador fue registrado correctamente.'
       });
@@ -940,12 +958,12 @@ export function NewWorkerModal({
                 <FieldLabel htmlFor="idHorario">Horario laboral</FieldLabel>
                 <Select
                   id="idHorario"
-                  value={form.idHorario}
+                  value={esServicio?'':form.idHorario}
                   onChange={(e) => actualizarCampo('idHorario', e.target.value)}
-                  disabled={submitting || catalogos.horarios.length === 0}
+                  disabled={submitting || esServicio || catalogos.horarios.length === 0}
                 >
                   <option value="">
-                    {catalogos.horarios.length === 0 ? 'Sin asignar' : 'Seleccionar horario'}
+                    {esServicio?'No aplica':catalogos.horarios.length === 0 ? 'Sin asignar' : 'Seleccionar horario'}
                   </option>
                   {catalogos.horarios.map((h) => (
                     <option key={h.idHorario} value={h.idHorario}>
@@ -985,12 +1003,14 @@ export function NewWorkerModal({
                   disabled={submitting}
                 />
                 <p id="fechaIngreso-ayuda" className="mt-1 text-xs text-brand-400">
-                  Selecciona hoy o una fecha posterior (hora de Perú).
+                  Fecha actual de Perú: {hoy.split('-').reverse().join('/')}. Selecciona hoy para habilitar el acceso desde hoy.
                 </p>
+                {form.fechaIngreso>hoy&&<p className="mt-1 text-xs text-amber-700">Ingreso futuro: no podrá crearse ni activarse su cuenta hasta la fecha de inicio del contrato.</p>}
                 <FieldError mensaje={errores.fechaIngreso} />
               </div>
 
               <div className="sm:col-span-2"><ContractFields value={contract} onChange={setContract} start={form.fechaIngreso} today={hoy} busy={submitting} initial/></div>
+              {cargoActual&&vinculoActual&&<div className="sm:col-span-2"><WorkerCompensationFields value={condicion} onChange={setCondicion} asesor={esAsesor} servicios={esServicio} practicas={esPracticas} busy={submitting}/></div>}
               {/* Observaciones — 2 columnas */}
               <div className="sm:col-span-2">
                 <FieldLabel htmlFor="observaciones">Observaciones</FieldLabel>

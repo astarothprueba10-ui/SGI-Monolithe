@@ -240,6 +240,7 @@ export function UsersAndRoles() {
         }}
         roles={rolesAsignables}
         onSuccess={recargarCatalogos}
+        onActivationPending={()=>setStatusFilter('TODOS')}
         user={editingUser}
       />
 

@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import monolithe.auth_service.dto.CredentialMailContext;
 import monolithe.auth_service.dto.MfaPortal;
+import monolithe.auth_service.exception.CredentialMailException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -964,13 +965,15 @@ public class EmailService {
   }
 
   private String escaparUrlPortal(String url) {
-    URI uri = URI.create(url.trim());
+    URI uri;
+    try { uri = URI.create(url == null ? "" : url.trim()); }
+    catch (IllegalArgumentException ex) { throw new CredentialMailException("La URL del portal para el correo de credenciales no es válida. Revisa la configuración del servicio.", ex); }
     boolean esquemaPermitido = Set.of("https", "http").contains(uri.getScheme() == null
         ? ""
         : uri.getScheme().toLowerCase(Locale.ROOT));
     if (!uri.isAbsolute() || uri.getHost() == null || !esquemaPermitido
         || uri.getRawQuery() != null || uri.getRawFragment() != null || uri.getUserInfo() != null) {
-      throw new IllegalStateException("La URL configurada para el portal no es válida.");
+      throw new CredentialMailException("La URL del portal para el correo de credenciales no es válida. Revisa la configuración del servicio.", null);
     }
     return HtmlUtils.htmlEscape(uri.toASCIIString());
   }

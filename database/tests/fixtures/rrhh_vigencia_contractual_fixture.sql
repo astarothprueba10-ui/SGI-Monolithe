@@ -55,3 +55,15 @@ BEGIN
 END $$;
 REVOKE ALL ON PROCEDURE public.sp_rrhh_registrar_trabajador(bigint,jsonb),public.sp_listar_usuarios_seguridad(bigint) FROM PUBLIC;
 GRANT EXECUTE ON PROCEDURE public.sp_rrhh_registrar_trabajador(bigint,jsonb),public.sp_listar_usuarios_seguridad(bigint) TO sigi_app_user;
+
+-- Identidad del responsable y contrato del selector; solo fixture de QA.
+CREATE TABLE public.core_personas(id_persona bigint PRIMARY KEY,nombres text,apellido_paterno text,apellido_materno text);
+INSERT INTO public.core_personas VALUES(101,'Responsable','De','Prueba'),(102,'Trabajador','De','Prueba');
+CREATE PROCEDURE public.sp_listar_personas_sin_usuario(IN p_id_actor bigint,OUT p_resultado jsonb,OUT p_estado varchar,OUT p_mensaje varchar) LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+ IF NOT public.fn_usuario_tiene_permiso_seguridad(p_id_actor,'users.create') THEN p_estado:='DENEGADO'; RETURN; END IF;
+ SELECT jsonb_agg(jsonb_build_object('idPersona',p.id_persona,'elegible',apto.documento_listo,'documentoListo',COALESCE(apto.documento_listo,FALSE))) INTO p_resultado FROM public.core_personas p CROSS JOIN LATERAL(SELECT public.fn_seguridad_acceso_laboral_permitido(p.id_persona) AS documento_listo) apto;
+ p_estado:='OK';
+END $$;
+REVOKE ALL ON PROCEDURE public.sp_listar_personas_sin_usuario(bigint) FROM PUBLIC;
+GRANT EXECUTE ON PROCEDURE public.sp_listar_personas_sin_usuario(bigint) TO sigi_app_user;

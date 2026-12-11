@@ -9,13 +9,13 @@ test('horario global AM/PM, cálculo, excepciones y payload MFA sin operaciones 
  });
  const asesores=[1,2].map(id=>({id,nombre:'Asesor de prueba '+id,codigo:'ASE-00'+id,condicionDesde:'2020-01-01',idCondicion:id,horario:'Tiempo completo',jornadas:[]}));
  const payloads:unknown[]=[];
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-asistencia'),route=>route.fulfill({json:{trabajadores:asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes:[],marcaciones:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),route=>{
   payloads.push(route.request().postDataJSON());
   return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});
  });
- await page.goto(origins.backoffice+'/asesores?tab=asistencia');
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
  await page.getByRole('button',{name:'Configurar horario general',exact:true}).click();
  const pick=(label:string,part:string)=>page.getByLabel(label+' '+part,{exact:true});
  await expect(page.getByText('Por completar',{exact:true})).toBeVisible();
@@ -42,9 +42,9 @@ test('horario global AM/PM, cálculo, excepciones y payload MFA sin operaciones 
  await expect(page.getByText('48 h 0 min',{exact:true})).toBeVisible();
  await page.getByLabel('Divisor diario de sueldo autorizado',{exact:true}).fill('30');
  await page.getByLabel('Motivo / sustento',{exact:true}).fill('Configuración semanal de prueba automatizada');
- await page.getByRole('button',{name:'Aplicar a 2 asesores con MFA',exact:true}).click();
+ await page.getByRole('button',{name:'Aplicar a 2 trabajadores con MFA',exact:true}).click();
  await expect.poll(()=>payloads.length).toBe(1);
- expect(payloads[0]).toMatchObject({accion:'ASESOR_JORNADA',datos:{idsAsesores:[1,2],minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0],divisor:30}});
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_JORNADA',datos:{idsTrabajadores:[1,2],minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0],divisor:30}});
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
 });
 
@@ -59,11 +59,11 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  const asesores=[{id:1,nombre:'Asesor uno',codigo:'ASE-001',condicionDesde:'2020-01-01',idCondicion:1,horario:'Tiempo completo',jornadas:[j]},{id:2,nombre:'Asesor dos',codigo:'ASE-002',condicionDesde:'2020-01-01',idCondicion:2,horario:'Medio tiempo',jornadas:[{...j,id:20,idCondicion:2,origen:'INDIVIDUAL',minutos:[240,240,240,240,240,0,0],entradas:[840,840,840,840,840,-1,-1],salidas:[1080,1080,1080,1080,1080,-1,-1],pausas:[0,0,0,0,0,0,0]}]}];
  const sedes=[{id:1,nombre:'Sede de prueba',lat:-6.79,lon:-79.84,radio:80,precision_max:35,activa:true},{id:2,nombre:'Otra oficina',lat:-6.80,lon:-79.85,radio:65,precision_max:25,activa:true}];
  const requests:unknown[]=[];
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-asistencia'),route=>route.fulfill({json:{trabajadores:asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes,marcaciones:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/terminales'),route=>route.fulfill({json:{terminales:[{id:10,idSede:1,nombre:'Recepción',activo:true,creado:'2020-01-01',revocadoEn:null,ultimaEmision:null}],asesores:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/qr-terminal'),route=>{requests.push(route.request().postDataJSON());return route.fulfill({json:{codigo:'a'.repeat(64),vence:new Date(Date.now()+30000).toISOString(),sede:'Sede de prueba'}});});
- await page.goto(origins.backoffice+'/asesores?tab=asistencia');
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
  await page.getByRole('button',{name:'Configurar horario general',exact:true}).click();
  await expect(page.getByText('Horario guardado cargado',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Hora de entrada horas',{exact:true})).toHaveValue('8');
@@ -90,7 +90,7 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('button',{name:'Autorizar este terminal',exact:true})).toHaveCount(0);
  await page.getByLabel('Sede',{exact:true}).selectOption('2');
  await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeDisabled();
- await expect(page.getByText(/Este navegador todavía no está autorizado para esta sede\./)).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Este navegador no está autorizado para esta sede en el dominio actual.'})).toBeVisible();
  await page.getByLabel('Sede',{exact:true}).selectOption('1');
  await expect(page.getByRole('button',{name:'Iniciar pantalla QR',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Iniciar pantalla QR',exact:true}).click();
@@ -103,25 +103,38 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });
 
-test('condiciones económicas: búsqueda dinámica, acentos, tipo, paginación y selección',async({page})=>{
+test('condiciones económicas: sueldos en Trabajadores y tasas comerciales en Asesores',async({page})=>{
  await prepareContext(page.context(),'backoffice');
- await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
  const asesores=Array.from({length:8},(_,i)=>({id:i+1,codigo:'ASE-00'+(i+1),nombre:i===7?'María Fernández':'Asesor prueba '+(i+1),tipo:i===7?'EXTERNO':'INTERNO',operativo:true,externoRegistrado:i===7,horarioActual:null,laborales:[],comerciales:[]}));
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:false,politicas:[],horarios:[],monedas:[],asesores}}));
+ const rows=[{idTrabajador:20,idAsesor:1,tipoAsesor:'INTERNO',codigo:'QA-20',nombre:'Asesor prueba 1',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[{id:1,desde:'2020-01-01',modalidad:'SUELDO_FIJO',monto:1300,moneda:'PEN',idHorario:1,motivo:'Condición única de prueba',responsable:'Gerencia'}]}];
+ await page.route(url=>url.pathname.endsWith('/trabajadores/contratos/resumen'),route=>route.fulfill({json:[]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),route=>route.fulfill({json:rows}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:true,politicas:[],horarios:[],monedas:[],asesores}}));
  await page.goto(origins.backoffice+'/asesores?tab=condiciones');
+ await expect(page).toHaveURL(/asesores\?tab=condiciones/);
+ await expect(page.getByRole('heading',{name:'Condiciones económicas Asesores',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Registrar externo',exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('ID de persona existente',{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toHaveCount(0);
  await expect(page.getByText('8 de 8 asesores',{exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:/María Fernández/})).toHaveCount(0);
  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
  await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('maria fernandez');
  await expect(page.getByText('1 de 8 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:/María Fernández/}).click();
- await expect(page.getByRole('heading',{name:'María Fernández',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nueva versión de comisión externa',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
- await page.getByLabel('Tipo de asesor',{exact:true}).selectOption('EXTERNO');
- await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
- await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('no existe');
- await expect(page.getByText('No se encontraron asesores que coincidan con los filtros.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/ASE-002/}).click();
+ await expect(page.getByText(/Historial de solo lectura/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nueva condición económica',exact:true})).toHaveCount(0);
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Política general de comisiones',exact:true})).toHaveCount(0);
+ await expect(page.getByText('Asesor prueba 1',{exact:true})).toHaveCount(1);
+ await page.goto(origins.backoffice+'/asesores?tab=incidencias');
+ await expect(page).toHaveURL(/trabajadores\?tab=incidencias/);
+ await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
 });
 test('anulaciones: comisión pagada conservada, historial y conciliación sin recuperación ordinaria',async({page})=>{
  await prepareContext(page.context(),'backoffice');
@@ -211,4 +224,310 @@ test('dashboard RRHH: conserva información laboral y no solicita resultados com
  await expect(page.getByRole('heading',{name:'Resultados económicos comerciales',exact:true})).toHaveCount(0);
  await expect(page.getByText('No se pudo consultar esta sección. Intenta actualizar.')).toHaveCount(0);
  expect(commercialRequests).toBe(0);
+});
+
+
+test('RRHH: regularización económica, filtros, historial y confirmación MFA sin guardar datos reales',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.conditions_view']}));
+ });
+ const rows=[
+  {idTrabajador:21,codigo:'QA-21',nombre:'Márketing de prueba',cargo:'MARKETING',vinculo:'PLANILLA',idHorario:null,contratoVigente:true,otroTrabajador:true,historial:[]},
+  {idTrabajador:22,codigo:'QA-22',nombre:'Asesor histórico',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[{id:90,desde:'2020-01-01',modalidad:'GENERAL',monto:1500,moneda:'PEN',idHorario:1,motivo:'Condición histórica de prueba',responsable:'Gerencia de prueba'}]}
+ ];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(url=>url.pathname.endsWith('/trabajadores/contratos/resumen'),route=>route.fulfill({json:[]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),route=>{
+  if(route.request().method()!=='GET'){writes++;return route.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});}
+  return route.fulfill({json:rows});
+ });
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),route=>{
+  payloads.push(route.request().postDataJSON());
+  return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Remuneraciones',expiraEn:300,reenviarEn:60}});
+ });
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Ver condición',exact:true}).click();
+ await expect(page.getByText('Condición histórica de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByText(/La condición comercial histórica se conserva/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Confirmar con MFA',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.getByLabel('Estado económico',{exact:true}).selectOption('PENDIENTES');
+ await expect(page.getByText('Asesor histórico',{exact:true})).toHaveCount(0);
+ await page.getByLabel('Buscar trabajador',{exact:true}).fill('marketing');
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Regularizar',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Registrar condición inicial',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Vigente desde',{exact:true})).toBeDisabled();
+ await page.getByLabel('Tipo de horario',{exact:true}).selectOption('1');
+ await expect(page.locator('#remuneracion-inicial')).toHaveValue('');
+ await page.locator('#remuneracion-inicial').fill('1600.00');
+ await page.getByLabel('Entrada horas',{exact:true}).selectOption('8');
+ await page.getByLabel('Entrada minutos',{exact:true}).selectOption('30');
+ await page.getByLabel('Entrada AM o PM',{exact:true}).selectOption('AM');
+ await page.getByLabel('Salida horas',{exact:true}).selectOption('5');
+ await page.getByLabel('Salida minutos',{exact:true}).selectOption('30');
+ await page.getByLabel('Salida AM o PM',{exact:true}).selectOption('AM');
+ await page.getByLabel('Descanso (min)',{exact:true}).fill('60');
+ await expect(page.getByText('Selecciona horas y días de trabajo. La salida debe ser posterior a la entrada el mismo día.',{exact:true})).toBeVisible();
+ await page.getByLabel('Salida AM o PM',{exact:true}).selectOption('PM');
+ await expect(page.getByText('08:30 AM – 05:30 PM · 8 h 0 min al día · 40 h 0 min semanales',{exact:true})).toBeVisible();
+ await page.getByLabel('Sustento de la condición',{exact:true}).fill('Condición económica de prueba automatizada');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:21,idCondicionEsperada:null,idHorario:1,condicionEconomica:{modalidad:'SUELDO_FIJO',monto:'1600.00',jornada:{minutos:[480,480,480,480,480,0,0],entradas:[510,510,510,510,510,-1,-1],salidas:[1050,1050,1050,1050,1050,-1,-1],pausas:[60,60,60,60,60,0,0],divisor:30}}}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+
+test('RRHH: incidencias de trabajador no asesor y evaluación con MFA sin escritura real',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','advisors.view','advisors.labor_configure']}));
+ });
+ const dia='2026-01-02';
+ const datos={politicas:[],trabajadores:[{id:42,nombre:'Marketing de prueba'}],items:[{id:7,idTrabajador:42,fecha:dia,tipo:'PERMISO',solicitud:'Solicitud de prueba',version:1,estado:'PENDIENTE',decision:null,sustento:null,datos:{politica:1,minutos:240,alertas:['INASISTENCIA'],tardanza:0,anticipada:0,adicional:0,estadoOficial:null,entrada:null,salida:null}}]};
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh'),r=>r.fulfill({json:datos}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh/decidir'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Incidencias',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/trabajadores?tab=incidencias');
+ await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
+ await expect(page.getByText('Marketing de prueba · '+dia,{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Evaluar incidencia',exact:true}).click();
+ await page.getByLabel('Decisión de incidencia',{exact:true}).selectOption('SIN_AJUSTE');
+ await page.getByLabel('Sustento',{exact:true}).fill('Justificación revisada en prueba automatizada');
+ await page.getByRole('checkbox',{name:'Confirmo que revisé el sustento y las consecuencias de esta decisión.'}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_INCIDENCIA_DECIDIR',datos:{idTrabajador:42,fecha:dia,version:1,decision:'SIN_AJUSTE'}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+
+test('RRHH: liquidación general con revisión MFA y sin aprobación financiera',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','advisors.view','advisors.labor_configure']}));
+ });
+ const datos={trabajadores:[{id:42,nombre:'Marketing de prueba'}],monedas:[{id:1,codigo:'PEN'}],bonos:[],liquidaciones:[]};
+ const huella='a'.repeat(64);const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones'),r=>r.fulfill({json:datos}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones/previsualizar'),r=>{
+  const q=new URL(r.request().url());expect(q.searchParams.get('idTrabajador')).toBe('42');expect(q.searchParams.has('idAsesor')).toBe(false);
+  return r.fulfill({json:{idTrabajador:42,periodo:q.searchParams.get('periodo'),hasta:'2026-11-15',idMoneda:1,items:[{tipo:'SUELDO',origen:77,idMoneda:1,importe:900,detalle:{desde:'2026-11-01',hasta:'2026-11-15',dias:15}}],sueldo:900,comisiones:0,bonos:0,descuentos:0,total:900,incidencias:[],huella,listo:true}});
+ });
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-liquidaciones/revisar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Remuneraciones',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/trabajadores?tab=liquidaciones');
+ await expect(page.getByRole('heading',{name:'Bonos y liquidaciones quincenales',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Trabajador',{exact:true})).toHaveValue('42');
+ await page.locator('input[type=month]').fill('2026-11');
+ await expect(page.getByLabel('Trabajador',{exact:true})).toHaveValue('42');
+ await page.getByRole('button',{name:'Calcular importe a pagar',exact:true}).click();
+ await expect(page.getByText('Cálculo preliminar · Marketing de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Aprobar con MFA',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Registrar revisión con MFA',exact:true}).click();
+ await page.getByLabel('Sustento',{exact:true}).fill('Revisión de remuneración de prueba automatizada');
+ await page.getByRole('checkbox',{name:'Confirmo que revisé los datos y autorizaciones aplicables.'}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LIQ_REVISAR',datos:{idTrabajador:42,huella}});
+ expect(writes).toBe(0);
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+});
+
+
+test('RRHH: sedes del personal, asignación fija y autorización MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.labor_configure','advisors.commercial_configure','hr.view']}));});
+ const datos={sedes:[{id:1,nombre:'Oficina principal QA',activa:true},{id:2,nombre:'Sucursal QA',activa:true},{id:3,nombre:'Sede inactiva QA',activa:false}],trabajadores:[
+ {id:42,nombre:'Márketing de prueba',codigo:'QA-42',editable:true,comercial:false,propio:false,version:null,modo:'TODAS',sedes:[],historial:[]},
+ {id:43,nombre:'Asesor de prueba',codigo:'QA-43',editable:false,comercial:true,propio:false,version:null,modo:'TODAS',sedes:[],historial:[]}
+ ]};
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/rrhh-sedes'),r=>{
+  if(r.request().method()!=='GET'){writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})}
+  return r.fulfill({json:datos});
+ });
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Sedes',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/control-asistencia?tab=sedes');
+ await expect(page.getByRole('heading',{name:'Sedes autorizadas del personal',exact:true})).toBeVisible();
+ await page.getByPlaceholder('Nombre o código',{exact:true}).fill('marketing');
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByText('Asesor de prueba',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Configurar sedes',exact:true}).click();
+ await page.getByLabel('Modalidad de sede',{exact:true}).selectOption('FIJA');
+ await expect(page.getByLabel('Sede inactiva QA',{exact:true})).toHaveCount(0);
+ await page.getByRole('radio',{name:'Oficina principal QA',exact:true}).check();
+ await page.getByLabel('Sustento de la asignación',{exact:true}).fill('Asignación autorizada de prueba automatizada');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_SEDE',datos:{operacion:'SEDES_ASIGNAR',idTrabajador:42,versionEsperada:null,modo:'FIJA',sedes:[1]}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+
+test('RRHH: transición a tiempo completo mediante MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.commercial_configure']}));});
+ const rows=[{idTrabajador:42,codigo:'QA-42',nombre:'Marketing de transición',cargo:'MARKETING',vinculo:'PLANILLA',idHorario:2,contratoVigente:true,otroTrabajador:true,historial:[{id:77,desde:'2020-01-01',modalidad:'SUELDO_FIJO',monto:1000,moneda:'PEN',idHorario:2,motivo:'Condición anterior',responsable:'Gerencia'}]}];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),r=>r.fulfill({json:rows}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones/transicion'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Transición',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await page.getByRole('button',{name:'Ver condición',exact:true}).click();
+ await page.getByRole('button',{name:'Cambiar vínculo o tipo de jornada',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Transición laboral desde hoy',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Nuevo vínculo laboral',{exact:true})).toHaveValue('1');
+ await expect(page.getByLabel('Vigente desde',{exact:true})).toBeDisabled();
+ await page.getByLabel('Tipo de horario',{exact:true}).selectOption('1');
+ await page.locator('#remuneracion-inicial').fill('2000.00');
+ await page.getByLabel('Entrada horas',{exact:true}).selectOption('8');
+ await page.getByLabel('Entrada AM o PM',{exact:true}).selectOption('AM');
+ await page.getByLabel('Salida horas',{exact:true}).selectOption('5');
+ await page.getByLabel('Salida AM o PM',{exact:true}).selectOption('PM');
+ await page.getByLabel('Descanso (min)',{exact:true}).fill('60');
+ await page.getByLabel('Sustento de la condición',{exact:true}).fill('Cambio a tiempo completo autorizado en prueba');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:42,idCondicionEsperada:77,idTipoVinculoLaboral:1,idHorario:1,condicionEconomica:{modalidad:'SUELDO_FIJO',monto:'2000.00'}}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+
+test('RRHH: corrección inicial a asesor externo sin sueldo ni jornada y con MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.commercial_configure']}));});
+ const rows=[{idTrabajador:42,idAsesor:13,tipoAsesor:'INTERNO',codigo:'QA-42',nombre:'Asesora de prueba',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[]}];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),r=>r.fulfill({json:rows}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones/reclasificar-externo'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await page.getByRole('button',{name:'Regularizar',exact:true}).click();
+ await page.getByRole('button',{name:'Corregir clasificación a asesor externo',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Regularización de asesor externo',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Tipo de horario',{exact:true})).toHaveCount(0);
+ await expect(page.locator('#remuneracion-inicial')).toHaveCount(0);
+ await page.getByLabel('Comisión contado (%)',{exact:true}).fill('3');
+ await page.getByLabel('Comisión financiada (%)',{exact:true}).fill('2');
+ await page.getByLabel('Sustento de la corrección',{exact:true}).fill('Error de clasificación confirmado en prueba');
+ await expect(page.getByRole('button',{name:'Confirmar con MFA',exact:true})).toBeDisabled();
+ await page.getByRole('checkbox',{name:/Confirmo que revisé el acuerdo vigente/}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:42,idAsesor:13,tasaContado:3,tasaFinanciada:2,contratoConfirmado:true}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
+
+test('Mi asistencia: marcación e incidencias propias en dos columnas y apiladas en móvil',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));});
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,entradaProgramada:510,salidaProgramada:1050,pausaProgramada:60,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.setViewportSize({width:1600,height:950});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ const izquierda=page.getByRole('region',{name:'Marcación de asistencia'}),derecha=page.getByRole('region',{name:'Mis incidencias',exact:true});
+ await expect(izquierda).toBeVisible();await expect(derecha).toBeVisible();
+ const a=await izquierda.boundingBox(),b=await derecha.boundingBox();expect(a&&b&&b.x>a.x&&Math.abs(a.y-b.y)<5).toBeTruthy();
+ await page.setViewportSize({width:390,height:844});
+ await expect(derecha).toBeVisible();
+ const c=await izquierda.boundingBox(),d=await derecha.boundingBox();expect(c&&d&&d.y>=c.y+c.height-1).toBeTruthy();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+
+test('Mi asistencia: cámara integrada decodifica QR y no registra sin confirmación',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ const matriz=`000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000011111110101001011101111101100011111110000
+000010000010001100101000100100001010000010000
+000010111010100010111101110001011010111010000
+000010111010010001011110011101100010111010000
+000010111010010101001010011001100010111010000
+000010000010110010011110100010001010000010000
+000011111110101010101010101010101011111110000
+000000000000001110010100001000100000000000000
+000010100011000101010101111100011001001010000
+000001001100110101000000101000011011000010000
+000010101111001111110110111101110110101010000
+000010111101101100100011101000100100010100000
+000010000010100010011000100110011011010110000
+000000001101000100111001110110011011000010000
+000011000110101101010111000101110110101010000
+000010001101001011100010010000100100010100000
+000010001110110100111111010110011011010110000
+000010011000101011101010000010011011000010000
+000001010011001011001111011011110110101010000
+000010001100001110011010001110100100010100000
+000011110011110011101001100010011011010110000
+000011010001000001111101100110011011000010000
+000000100010010101110001011101110110101010000
+000001101001111001000100001000100100010100000
+000010010010001101010101111110011011010110000
+000001101001000111000000101000011011000010000
+000011000010101010110110111101110110101010000
+000000010001110111100011101000100100010000000
+000011110110010110011000100110011111110110000
+000000000000101011111001110110001000100010000
+000011111110110110010111000101101010101010000
+000010000010010111100010010000111000110100000
+000010111010010001011111010110011111110110000
+000010111010001110101010000110010100100000000
+000010111010100101101111011101111100101010000
+000010000010010101111010001000101001010000000
+000011111110100100001001100110001011110010000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000`.split('\n');
+ await page.context().addInitScript(rows=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));
+  let solicitudes=0;
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+   if(++solicitudes>1)throw new DOMException('No autorizado','NotAllowedError');
+   const c=document.createElement('canvas');c.width=c.height=rows.length*10;
+   const ctx=c.getContext('2d')!;
+   function pintar(){ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#000';rows.forEach((r,y)=>r.split('').forEach((b,x)=>{if(b==='1')ctx.fillRect(x*10,y*10,10,10)}))}
+   const stream=c.captureStream(15);const track=stream.getVideoTracks()[0];
+   const timer=window.setInterval(()=>{if(track.readyState==='ended'){window.clearInterval(timer);document.documentElement.dataset.qaCamera='detenida';return;}pintar();},60);
+   pintar();document.documentElement.dataset.qaCamera='activa';return stream;
+  }});
+ },matriz);
+ let writes=0;
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,entradaProgramada:510,salidaProgramada:1050,pausaProgramada:60,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ const boton=page.getByRole('button',{name:'Escanear QR con cámara',exact:true});
+ await boton.click();
+ await expect(page.getByPlaceholder('Escanea el QR o pega el código')).toHaveValue('a'.repeat(64),{timeout:15000});
+ await expect(page.getByRole('dialog',{name:'Escanear QR de asistencia'})).toHaveCount(0);
+ await expect(page.locator('html')).toHaveAttribute('data-qa-camera','detenida');
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
+ expect(writes).toBe(0);
+ await boton.click();
+ await expect(page.getByText(/Permite el acceso a la cámara en el navegador/)).toBeVisible();
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ const input=page.getByPlaceholder('Escanea el QR o pega el código');
+ await input.fill('https://otro.example/mi-asistencia#qr='+'a'.repeat(64));
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeDisabled();
+ await input.fill(origins.backoffice+'/mi-asistencia#qr='+'a'.repeat(64));
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
+ expect(writes).toBe(0);
 });

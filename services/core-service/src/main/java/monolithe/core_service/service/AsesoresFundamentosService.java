@@ -26,6 +26,18 @@ public class AsesoresFundamentosService {
         return consultar("SELECT public.sp_asesores_politica_version_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,desde,contado,financiada,motivo);
     }
     @Transactional
+    public JsonNode reclasificarExterno(long actor,long trabajador,long asesor,LocalDate desde,BigDecimal contado,BigDecimal financiada,boolean confirmado,String motivo){return consultar("SELECT public.sp_rrhh_reclasificar_externo_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS boolean),CAST(? AS text))::text",actor,trabajador,asesor,desde,contado,financiada,confirmado,motivo);}
+    @Transactional
+    public JsonNode transicionTrabajador(long actor,long trabajador,long esperada,LocalDate desde,Long horario,int vinculo,String motivo,JsonNode condicion){return consultar("SELECT public.sp_rrhh_transicion_laboral_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS jsonb))::text",actor,trabajador,esperada,desde,horario,vinculo,motivo,condicion.toString());}
+    @Transactional(readOnly=true)
+    public JsonNode remuneracionesTrabajadores(long actor){
+        return consultar("SELECT public.sp_rrhh_remuneraciones_listar_v1(CAST(? AS bigint))::text",actor);
+    }
+    @Transactional
+    public JsonNode versionRemuneracion(long actor,long trabajador,Long esperada,LocalDate desde,Long horario,String motivo,JsonNode condicion){
+        return consultar("SELECT public.sp_rrhh_remuneracion_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS bigint),CAST(? AS text),CAST(? AS jsonb))::text",actor,trabajador,esperada,desde,horario,motivo,condicion.toString());
+    }
+    @Transactional
     public JsonNode laboral(long actor,Long id,LocalDate desde,BigDecimal sueldo,Integer moneda,Long horario,String esquema,BigDecimal contado,BigDecimal financiada,String motivo) {
         return consultar("SELECT public.sp_asesores_laboral_version_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS integer),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,sueldo,moneda,horario,esquema,contado,financiada,motivo);
     }
@@ -64,6 +76,19 @@ public class AsesoresFundamentosService {
         String ids="{"+asesores.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
         return consultar("SELECT public.sp_asesores_jornada_global_v1(CAST(? AS bigint),CAST(? AS bigint[]),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,ids,desde,arregloJornada(minutos),arregloJornada(entradas),arregloJornada(salidas),arregloJornada(pausas),divisor,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode asistenciaTrabajadores(long actor,LocalDate desde,LocalDate hasta){return consultar("SELECT public.sp_rrhh_asistencia_listar_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS date))::text",actor,desde,hasta);}
+    @Transactional
+    public JsonNode jornadaTrabajador(long actor,long asesor,LocalDate desde,java.util.List<Integer> minutos,java.util.List<Integer> entradas,java.util.List<Integer> salidas,java.util.List<Integer> pausas,int divisor,String motivo){
+        return consultar("SELECT public.sp_rrhh_jornada_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,asesor,desde,arregloJornada(minutos),arregloJornada(entradas),arregloJornada(salidas),arregloJornada(pausas),divisor,motivo);
+    }
+    @Transactional
+    public JsonNode jornadaTrabajadores(long actor,java.util.List<Long> asesores,LocalDate desde,java.util.List<Integer> minutos,java.util.List<Integer> entradas,java.util.List<Integer> salidas,java.util.List<Integer> pausas,int divisor,String motivo){
+        String ids="{"+asesores.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_rrhh_jornada_global_v1(CAST(? AS bigint),CAST(? AS bigint[]),CAST(? AS date),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer[]),CAST(? AS integer),CAST(? AS text))::text",actor,ids,desde,arregloJornada(minutos),arregloJornada(entradas),arregloJornada(salidas),arregloJornada(pausas),divisor,motivo);
+    }
+    @Transactional
+    public JsonNode validarTrabajador(long actor,long trabajador,LocalDate fecha,String estado,String motivo){return consultar("SELECT public.sp_rrhh_validar_marcaciones_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,trabajador,fecha,estado,motivo);}
     private static String arregloJornada(java.util.List<Integer> valores){return "{"+valores.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";}
     @Transactional
     public JsonNode registrarAsistencia(long actor,long asesor,LocalDate fecha,String estado,String motivo){
@@ -73,6 +98,18 @@ public class AsesoresFundamentosService {
     public JsonNode decidirAsistencia(long actor,long id,int version,String estado,String motivo){
         return consultar("SELECT public.sp_asesores_asistencia_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS text))::text",actor,id,version,estado,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode liquidacionesTrabajadores(long actor,LocalDate periodo){return consultar("SELECT public.sp_rrhh_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
+    @Transactional(readOnly=true)
+    public JsonNode preliquidarTrabajador(long actor,long trabajador,LocalDate periodo){return consultar("SELECT public.sp_rrhh_preliquidar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date))::text",actor,trabajador,periodo);}
+    @Transactional
+    public JsonNode bonoTrabajador(long actor,long trabajador,LocalDate periodo,String tipo,String nombre,int moneda,BigDecimal monto,String motivo){return consultar("SELECT public.sp_rrhh_bono_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text),CAST(? AS integer),CAST(? AS numeric),CAST(? AS text))::text",actor,trabajador,periodo,tipo,nombre,moneda,monto,motivo);}
+    @Transactional
+    public JsonNode anularBonoTrabajador(long actor,long id,String motivo){return consultar("SELECT public.sp_rrhh_bono_anular_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,id,motivo);}
+    @Transactional
+    public JsonNode revisarLiquidacionTrabajador(long actor,long trabajador,LocalDate periodo,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_revisar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS text),CAST(? AS text))::text",actor,trabajador,periodo,huella,motivo);}
+    @Transactional
+    public JsonNode decidirLiquidacionTrabajador(long actor,long id,String accion,String huella,String motivo){return consultar("SELECT public.sp_rrhh_liquidacion_decidir_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,id,accion,huella,motivo);}
     @Transactional(readOnly=true)
     public JsonNode liquidaciones(long actor,LocalDate periodo){return consultar("SELECT public.sp_asesores_liquidaciones_listar_v1(CAST(? AS bigint),CAST(? AS date))::text",actor,periodo);}
     @Transactional(readOnly=true)
@@ -121,6 +158,13 @@ public class AsesoresFundamentosService {
     public JsonNode terminalAlta(long actor,long sede,String nombre,String huella,String motivo){return consultar("SELECT public.sp_asesores_terminal_alta_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS text),CAST(? AS text))::text",actor,sede,nombre,huella,motivo);}
     @Transactional
     public JsonNode terminalRevocar(long actor,long terminal,String motivo){return consultar("SELECT public.sp_asesores_terminal_revocar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text))::text",actor,terminal,motivo);}
+    @Transactional(readOnly=true)
+    public JsonNode sedesTrabajadores(long actor){return consultar("SELECT public.sp_rrhh_sedes_listar_v1(CAST(? AS bigint))::text",actor);}
+    @Transactional
+    public JsonNode sedesTrabajadorAsignar(long actor,long trabajador,Long version,String modo,java.util.List<Long> sedes,String motivo){
+        String ids="{"+sedes.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";
+        return consultar("SELECT public.sp_rrhh_sedes_asignar_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS text),CAST(? AS bigint[]),CAST(? AS text))::text",actor,trabajador,version,modo,ids,motivo);
+    }
     @Transactional
     public JsonNode sedesAsignar(long actor,long asesor,String modo,java.util.List<Long> sedes,String motivo){
         String ids="{"+sedes.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))+"}";

@@ -126,3 +126,9 @@ test('calcula fecha de fin de suspension segun modalidad (horas, dias, semanas)'
   const finRango = calcularFechaFinSuspension(inicio, 'rango', 0, '2026-05-20T12:00');
   assert.equal(finRango, '2026-05-20T12:00');
 });
+
+test('muestra instantes de registro en Perú sin desplazar fechas de contrato',()=>{
+ assert.equal(formatWorkerDate('2026-12-11T04:49:23Z'),'10/12/2026');
+ assert.equal(formatWorkerDate('2026-12-11T05:00:00Z'),'11/12/2026');
+ assert.equal(formatWorkerDate('2026-12-11'),'11/12/2026');
+});

@@ -110,6 +110,9 @@ public class TrabajadorService {
         /** Registra un trabajador después de validar documentos, fecha y correo. */
         public JsonNode registrarTrabajador(Long idActor, JsonNode datos) {
                 ValidacionAltaTrabajador.validarEstructura(datos);
+                if (!datos.path("condicionEconomica").isObject()) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debe proporcionar la condición económica del trabajador.");
+                }
                 JsonNode normalizados = ValidacionAltaTrabajador.validar(
                                 datos, obtenerCatalogos(idActor), LocalDate.now(java.time.ZoneId.of("America/Lima")));
                 ResultadoProcedimiento respuesta = repository.registrarTrabajador(
