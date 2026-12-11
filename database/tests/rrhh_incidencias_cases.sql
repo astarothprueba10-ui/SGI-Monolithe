@@ -4,7 +4,7 @@ BEGIN
  INSERT INTO public.core_personas VALUES(6,'Incidencias','Marketing','',true);
  INSERT INTO public.seg_usuarios VALUES(6,6,1);
  INSERT INTO public.seg_usuarios_roles(id_usuario,id_rol) VALUES(6,2);
- INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso) VALUES(6,'QA-INC',1,1,1,d-5) RETURNING id_trabajador INTO w;
+ INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso) VALUES(6,'QA-INC',1,1,1,1,d-5) RETURNING id_trabajador INTO w;
  INSERT INTO rrhh_contratos_privado.contratos(id_trabajador,modalidad,fecha_inicio,motivo,id_usuario_registro) VALUES(w,'INDETERMINADO',d-5,'Contrato sintético',1);
  j:=jsonb_build_object('minutos',array_fill(240,ARRAY[7]),'entradas',array_fill(480,ARRAY[7]),'salidas',array_fill(720,ARRAY[7]),'pausas',array_fill(0,ARRAY[7]),'divisor',30);
  c:=sgi_asesores_privado.insertar_condicion_rrhh(1,w,d-5,1,'Condición sintética anterior',jsonb_build_object('modalidad','SUELDO_FIJO','monto',1500,'jornada',j));
