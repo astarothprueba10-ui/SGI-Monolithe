@@ -584,3 +584,33 @@ test('Mi asistencia: permiso GPS denegado, recuperación previa al QR y envío s
  await expect(page.getByText(/Entrada registrada a las/)).toBeVisible();
  expect(enviados).toEqual([{codigo:'a'.repeat(64),tipo:'ENTRADA',lat:-6.7,lon:-79.8,precision:15}]);
 });
+
+
+test('Historial integrado: entrada de hoy, par pendiente y asistencia oficial sin duplicación',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','advisors.view','advisors.labor_configure','advisors.commercial_configure']}));});
+ const hoy=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const ayer=new Date(Date.parse(hoy+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+ const marca=(id:number,w:number,nombre:string,d:string,tipo:'ENTRADA'|'SALIDA')=>({id,idTrabajador:w,idJornada:w+10,idCondicion:w+20,asesor:nombre,fecha:d,tipo,hora:d+(tipo==='ENTRADA'?'T14:28:54Z':'T23:00:00Z'),sede:'Oficina QA',distancia:4.83,precision:8.7,minutosProgramados:540,entradaProgramada:480,salidaProgramada:1080,pausaProgramada:60});
+ const marcaciones=[marca(1,2,'Trabajador Entrada',hoy,'ENTRADA'),marca(2,3,'Trabajador Par',ayer,'ENTRADA'),marca(3,3,'Trabajador Par',ayer,'SALIDA'),marca(4,4,'Trabajador Oficial',ayer,'ENTRADA'),marca(5,4,'Trabajador Oficial',ayer,'SALIDA')];
+ const registros=[{id:9,idTrabajador:4,idJornada:14,idCondicion:24,asesor:'Trabajador Oficial',fecha:ayer,estado:'PRESENTE',minutos:540,sueldo:1500,moneda:'PEN',divisor:30,motivo:'Validado en QA',justificacion:null,descuento:0,version:1,responsable:'Gerencia',historial:[],validacionQr:{entrada:4,salida:5,responsable:'Gerencia',fecha:ayer+'T23:10:00Z'}}];
+ const payloads:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/rrhh-asistencia'),r=>r.fulfill({json:{trabajadores:[],registros,marcaciones}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/control'),r=>r.fulfill({json:{sedes:[],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/terminales'),r=>r.fulfill({json:{terminales:[]}}));
+ await page.route(u=>u.pathname.endsWith('/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
+ const entrada=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Entrada',exact:true})}),par=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Par',exact:true})}),oficial=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Trabajador Oficial',exact:true})});
+ await expect(entrada.getByText('Entrada registrada',{exact:true})).toBeVisible();
+ await expect(entrada.getByText('Pendiente',{exact:true})).toBeVisible();
+ await expect(entrada.getByRole('button',{name:'Validar como presente'})).toHaveCount(0);
+ await expect(oficial).toHaveCount(1);
+ await expect(oficial.getByText('Presente validado',{exact:true})).toBeVisible();
+ await oficial.getByText('Trazabilidad y revisión',{exact:true}).click();
+ await expect(oficial.getByText(/Validación QR: entrada #4 · salida #5/)).toBeVisible();
+ await par.getByRole('button',{name:'Validar como presente'}).click();
+ await par.getByLabel('Sustento de revisión',{exact:true}).fill('Revisión presencial automatizada QA');
+ await par.getByRole('button',{name:'Validar con MFA'}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_ASISTENCIA',datos:{idTrabajador:3,fecha:ayer,estado:'PRESENTE'}});
+});
