@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FilePenLine, Globe2, Save, Trash2 } from 'lucide-react';
-import { cmsApi } from '../lib/apiClient';
+import {loadEditorialSnapshot} from '../services/editorialSnapshot';
+import {useCmsConfirm} from './CmsConfirmProvider';
+import {toast} from 'sonner';
 import { webContentDraftService, type BorradorCms } from '../services/webContentDraftService';
 import type { SeccionCmsPreview } from '../services/cmsPreview';
 import { cargarCamposPromo, extraerCambiosCms, type CamposPromoCms } from '../services/cmsSlideDraft';
@@ -21,10 +23,7 @@ function matching(d: BorradorCms, section: SeccionCmsPreview) {
   try { const rows = extraerCambiosCms(d.contenidoPendiente); return rows.length === 1 && rows[0].idSeccion === section.idSeccion; } catch { return false; }
 }
 async function load(code: string) {
-  const pages = await cmsApi.get<{ idPagina: number; codigo: string; activo: boolean }[]>('/cms/paginas', { cache: 'no-store' });
-  const page = pages.find(p => p.codigo === 'INICIO' && p.activo);
-  if (!page) throw new Error('La página Inicio no está disponible.');
-  const [sections, drafts] = await Promise.all([webContentDraftService.listarSecciones(page.idPagina), webContentDraftService.listar()]);
+  const {sections,drafts}=await loadEditorialSnapshot();
   const section = sections.find(s => s.codigo === code && s.activo && s.visible);
   if (!section) throw new Error('La sección institucional todavía no está habilitada en la base de datos.');
   return { section, drafts: drafts.filter(d => matching(d, section)) };
@@ -35,6 +34,7 @@ function valid(values: CamposPromoCms, spec: EditorialSection) {
 function EditorialSectionEditor({ canEdit, canPublish, onBlockedChange, spec }: {
   canEdit: boolean; canPublish: boolean; onBlockedChange: (blocked: boolean) => void; spec: EditorialSection;
 }) {
+  const confirm=useCmsConfirm();
   const fields = defaultFields.map((f,i) => ({...f,label:spec.labels[i]}));
   const [section, setSection] = useState<SeccionCmsPreview | null>(null);
   const [drafts, setDrafts] = useState<BorradorCms[]>([]);
@@ -75,25 +75,25 @@ function EditorialSectionEditor({ canEdit, canPublish, onBlockedChange, spec }: 
       const saved = draft ? await webContentDraftService.actualizarPagina(draft.idBorrador, draft.revisionEdicion, changes) : await webContentDraftService.crearPagina(section.idPagina, changes);
       if (!matching(saved, section)) throw new Error('La respuesta del borrador no es consistente. Recarga y revisa tus cambios.');
       setDraft(saved); setValues(cargarCamposPromo(section, saved.contenidoPendiente)); setDrafts(old => [saved, ...old.filter(d => d.idBorrador !== saved.idBorrador)]);
-      setMessage('Borrador guardado. El sitio público sigue igual.');
+      setMessage('Borrador guardado. El sitio público sigue igual.');toast.success('Borrador guardado');
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
   async function discard() {
-    if (!canEdit || !draft || busy || !section || !window.confirm('¿Descartar este borrador? La página pública no cambiará.')) return;
+    if (!canEdit || !draft || busy || !section || !await confirm('¿Descartar este borrador? La página pública no cambiará.')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       await webContentDraftService.descartarPagina(draft.idBorrador, draft.revisionEdicion);
       setDrafts(old => old.filter(d => d.idBorrador !== draft.idBorrador)); setDraft(null); setValues(cargarCamposPromo(section)); setPreview(null);
-      setMessage('Borrador descartado.');
+      setMessage('Borrador descartado.');toast.success('Borrador descartado');
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
   async function publish() {
-    if (!canPublish || !draft || !section || dirty || !different || !valid(values, spec) || preview !== draft.revisionEdicion || busy || !window.confirm('¿Publicar estos cambios en la página web?')) return;
+    if (!canPublish || !draft || !section || dirty || !different || !valid(values, spec) || preview !== draft.revisionEdicion || busy || !await confirm('¿Publicar estos cambios en la página web?')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await webContentDraftService.publicarTextos(draft);
       if (result.idBorrador !== draft.idBorrador || result.idPagina !== section.idPagina || result.revisionAnterior !== draft.revisionBase || result.revisionNueva !== draft.revisionBase + 1) throw new Error('El servidor respondió, pero la confirmación no coincide. Recarga antes de repetir.');
-      setDraft(null); setPreview(null); setMessage('Publicación confirmada. Revisión pública ' + result.revisionNueva + '.');
+      setDraft(null); setPreview(null); setMessage('Publicación confirmada. Revisión pública ' + result.revisionNueva + '.');toast.success('Contenido publicado correctamente');
       setReload(n => n + 1);
     } catch (e) { setPreview(null); setError(errorText(e)); } finally { setBusy(false); }
   }

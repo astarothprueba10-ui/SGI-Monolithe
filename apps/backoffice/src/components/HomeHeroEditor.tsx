@@ -1,13 +1,15 @@
 import {useEffect,useState,useRef} from 'react';
 import {CheckCircle2,Eye,FilePenLine,Globe2,ImageIcon,RefreshCw,Save,Trash2} from 'lucide-react';
-import {cmsApi} from '../lib/apiClient';
+import {toast} from 'sonner';
+import {useCmsConfirm} from './CmsConfirmProvider';
+import {loadEditorialSnapshot,readPublicEditorial} from '../services/editorialSnapshot';
 import {webContentDraftService as draftsApi,type BorradorCms} from '../services/webContentDraftService';
 import {webContentDraftImageService as imagesApi,type ImagenBorradorRespuesta} from '../services/webContentDraftImageService';
 import {validarImagenLocal} from '../services/cmsImagePreview';
 import {revisionImagenConfirmada} from '../services/cmsImageDraftContract';
 import {cargarCamposPromo,extraerCambiosCms,existenCambiosReales,fusionarCambioSlide,prepararCambioSoloImagen,validarCamposPromo,validarSubtituloPromo,type CamposPromoCms} from '../services/cmsSlideDraft';
 import {evaluarBorradorPublicable} from '../services/cmsPublicacionTextos';
-import {HERO_CODES,estadoHero,confirmarPublicacionHero,previewHero,fondoPublico} from '../services/cmsHeroEditor';
+import {HERO_CODES,estadoHero,confirmarPublicacionHero,previewHero,fondoPublico,verificarHeroPublicado} from '../services/cmsHeroEditor';
 import {CmsHeroVisualPreview} from './ui/CmsHeroVisualPreview';
 const labels=['Portada principal','Presentación del proyecto','Opciones de pago'];
 const descriptions=['Título, frase, descripción e imagen','Frase promocional e imagen','Frase promocional e imagen'];
@@ -21,16 +23,10 @@ function errorText(e:unknown){return e instanceof Error?e.message:'No se pudo co
 function conflict(e:unknown){return !!e&&typeof e==='object'&&'status' in e&&e.status===409}
 function ids(d:BorradorCms){try{return extraerCambiosCms(d.contenidoPendiente).map(x=>x.idSeccion)}catch{return []}}
 async function load(){
- const pages=await cmsApi.get<{idPagina:number;codigo:string;activo:boolean}[]>('/cms/paginas',{cache:'no-store'});
- const id=pages.find(x=>x.codigo==='INICIO'&&x.activo)?.idPagina;if(!id)throw Error('La página Inicio no está disponible.');
- const getVersion=()=>cmsApi.get<{revision:number;fecha:string|null}>('/cms/historial/paginas/'+id+'/revision',{cache:'no-store'});
- const initial=await getVersion();
- const [sections,drafts]=await Promise.all([draftsApi.listarSecciones(id),draftsApi.listar()]);
- const current=await getVersion();
- if(initial.revision!==current.revision||!Number.isSafeInteger(current.revision)||current.revision<0)throw Error('La versión de Inicio cambió durante la consulta. Pulsa Actualizar para obtener el contenido vigente.');
+ const {id,sections,drafts,revision,fecha}=await loadEditorialSnapshot();
  const hero=sections.filter(s=>s.activo&&HERO_CODES.some(code=>code===s.codigo));
  const onlyHero=drafts.filter(d=>d.idPagina===id&&d.tipoObjetivo==='PAGINA'&&d.estado==='EN_EDICION'&&ids(d).length>0&&ids(d).every(n=>hero.some(s=>s.idSeccion===n)));
- return {id,sections:hero,drafts:onlyHero,revision:current.revision,fecha:current.fecha};
+ return {id,sections:hero,drafts:onlyHero,revision,fecha};
 }
 type Data=Awaited<ReturnType<typeof load>>;
 export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boolean;canPublish:boolean;onBlockedChange:(v:boolean)=>void}){
@@ -38,6 +34,7 @@ export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boo
  const [file,setFile]=useState<File|null>(null),[local,setLocal]=useState<string|null>(null),[privateUrl,setPrivateUrl]=useState<string|null>(null),[images,setImages]=useState<ImagenBorradorRespuesta[]|null>(null),[publicData,setPublicData]=useState<unknown>(null);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[imageLoading,setImageLoading]=useState(false),[error,setError]=useState(''),[imageError,setImageError]=useState(''),[message,setMessage]=useState(''),[mobile,setMobile]=useState(false),[compare,setCompare]=useState(false),[review,setReview]=useState<string|null>(null),[reload,setReload]=useState(0),[uncertain,setUncertain]=useState(false);
  const input=useRef<HTMLInputElement>(null);
+ const confirm=useCmsConfirm();
  const section=data?.sections.find(s=>s.codigo===HERO_CODES[index])??null;
  const fields: (keyof CamposPromoCms)[]=index===0?['titulo','subtitulo','contenido']:['subtitulo'];
  const stored=cargarCamposPromo(section,draft?.contenidoPendiente);
@@ -52,8 +49,8 @@ export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boo
  const publicationAllowed=!!draft&&!!data&&!stale&&!uncertain&&!dirty&&!file&&valid&&imageReady&&evaluation.valido&&((images?.length??0)>0?imageFlag:textFlag||imageFlag);
  const ownImage=images?.some(i=>i.idSeccion===section?.idSeccion);
  useEffect(()=>{onBlockedChange(dirty||!!file||busy);return()=>onBlockedChange(false)},[dirty,file,busy,onBlockedChange]);
- async function publicRead(){try{const base=import.meta.env.VITE_CMS_API_URL??'http://localhost:8082/api';const r=await fetch(base.replace(/\/+$/,'')+'/public/paginas/contenido/codigo/INICIO',{cache:'no-store',credentials:'omit'});return r.ok?await r.json():null}catch{return null}}
- useEffect(()=>{let active=true;setLoading(true);setError('');Promise.all([load(),publicRead()]).then(([d,p])=>{if(!active)return;setData(d);setPublicData(p);const s=d.sections.find(x=>x.codigo===HERO_CODES[0])??null;setIndex(0);setDraft(null);setValues(cargarCamposPromo(s));setUncertain(false)}).catch(e=>{if(active)setError(errorText(e))}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[reload]);
+ const publicRead=()=>readPublicEditorial().catch(()=>null);
+ useEffect(()=>{let active=true;setLoading(true);setError('');void publicRead().then(p=>{if(active)setPublicData(p)});load().then(d=>{if(!active)return;setData(d);const s=d.sections.find(x=>x.codigo===HERO_CODES[0])??null;setIndex(0);setDraft(null);setValues(cargarCamposPromo(s));setUncertain(false)}).catch(e=>{if(active)setError(errorText(e))}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[reload]);
  useEffect(()=>{if(!file){setLocal(null);return}const u=URL.createObjectURL(file);setLocal(u);return()=>URL.revokeObjectURL(u)},[file]);
  useEffect(()=>{let active=true,url='';setImages(null);setPrivateUrl(null);setImageError('');if(!draft||!section){setImages([]);setImageLoading(false);return;}setImageLoading(true);
   imagesApi.listar(draft.idBorrador).then(async list=>{if(list.some(i=>i.revisionEdicion!==draft.revisionEdicion))throw Error('La revisión del borrador cambió. Actualiza antes de publicar.');if(!active)return;setImages(list);if(list.some(i=>i.idSeccion===section.idSeccion)){const blob=await imagesApi.recuperar(draft.idBorrador,section.idSeccion);if(active){url=URL.createObjectURL(blob);setPrivateUrl(url)}}}).catch(e=>{if(active){setImages(null);setImageError(errorText(e))}}).finally(()=>{if(active)setImageLoading(false)});
@@ -66,10 +63,10 @@ export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boo
  async function save(){if(!data||!section||!canEdit||busy||stale||uncertain||!valid||(!dirty&&!file))return;setBusy(true);setError('');setMessage('');setReview(null);let d=draft;
   try{if(dirty||!d){const changes=dirty?fusionarCambioSlide(d?.contenidoPendiente??null,section.idSeccion,values,index!==0):prepararCambioSoloImagen(null,section.idSeccion);d=d?await draftsApi.actualizarPagina(d.idBorrador,d.revisionEdicion,changes):await draftsApi.crearPagina(data.id,changes);accept(d);setValues(cargarCamposPromo(section,d.contenidoPendiente));if(d.revisionBase!==data.revision){setUncertain(true);throw Error('El borrador se guardó, pero la revisión pública cambió. Actualiza y compara antes de continuar.')}}
   if(file&&d){const r=await imagesApi.guardar(d.idBorrador,section.idSeccion,d.revisionEdicion,file);const revisionEdicion=revisionImagenConfirmada(r,d.idBorrador,section.idSeccion,d.revisionEdicion);d={...d,revisionEdicion};accept(d);clearFile()}
-  setMessage('Borrador guardado correctamente. Todavía no está publicado.');}
+  setMessage('Borrador guardado correctamente. Todavía no está publicado.');toast.success('Borrador guardado');}
   catch(e){if(conflict(e)){setUncertain(true);setError('La versión cambió. Actualiza la información antes de continuar. Tus cambios locales se conservan.')}else setError(errorText(e));}finally{setBusy(false)}
  }
- async function recover(){if(!draft||!data||!section||!canEdit||!stale||busy||!imageReady||dirty||file)return;if(!window.confirm('¿Crear un borrador nuevo sobre la versión vigente? Se conservará el borrador anterior. Revisa todos los cambios antes de publicar.'))return;
+ async function recover(){if(!draft||!data||!section||!canEdit||!stale||busy||!imageReady||dirty||file)return;if(!await confirm('¿Crear un borrador nuevo sobre la versión vigente? Se conservará el borrador anterior. Revisa todos los cambios antes de publicar.'))return;
   const old=draft;setBusy(true);setError('');setMessage('');setReview(null);
   try{const fresh=await load();const current=fresh.drafts.find(x=>x.idBorrador===old.idBorrador);if(!current||current.revisionEdicion!==old.revisionEdicion)throw Error('El borrador original cambió. Actualiza antes de recuperar.');
    const entries=extraerCambiosCms(current.contenidoPendiente);const previousImages=await imagesApi.listar(current.idBorrador);if(previousImages.some(i=>i.revisionEdicion!==current.revisionEdicion))throw Error('Las imágenes originales cambiaron. Actualiza.');
@@ -79,12 +76,18 @@ export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boo
    setMessage('Cambios recuperados en un borrador nuevo. El original sigue guardado. Compara con la versión publicada antes de publicar.');
   }catch(e){setError('No se completó la recuperación. El original se conserva. '+errorText(e));setUncertain(true)}finally{setBusy(false)}
  }
- async function removeImage(){if(!draft||!section||!ownImage||!canEdit||busy||stale||uncertain||dirty||file||!window.confirm('¿Quitar la foto del borrador? La imagen publicada no cambiará.'))return;setBusy(true);setError('');setReview(null);try{const r=await imagesApi.quitar(draft.idBorrador,section.idSeccion,draft.revisionEdicion);accept({...draft,revisionEdicion:revisionImagenConfirmada(r,draft.idBorrador,section.idSeccion,draft.revisionEdicion)});setMessage('Foto retirada del borrador.')}catch(e){setError(errorText(e));if(conflict(e))setUncertain(true)}finally{setBusy(false)}}
- async function discard(){if(!draft||!section||!canEdit||busy||dirty||file||!window.confirm('¿Descartar el borrador completo? La web publicada no cambiará.'))return;setBusy(true);setError('');try{await draftsApi.descartarPagina(draft.idBorrador,draft.revisionEdicion);setData(old=>old?{...old,drafts:old.drafts.filter(d=>d.idBorrador!==draft.idBorrador)}:old);setDraft(null);setValues(cargarCamposPromo(section));setReview(null);setMessage('Borrador descartado.')}catch(e){setError(errorText(e));if(conflict(e))setUncertain(true)}finally{setBusy(false)}}
- async function publish(){if(!draft||!data||!canPublish||!publicationAllowed||busy||review!==key)return;if(!window.confirm('¿Publicar los cambios guardados de '+data.sections.filter(s=>ids(draft).includes(s.idSeccion)).map(s=>labels[HERO_CODES.findIndex(c=>c===s.codigo)]).join(', ')+'?'))return;const d=draft;setBusy(true);setError('');setMessage('');setReview(null);
+ async function removeImage(){if(!draft||!section||!ownImage||!canEdit||busy||stale||uncertain||dirty||file||!await confirm('¿Quitar la foto del borrador? La imagen publicada no cambiará.'))return;setBusy(true);setError('');setReview(null);try{const r=await imagesApi.quitar(draft.idBorrador,section.idSeccion,draft.revisionEdicion);accept({...draft,revisionEdicion:revisionImagenConfirmada(r,draft.idBorrador,section.idSeccion,draft.revisionEdicion)});setMessage('Foto retirada del borrador.')}catch(e){setError(errorText(e));if(conflict(e))setUncertain(true)}finally{setBusy(false)}}
+ async function discard(){if(!draft||!section||!canEdit||busy||dirty||file||!await confirm('¿Descartar el borrador completo? La web publicada no cambiará.'))return;setBusy(true);setError('');try{await draftsApi.descartarPagina(draft.idBorrador,draft.revisionEdicion);setData(old=>old?{...old,drafts:old.drafts.filter(d=>d.idBorrador!==draft.idBorrador)}:old);setDraft(null);setValues(cargarCamposPromo(section));setReview(null);setMessage('Borrador descartado.')}catch(e){setError(errorText(e));if(conflict(e))setUncertain(true)}finally{setBusy(false)}}
+ async function publish(){if(!draft||!data||!canPublish||!publicationAllowed||busy||review!==key)return;if(!await confirm('¿Publicar los cambios guardados de '+data.sections.filter(s=>ids(draft).includes(s.idSeccion)).map(s=>labels[HERO_CODES.findIndex(c=>c===s.codigo)]).join(', ')+'?'))return;const d=draft;setBusy(true);setError('');setMessage('');setReview(null);
   try{const r=imageFlag?await draftsApi.publicarContenido(d):await draftsApi.publicarTextos(d);if(!confirmarPublicacionHero(d,r)){setUncertain(true);throw Error('La respuesta no confirma la publicación. Actualiza y consulta el historial antes de repetir.')}
-  setDraft(null);setData(old=>old?{...old,revision:r.revisionNueva,drafts:old.drafts.filter(x=>x.idBorrador!==d.idBorrador)}:old);setMessage('Publicado correctamente en el CMS · revisión '+r.revisionNueva+'.');
-  try{const [fresh,p]=await Promise.all([load(),publicRead()]);setData(fresh);setPublicData(p);setValues(cargarCamposPromo(fresh.sections.find(s=>s.codigo===HERO_CODES[index])??null))}catch{setUncertain(true);setError('Publicación confirmada, pero no se pudo actualizar la vista. Pulsa Actualizar antes de volver a editar.')}
+  setDraft(null);setData(old=>old?{...old,revision:r.revisionNueva,drafts:old.drafts.filter(x=>x.idBorrador!==d.idBorrador)}:old);setMessage('Publicación registrada · revisión '+r.revisionNueva+'. Verificando la API pública…');
+  try{
+   const [fresh,p]=await Promise.all([load(),publicRead()]);setData(fresh);setPublicData(p);setValues(cargarCamposPromo(fresh.sections.find(s=>s.codigo===HERO_CODES[index])??null));
+   const codes=data.sections.filter(s=>images?.some(i=>i.idSeccion===s.idSeccion)).map(s=>s.codigo);
+   if(evaluation.valido&&verificarHeroPublicado(p,r.revisionNueva,evaluation.secciones,codes,publicData)){
+     setMessage('Publicado y verificado en la API pública · revisión '+r.revisionNueva+'.');toast.success('Cambios publicados correctamente',{description:'Contenido verificado en la API pública.'});
+   }else{setMessage('Publicación registrada · revisión '+r.revisionNueva+'.');setError('El CMS confirmó la publicación, pero no se pudo verificar la misma versión en la API pública. Actualiza antes de repetir.');toast.warning('Publicación registrada; verificación pública pendiente');}
+  }catch{setUncertain(true);setError('Publicación confirmada, pero no se pudo actualizar la vista. Pulsa Actualizar antes de volver a editar.');toast.warning('Publicación registrada; verificación pública pendiente');}
   }catch(e){setError(conflict(e)?'La versión pública o el borrador cambió. Pulsa Actualizar; después podrás recuperar tus cambios sin perderlos.':errorText(e));setUncertain(true)}finally{setBusy(false)}
  }
  const status=state==='SIN_GUARDAR'?'Cambios sin guardar':state==='DESACTUALIZADO'?'Borrador desactualizado':state==='NO_VERIFICADO'?'Versión no verificada':state==='BORRADOR'?'Borrador guardado · no publicado':'Contenido vigente del CMS';
@@ -115,7 +118,7 @@ export function HomeHeroEditor({canEdit,canPublish,onBlockedChange}:{canEdit:boo
  {(images?.length??0)>0&&!imageFlag&&<p className="text-xs text-amber-800">La publicación de imágenes está deshabilitada en este entorno. El borrador se conserva.</p>}
  <details className="rounded-lg border border-brand-100 bg-white p-3"><summary className="cursor-pointer text-sm font-medium">Comparar textos y revisar alcance</summary>{draft&&evaluation.valido?evaluation.secciones.map(s=><div className="mt-3 text-xs" key={s.idSeccion}><strong>{labels[HERO_CODES.findIndex(c=>c===s.codigo)]}</strong>{s.textos.map(t=><p className="mt-1 break-words" key={t.campo}>{t.campo}: {t.actual||'(vacío)'} → {t.nuevo||'(vacío)'}</p>)}</div>):fields.map(k=><p key={k} className="mt-2 break-words text-xs">Actual: {section[k]??'(vacío)'}</p>)}<p className="mt-2 text-xs">Imágenes guardadas: {images?.length??'sin verificar'}</p></details>
  <div className="flex flex-wrap gap-2"><button type="button" className={btn} disabled={!publicationAllowed||busy} onClick={()=>{setReview(key);setCompare(false)}}><FilePenLine size={16}/>{review===key&&key?'Revisión confirmada':'Confirmar revisión'}</button><button type="button" className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={!canPublish||!publicationAllowed||busy||review!==key} onClick={()=>void publish()}><Globe2 size={16}/> Publicar</button></div>
- <p className="text-xs text-brand-500">{draft?'La web conserva su versión vigente hasta que confirmes la publicación.':'Estás viendo el contenido vigente del CMS.'} La visualización pública depende de que el carrusel CMS esté activado en la web.</p></aside>
+ <p className="text-xs text-brand-500">{draft?'La web conserva su versión vigente hasta que confirmes la publicación.':'Estás viendo el contenido vigente del CMS.'} La página pública consulta los cambios al volver a ella o cada 30 segundos si está abierta.</p></aside>
  </div></>}
  </>}
  </section>;

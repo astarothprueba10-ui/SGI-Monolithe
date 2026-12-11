@@ -23,3 +23,12 @@ export function fondoPublico(data:unknown,code:string):string|null{
  for(const m of media.length?media:section.multimedia){try{const u=new URL(m.urlPublica);if(u.protocol==='https:'&&!u.username&&!u.password&&!decodeURIComponent(u.pathname+u.search+u.hash).toLowerCase().includes('cms-drafts-private')&&!/[?&](token|apikey|authorization)=/i.test(u.search))return u.href;}catch{}}
  return null;
 }
+
+/** Verifica la revisión y los textos de la publicación desde el endpoint público, no desde el borrador. */
+export function verificarHeroPublicado(data:unknown,revision:number,changes:readonly {codigo:string;textos:readonly {campo:string;nuevo:string}[]}[],imageCodes:readonly string[]=[],previous:unknown=null):boolean{
+ if(!data||typeof data!=='object'||!('codigo' in data)||data.codigo!=='INICIO'||!('revision' in data)||data.revision!==revision||!('secciones' in data)||!Array.isArray(data.secciones))return false;
+ const sections=data.secciones;
+ return changes.every(change=>{const s=sections.find((x:unknown)=>x&&typeof x==='object'&&'codigo' in x&&x.codigo===change.codigo);
+  return !!s&&s.activo!==false&&s.visible!==false&&change.textos.every(t=>(typeof s[t.campo]==='string'?s[t.campo].trim():'')===t.nuevo.trim());
+ })&&imageCodes.every(code=>{const next=fondoPublico(data,code);return !!next&&next!==fondoPublico(previous,code)});
+}

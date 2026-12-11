@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {CmsConfirmProvider} from '../components/CmsConfirmProvider';
 import {ArrowLeft,Globe2,Building2,Images,LayoutDashboard} from 'lucide-react';
 import {WebContentOverview,type WebWorkspace} from '../components/WebContentOverview';
 import {HomeInstitutionalEditor} from '../components/HomeInstitutionalEditor';
@@ -11,10 +12,12 @@ import {PageHeader} from '../components/ui/PageHeader';
 import {ProjectMediaEditor} from '../components/ProjectMediaEditor';
 import {WebContentVisibilidad} from '../components/WebContentVisibilidad';
 const PUBLICACION_TEXTOS_HABILITADA=import.meta.env.VITE_CMS_PUBLICACION_TEXTOS_HABILITADA===undefined||import.meta.env.VITE_CMS_PUBLICACION_TEXTOS_HABILITADA==='true';
-export function WebContent(){
+export function WebContent(){return <CmsConfirmProvider><WebContentWorkspace/></CmsConfirmProvider>}
+function WebContentWorkspace(){
  const {can}=useAuth();
  const puedeEditar=can('web_content.edit'),puedePublicar=can('web_content.publish');
  const [panelActivo,setPanelActivo]=useState<WebWorkspace|'resumen'>('resumen');
+ const [proyectosVisitados,setProyectosVisitados]=useState(false);
  const [galeriaVisitada,setGaleriaVisitada]=useState(false),[visibilidadRefresh,setVisibilidadRefresh]=useState(0);
  const [errorNavegacion,setErrorNavegacion]=useState(''),[somosBloqueado,setSomosBloqueado]=useState(false),[extraBloqueado,setExtraBloqueado]=useState(false);
  function cambiarPanel(destino:WebWorkspace|'resumen'){
@@ -23,6 +26,7 @@ export function WebContent(){
   setErrorNavegacion('');
   if(panelActivo==='historial')setVisibilidadRefresh(n=>n+1);
   if(destino==='galeria')setGaleriaVisitada(true);
+  if(destino==='proyectos')setProyectosVisitados(true);
   setPanelActivo(destino);
  }
   return (
@@ -41,7 +45,7 @@ export function WebContent(){
 
       {panelActivo==='inicio'&&<HomeHeroEditor canEdit={puedeEditar} canPublish={puedePublicar} onBlockedChange={setSomosBloqueado}/>}
       <div id="editor-proyectos" className={panelActivo==='proyectos'?'':'hidden'}>
-        <WebContentVisibilidad key={visibilidadRefresh}/>
+        {proyectosVisitados&&<WebContentVisibilidad key={visibilidadRefresh}/>}
         {panelActivo==='proyectos'&&<ProjectPresentationEditor canEdit={puedeEditar} canPublish={puedePublicar&&puedeEditar} onBlockedChange={setExtraBloqueado}/>}
       </div>
     </div>
