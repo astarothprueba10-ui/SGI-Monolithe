@@ -15,6 +15,9 @@ BEGIN
  VALUES(w,'INDETERMINADO',p-10,'Contrato sintético motor compartido',1);
  c:=sgi_asesores_privado.insertar_condicion_rrhh(1,w,p-10,1,'Condición sin enlace comercial legado',jsonb_build_object('modalidad','SUELDO_FIJO','monto',1500,'jornada',jsonb_build_object('minutos',array_fill(240,ARRAY[7]),'entradas',array_fill(480,ARRAY[7]),'salidas',array_fill(720,ARRAY[7]),'pausas',array_fill(0,ARRAY[7]),'divisor',30)));
  SELECT id_jornada INTO j FROM sgi_asesores_privado.jornadas WHERE id_condicion=c;
+ r:=public.sp_rrhh_asistencia_registrar_v1(1,w,p+1,'FALTA_PENDIENTE','Falta sintética sin id asesor'); a:=(r->>'id')::bigint;
+ PERFORM public.sp_asesores_asistencia_decidir_v1(1,a,1,'INJUSTIFICADA','Falta comprobada en fixture');
+ IF EXISTS(SELECT 1 FROM sgi_asesores_privado.asistencias WHERE id_asistencia=a AND id_asesor IS NOT NULL) THEN RAISE EXCEPTION 'FAIL: fixture debe carecer de id asesor'; END IF;
  INSERT INTO public.com_asesores VALUES(3430,3430,1,1,p-10,p-1);
  IF sgi_asesores_privado.canal_laboral_periodo(w,p)<>'GENERAL' THEN RAISE EXCEPTION 'FAIL: ex asesor excluido'; END IF;
  r:=sgi_asesores_privado.preliquidar_trabajador(w,p,NULL);
@@ -22,9 +25,6 @@ BEGIN
  IF (sgi_asesores_privado.preliquidar(3430,p,NULL)->>'sueldo')::numeric<>0 THEN RAISE EXCEPTION 'FAIL: sueldo comercial duplicado'; END IF;
  UPDATE public.com_asesores SET fecha_fin=NULL WHERE id_asesor=3430;
  IF sgi_asesores_privado.canal_laboral_periodo(w,p)<>'COMERCIAL' THEN RAISE EXCEPTION 'FAIL: canal comercial vigente'; END IF;
- r:=public.sp_rrhh_asistencia_registrar_v1(1,w,p+1,'FALTA_PENDIENTE','Falta sintética sin id asesor'); a:=(r->>'id')::bigint;
- PERFORM public.sp_asesores_asistencia_decidir_v1(1,a,1,'INJUSTIFICADA','Falta comprobada en fixture');
- IF EXISTS(SELECT 1 FROM sgi_asesores_privado.asistencias WHERE id_asistencia=a AND id_asesor IS NOT NULL) THEN RAISE EXCEPTION 'FAIL: fixture debe carecer de id asesor'; END IF;
  r:=sgi_asesores_privado.preliquidar(3430,p,NULL);
  IF (r->>'sueldo')::numeric<>750 OR (r->>'descuentos')::numeric<>50 THEN RAISE EXCEPTION 'FAIL: salario o descuento sin enlace %',r; END IF;
  INSERT INTO sgi_asesores_privado.liquidaciones(id_asesor,periodo,hasta,id_moneda,estado,snapshot,total,huella,revisado_por,motivo)
