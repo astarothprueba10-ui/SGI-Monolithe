@@ -186,9 +186,7 @@ public class AsesoresFundamentosController {
     @PostMapping("/{id}/laboral")
     @PreAuthorize("hasAuthority('advisors.labor_configure')")
     public ResponseEntity<JsonNode> laboral(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody Laboral r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
-        if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
-        mfa.exigir(jwt,0,"ASESOR_LABORAL",r,token);
-        return privada(servicio.laboral(actor(jwt),id,r.desde(),r.sueldo(),r.idMoneda(),r.idHorario(),r.esquema(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"Gestione la condición económica desde Trabajadores. El formulario laboral comercial anterior es de solo consulta.");
     }
     @PostMapping("/externos")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
