@@ -40,7 +40,7 @@ CREATE FUNCTION sgi_asesores_privado.insertar_condicion_rrhh(p_actor bigint,p_tr
  VALUES(asesor,p_trabajador,c,p_desde,mins,entradas,salidas,pausas,divisor,trim(p_motivo),p_actor,'INDIVIDUAL');
  END IF;
  RETURN c;
- END $;
+ END $$;
 
 
 CREATE OR REPLACE FUNCTION sgi_asesores_privado.alta_condicion_rrhh(p_actor bigint,p_trabajador bigint,p_datos jsonb) RETURNS void
