@@ -23,12 +23,11 @@ public final class CmsPublicacionContrato {
     private static final String PRINCIPAL = "HERO_PRINCIPAL";
     private static final String PROMO_2 = "HERO_SLIDE_2_PROMO";
     private static final String PROMO_3 = "HERO_SLIDE_3_PROMO";
-    private static final String SOMOS = "INICIO_SOMOS";
 
     private static final Set<String> CODIGOS = Set.of(
             PRINCIPAL,
             PROMO_2,
-            PROMO_3, SOMOS);
+            PROMO_3);
 
     private static final Set<String> CAMPOS_BORRADOR = Set.of(
             "id_seccion",
@@ -209,14 +208,14 @@ public final class CmsPublicacionContrato {
                     || !pagina.getIdPagina().equals(
                             seccion.getIdPagina())
                     || !Boolean.TRUE.equals(seccion.getActivo())
-                    || !CODIGOS.contains(seccion.getCodigo())) {
+                    || !(CODIGOS.contains(seccion.getCodigo()) || CmsEditorialSections.allows(seccion.getCodigo()))) {
 
                 throw new IllegalArgumentException(
                         "La sección no pertenece al Hero autorizado");
             }
 
-            boolean somos = SOMOS.equals(seccion.getCodigo());
-            boolean principal = PRINCIPAL.equals(seccion.getCodigo()) || somos;
+            boolean somos = CmsEditorialSections.allows(seccion.getCodigo());
+            boolean principal = PRINCIPAL.equals(seccion.getCodigo());
             if (somos && (cambios.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible())
                     || !idsImagenesValidadas.isEmpty())) {
                 throw new IllegalArgumentException("Somos MONOLITHE solo admite publicación independiente de textos");
@@ -227,7 +226,7 @@ public final class CmsPublicacionContrato {
              * No se aceptan título ni descripción,
              * aunque el valor recibido sea nulo.
              */
-            if (!principal
+            if (!principal && !somos
                     && (fila.containsKey("titulo")
                             || fila.containsKey("contenido"))) {
 
@@ -291,9 +290,7 @@ public final class CmsPublicacionContrato {
              * cuando existe una imagen privada validada
              * para esa misma sección.
              */
-            if (somos && (textos.size() != 3 || textos.values().stream().anyMatch(String::isBlank))) {
-                throw new IllegalArgumentException("Los tres textos de Somos MONOLITHE son obligatorios");
-            }
+            if (somos) CmsEditorialSections.validate(seccion.getCodigo(), textos);
 
             if (textos.isEmpty()
                     && !idsImagenesValidadas.contains(idSeccion)) {

@@ -30,7 +30,6 @@ import java.util.UUID;
 public class CmsBorradorService {
 
     private static final String HERO_PRINCIPAL = "HERO_PRINCIPAL";
-    private static final String SOMOS_INICIO = "INICIO_SOMOS";
 
     private static final Set<String> CODIGOS_HERO_INICIO = Set.of(
             HERO_PRINCIPAL,
@@ -435,12 +434,9 @@ public class CmsBorradorService {
                     && codigoSeccion != null
                     && CODIGOS_HERO_INICIO.contains(codigoSeccion);
 
-            boolean somosInicio = paginaInicio && SOMOS_INICIO.equals(codigoSeccion);
-            if (somosInicio && (textos.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible())
-                    || cambio.titulo() == null || cambio.titulo().isBlank()
-                    || cambio.subtitulo() == null || cambio.subtitulo().isBlank()
-                    || cambio.contenido() == null || cambio.contenido().isBlank())) {
-                throw new IllegalArgumentException("Somos MONOLITHE exige un borrador independiente con los tres textos completos");
+            boolean somosInicio = paginaInicio && CmsEditorialSections.allows(codigoSeccion);
+            if (somosInicio && (textos.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible()))) {
+                throw new IllegalArgumentException("La sección editorial requiere un borrador independiente");
             }
 
             if (paginaInicio && !heroInicio && !somosInicio) {
@@ -472,6 +468,7 @@ public class CmsBorradorService {
                             ? MAX_DESCRIPCION_HERO
                             : MAX_DESCRIPCION_GENERAL);
 
+            if (somosInicio) CmsEditorialSections.validate(codigoSeccion, valores);
             boolean soloImagen = valores.size() == 1;
 
             boolean principal = HERO_PRINCIPAL.equals(codigoSeccion);
