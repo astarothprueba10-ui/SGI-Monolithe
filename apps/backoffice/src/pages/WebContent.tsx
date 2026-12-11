@@ -3,6 +3,7 @@ import { ArrowLeft, Globe2, Building2, Images, LayoutDashboard } from 'lucide-re
 import { WebContentOverview, type WebWorkspace } from '../components/WebContentOverview';
 import { HomeInstitutionalEditor } from '../components/HomeInstitutionalEditor';
 import { EditorialHistory } from '../components/EditorialHistory';
+import { ProjectPresentationEditor } from '../components/ProjectPresentationEditor';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
@@ -1541,6 +1542,7 @@ export function WebContent() {
 
       <div id="editor-proyectos" className={panelActivo === 'proyectos' ? '' : 'hidden'}>
         <WebContentVisibilidad />
+        {panelActivo === 'proyectos' && <ProjectPresentationEditor canEdit={puedeEditar} canPublish={puedePublicar && puedeEditar}/>}
       </div>
     </div>
   );
