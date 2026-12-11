@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Wallet,RefreshCw,Search} from 'lucide-react';
 import {toast} from 'sonner';
 import {Card} from '../ui/Card';
@@ -7,7 +7,7 @@ import {Input,Select} from '../ui/Field';
 import {coreApi} from '../../lib/apiClient';
 import {commercialMutation} from '../../services/commercialMfaService';
 import {useAuth} from '../../contexts/AuthContext';
-import {CondicionesEconomicasPanel,HistorialEconomicoComercial,type DatosEconomicosComerciales} from '../advisors/CondicionesEconomicasPanel';
+import {Link} from 'react-router-dom';
 import {WorkerCompensationFields} from './WorkerCompensationFields';
 import {condicionInicial,prepararCondicion,type ModalidadRemuneracion} from './workerCompensationPolicy';
 import {nextDay,minimumContractStart} from './contractPolicy';
@@ -28,19 +28,14 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false
  const [transicion,setTransicion]=useState(false),[vinculoDestino,setVinculoDestino]=useState('');
  const [reclasificar,setReclasificar]=useState(false),[contado,setContado]=useState(''),[financiada,setFinanciada]=useState(''),[confirmado,setConfirmado]=useState(false);
  const {can}=useAuth();
- const [datosComerciales,setDatosComerciales]=useState<DatosEconomicosComerciales|null>(null);
- const [editarTasas,setEditarTasas]=useState(false),[desdeTasas,setDesdeTasas]=useState('');
  const submitting=useRef(false);
  const hoy=getPeruTodayDateString();
- useEffect(()=>{const abort=new AbortController();setRows(null);setDatosComerciales(null);setError('');coreApi.get<Trabajador[]>(endpoint,{cache:'no-store',signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setRows(r)}).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar')});return()=>abort.abort()},[rev]);
+ useEffect(()=>{const abort=new AbortController();setRows(null);setError('');coreApi.get<Trabajador[]>(endpoint,{cache:'no-store',signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setRows(r)}).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar')});return()=>abort.abort()},[rev]);
  const trabajador=rows?.find(r=>r.idTrabajador===seleccion),ultima=trabajador?.historial[0];
  const vigente=(r:Trabajador)=>r.historial.find(c=>c.desde<=hoy);
  const configurado=(r:Trabajador)=>r.tipoAsesor==='EXTERNO'?!!r.comisionExterna:!!vigente(r);
  const pendientes=rows?.filter(r=>!configurado(r)).length??0;
- const vinculados=useMemo(()=>(rows??[]).flatMap(r=>r.idAsesor?[r.idAsesor]:[]),[rows]);
  const esExterno=trabajador?.tipoAsesor==='EXTERNO';
- const fichaComercial=datosComerciales?.asesores.find(a=>a.id===trabajador?.idAsesor);
- const versionesExternas=fichaComercial?.comerciales??[];
  const puedeReclasificar=canEdit&&canTransition&&!!trabajador?.idAsesor&&trabajador.tipoAsesor==='INTERNO'&&trabajador.cargo==='ASESOR_INMOBILIARIO'&&trabajador.otroTrabajador&&trabajador.contratoVigente&&!ultima;
  const puedeTransicion=!esExterno&&canEdit&&canTransition&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&!!ultima&&ultima.moneda==='PEN'&&ultima.desde<hoy;
  const puedeGuardar=!esExterno&&!reclasificar&&(transicion?puedeTransicion:canEdit&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&(!ultima||integral(ultima)));
@@ -49,7 +44,7 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false
  const vinculo=transicion?vinculoSeleccionado?.codigo:trabajador?.vinculo;
  const esAsesor=trabajador?.cargo==='ASESOR_INMOBILIARIO',servicios=vinculo==='SERVICIOS',practicas=vinculo==='PRACTICAS';
  function seleccionar(r:Trabajador){
-  const last=r.historial[0];setEditarTasas(false);setReclasificar(false);setContado('');setFinanciada('');setConfirmado(false);setTransicion(false);setVinculoDestino('');setSeleccion(r.idTrabajador);setForm({...condicionInicial(),modalidad:last&&integral(last)?last.modalidad as ModalidadRemuneracion:''});
+  const last=r.historial[0];setReclasificar(false);setContado('');setFinanciada('');setConfirmado(false);setTransicion(false);setVinculoDestino('');setSeleccion(r.idTrabajador);setForm({...condicionInicial(),modalidad:last&&integral(last)?last.modalidad as ModalidadRemuneracion:''});
   setHorario(r.vinculo==='SERVICIOS'?'':String(last?.idHorario??r.idHorario??''));setFecha(minimumContractStart(hoy,last?nextDay(last.desde):hoy));setMotivo('');setFormError('');
  }
  function iniciarTransicion(){
@@ -65,12 +60,6 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false
   try{await commercialMutation(0,'ASESOR_LABORAL',endpoint+'/reclasificar-externo','POST',{idTrabajador:trabajador.idTrabajador,idAsesor:trabajador.idAsesor,desde:hoy,tasaContado:Number(contado),tasaFinanciada:Number(financiada),contratoConfirmado:true,motivo:motivo.trim()});toast.success('Clasificación de asesor externo regularizada');setSeleccion(null);setRev(r=>r+1);onSuccess()}
   catch(err){setFormError(err instanceof Error?err.message:'No se pudo corregir la clasificación')}
   finally{submitting.current=false;setBusy(false)}
- }
- async function guardarTasas(e:FormEvent){
-  e.preventDefault();if(!trabajador?.idAsesor||!trabajador.otroTrabajador||!canTransition||!esExterno||!tasaValida(contado)||!tasaValida(financiada)||motivo.trim().length<20||desdeTasas<hoy||submitting.current)return;
-  submitting.current=true;setBusy(true);setFormError('');
-  try{await commercialMutation(0,'ASESOR_TASAS','/crm/asesores-fundamentos/'+trabajador.idAsesor+'/externo','POST',{idAsesor:trabajador.idAsesor,desde:desdeTasas,tasaContado:contado,tasaFinanciada:financiada,motivo:motivo.trim()});toast.success('Nueva versión de comisión externa registrada');setSeleccion(null);setRev(v=>v+1);onSuccess()}
-  catch(err){setFormError(err instanceof Error?err.message:'No se pudo registrar la comisión externa')}finally{submitting.current=false;setBusy(false)}
  }
  async function guardar(e:FormEvent){
   e.preventDefault();if(!trabajador||!puedeGuardar||submitting.current)return;
@@ -105,7 +94,7 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false
    <div className="space-y-2"><h4 className="text-sm font-semibold">Historial económico</h4>{!trabajador.historial.length&&<p className="text-sm text-brand-600">No existe condición registrada. No se asignará ningún importe automáticamente.</p>}{trabajador.historial.map(c=><article key={c.id} className="rounded-lg border border-brand-100 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{etiquetas[c.modalidad]??c.modalidad}</strong><span>{moneda(c.monto,c.moneda)}</span></div><p className="text-xs text-brand-600">Desde {c.desde}{c.desde>hoy?' · Programada':vigente(trabajador)?.id===c.id?' · Vigente':' · Histórica'} · {c.responsable||'Responsable no disponible'}</p><p className="mt-1 break-words text-xs">{c.motivo}</p></article>)}</div>
    {puedeReclasificar&&!reclasificar&&<Button type="button" disabled={busy} onClick={()=>{setReclasificar(true);setTransicion(false);setMotivo('');setFormError('')}}>Corregir clasificación a asesor externo</Button>}
    {reclasificar&&<form className="space-y-3 rounded-lg border border-brand-100 p-3" onSubmit={guardarReclasificacion}><h4 className="font-semibold">Regularización de asesor externo</h4><p className="text-sm text-brand-700">Interno → Externo · Prestación de servicios · Solo comisión. No aplica sueldo fijo ni jornada. Se conserva la identidad y el contrato registrado. Solo procede si la clasificación original fue un error y no hay historial económico o ventas firmadas.</p><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Comisión contado (%)<Input inputMode="decimal" value={contado} onChange={e=>setContado(e.target.value)} required disabled={busy}/></label><label className="text-xs font-medium">Comisión financiada (%)<Input inputMode="decimal" value={financiada} onChange={e=>setFinanciada(e.target.value)} required disabled={busy}/></label></div><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} disabled={busy}/> Confirmo que revisé el acuerdo vigente y corresponde realmente a prestación de servicios independiente desde su inicio, no a un contrato de planilla.</label><label className="block text-xs font-medium">Sustento de la corrección<Input value={motivo} onChange={e=>setMotivo(e.target.value)} minLength={20} maxLength={500} required disabled={busy}/></label>{formError&&<p role="alert" className="text-sm text-rose-700">{formError}</p>}<div className="flex gap-2"><Button type="button" disabled={busy} onClick={()=>seleccionar(trabajador)}>Cancelar</Button><Button type="submit" variant="primary" disabled={busy||!confirmado||!tasaValida(contado)||!tasaValida(financiada)||motivo.trim().length<20}>Confirmar con MFA</Button></div></form>}
-   {esExterno&&<div className="rounded-lg bg-brand-50 p-3 text-sm"><strong>Asesor externo · Solo comisión · Sin horario obligatorio</strong><p>{trabajador.comisionExterna?'Contado: '+trabajador.comisionExterna.contado+'% · Financiada: '+trabajador.comisionExterna.financiada+'%':'Tasas externas pendientes de configuración.'}</p>{can('advisors.conditions_view')&&<details className="mt-3"><summary className="cursor-pointer font-medium">Historial de tasas externas</summary><div className="mt-2">{fichaComercial?<HistorialEconomicoComercial items={versionesExternas}/>:<p>Historial comercial no disponible.</p>}</div></details>}{canTransition&&trabajador.otroTrabajador&&trabajador.idAsesor&&fichaComercial?.externoRegistrado&&!editarTasas&&<Button className="mt-3" onClick={()=>{setEditarTasas(true);setContado(String(trabajador.comisionExterna?.contado??''));setFinanciada(String(trabajador.comisionExterna?.financiada??''));setDesdeTasas(minimumContractStart(hoy,versionesExternas[0]?.desde?nextDay(versionesExternas[0].desde):trabajador.comisionExterna?nextDay(trabajador.comisionExterna.desde):hoy));setMotivo('');setFormError('')}}>Nueva versión de comisión externa</Button>}{editarTasas&&<form className="mt-3 space-y-3" onSubmit={guardarTasas}><div className="grid gap-3 sm:grid-cols-3"><label>Vigente desde<Input type="date" value={desdeTasas} min={hoy} onChange={e=>setDesdeTasas(e.target.value)} required disabled={busy}/></label><label>Comisión contado (%)<Input value={contado} onChange={e=>setContado(e.target.value)} required disabled={busy}/></label><label>Comisión financiada (%)<Input value={financiada} onChange={e=>setFinanciada(e.target.value)} required disabled={busy}/></label></div><label>Sustento de la comisión<Input value={motivo} onChange={e=>setMotivo(e.target.value)} required minLength={20} maxLength={500} disabled={busy}/></label>{formError&&<p role="alert">{formError}</p>}<div className="flex gap-2"><Button type="button" disabled={busy} onClick={()=>setEditarTasas(false)}>Cancelar</Button><Button type="submit" variant="primary" disabled={busy||!tasaValida(contado)||!tasaValida(financiada)||motivo.trim().length<20}>Confirmar con MFA</Button></div></form>}</div>}
+   {esExterno&&<div className="rounded-lg bg-brand-50 p-3 text-sm"><strong>Asesor externo · Solo comisión · Sin horario obligatorio</strong><p>{trabajador.comisionExterna?'Contado: '+trabajador.comisionExterna.contado+'% · Financiada: '+trabajador.comisionExterna.financiada+'%':'Tasas externas pendientes de configuración.'}</p>{can('advisors.view')&&can('advisors.conditions_view')&&<Link className="mt-2 inline-block font-medium underline" to="/asesores?tab=condiciones">Consultar historial y gestionar tasas en Asesores</Link>}</div>}
    {puedeTransicion&&!transicion&&!reclasificar&&<Button type="button" disabled={busy||!catalogos} onClick={iniciarTransicion}>Cambiar vínculo o tipo de jornada</Button>}
    {transicion&&<Button type="button" disabled={busy} onClick={()=>seleccionar(trabajador)}>Volver a la versión económica</Button>}
    {!puedeGuardar&&!reclasificar&&!esExterno&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{!trabajador.otroTrabajador?'No puedes modificar tu propio expediente.':!trabajador.contratoVigente?'Regulariza el contrato antes de registrar remuneraciones.':ultima&&!integral(ultima)?'La condición comercial histórica se conserva. Requiere revisión especializada para cambiar de esquema.':'Tu perfil solo permite consultar.'}</p>}
@@ -118,6 +107,5 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,canTransition=false
     <Button type="submit" variant="primary" disabled={busy||(!servicios&&!catalogos)||motivo.trim().length<(transicion?20:10)||(transicion&&!vinculoSeleccionado)}>{busy?'Confirmando…':'Confirmar con MFA'}</Button>
    </form>}
   </Card>}
-  {rows&&can('advisors.conditions_view')&&<CondicionesEconomicasPanel excluirAsesores={vinculados} onDatos={setDatosComerciales}/>}
  </div>;
 }

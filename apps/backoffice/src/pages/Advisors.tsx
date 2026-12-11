@@ -17,11 +17,12 @@ import { useAuth } from '../contexts/AuthContext';
 
 import { HistorialAnulacionComision } from '../components/advisors/RecuperacionesComisionesPanel';
 import type { CrmAdvisor } from '../services/crmBackend';
+import { CondicionesEconomicasPanel } from '../components/advisors/CondicionesEconomicasPanel';
 import { LiquidacionesAsesoresPanel } from '../components/advisors/LiquidacionesAsesoresPanel';
 import { commissionsService, type CommissionSettlement } from '../services/commissionsService';
 import { currency, number } from '../utils/format';
 
-type AdvisorsTab = 'asesores' | 'liquidaciones' | 'quincenas' | 'reportes';
+type AdvisorsTab = 'asesores' | 'liquidaciones' | 'quincenas' | 'reportes' | 'condiciones';
 
 export function Advisors() {
   const {can,user}=useAuth();
@@ -33,14 +34,14 @@ export function Advisors() {
   const location=useLocation();const navigate=useNavigate();
   const parametros=new URLSearchParams(location.search);
   const idExpediente=parametros.get('tab')==='expediente'&&/^\d+$/.test(parametros.get('asesor')??'')?Number(parametros.get('asesor')):null;
-  const puedeLaboral=can('advisors.labor_configure'),puedeRRHH=can('hr.view')&&puedeLaboral&&user.roles.some(r=>r==='Gerencia'||r==='RRHH');
+  const puedeCondiciones=can('advisors.conditions_view'),puedeLaboral=can('advisors.labor_configure'),puedeRRHH=can('hr.view')&&puedeLaboral&&user.roles.some(r=>r==='Gerencia'||r==='RRHH');
   useEffect(()=>{
     const p=new URLSearchParams(location.search).get('tab');
     if(p==='asistencia'&&puedeLaboral&&user.roles.some(r=>r==='Gerencia'||r==='RRHH')){navigate('/control-asistencia?tab=horarios',{replace:true});return;}
-    if((p==='condiciones'||p==='incidencias')&&puedeRRHH){navigate('/trabajadores?tab='+(p==='condiciones'?'remuneraciones':'incidencias'),{replace:true});return;}
-    const destino:AdvisorsTab=p==='expediente'?'asesores':p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='quincenas'&&puedeLaboral)?p:'reportes';
+    if(p==='incidencias'&&puedeRRHH){navigate('/trabajadores?tab=incidencias',{replace:true});return;}
+    const destino:AdvisorsTab=p==='expediente'?'asesores':p==='asesores'||p==='liquidaciones'||p==='reportes'||(p==='quincenas'&&puedeLaboral)||(p==='condiciones'&&puedeCondiciones)?p:'reportes';
     setTab(destino);setHistorial(null);setDetalleId(null);
-  },[location.key,location.search,puedeRRHH,puedeLaboral,navigate,user.roles]);
+  },[location.key,location.search,puedeRRHH,puedeLaboral,puedeCondiciones,navigate,user.roles]);
   const [query, setQuery] = useState('');
   const [advisors, setAdvisors] = useState<CrmAdvisor[]>([]);
   const [descuentos,setDescuentos]=useState<{moneda:string;monto:number}[]|null>(null);
@@ -127,16 +128,17 @@ export function Advisors() {
       <Tabs
         className="mb-5"
         active={tab}
-        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value==='quincenas'&&can('advisors.labor_configure'))) {setTab(value);setHistorial(null);setDetalleId(null);setQuery('');if(value==='liquidaciones')void fetchResumen();} }}
+        onChange={(value) => { if (value === 'reportes' || value === 'asesores' || value === 'liquidaciones' || (value==='quincenas'&&can('advisors.labor_configure')) || (value==='condiciones'&&puedeCondiciones)) {setTab(value);setHistorial(null);setDetalleId(null);setQuery('');if(value==='liquidaciones')void fetchResumen();} }}
         items={[
           { id:'reportes',label:'Reportes de asesoría comercial' },
           { id: 'asesores', label: 'Asesores comerciales', count: advisorsLoading?null:advisorsError?undefined:advisors.length },
           { id: 'liquidaciones', label: 'Comisiones por venta', count: settlementsLoading?null:settlementsError?undefined:settlements.length },
           ...(can('advisors.labor_configure')?[{id:'quincenas',label:'Bonos y liquidaciones'}]:[]),
+          ...(puedeCondiciones?[{id:'condiciones',label:'Condiciones económicas Asesores'}]:[]),
         ]}
       />
 
-      {tab==='reportes'?<ReportesAsesoresPanel/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel onCambio={()=>void fetchResumen()}/>:<Card>
+      {tab==='reportes'?<ReportesAsesoresPanel/>:tab==='condiciones'&&puedeCondiciones?<CondicionesEconomicasPanel/>:tab==='quincenas'&&can('advisors.labor_configure')?<LiquidacionesAsesoresPanel onCambio={()=>void fetchResumen()}/>:<Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3.5">
           <SearchInput
             value={query}
