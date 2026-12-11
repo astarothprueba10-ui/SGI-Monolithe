@@ -5,7 +5,8 @@ import {Modal} from '../ui/Primitives';
 import {LeadForm} from '../public/LeadForm';
 import {featuredProject,IMAGES} from '../../data/projects';
 import {usePublicProjects} from '../../contexts/PublicProjectsContext';
-import {obtenerImagenesProyecto,urlImagenProyecto,obtenerPlanoPublico,type ImagenProyectoPublica,type InventarioPublico,type ProyectoDto} from '../../services/api';
+import {urlImagenProyecto,obtenerPlanoPublico,type ImagenProyectoPublica,type InventarioPublico,type ProyectoDto} from '../../services/api';
+import {useProjectMedia} from '../../hooks/useProjectMedia';
 type Picture={src:string;title:string;detail:string};
 const reference=(src:string,title:string):Picture=>({src,title,detail:'Imagen referencial'});
 const galleryRefs=featuredProject.gallery.map((g,i)=>reference(g.src,['Plano general','Vista del entorno','Áreas verdes','Zona recreativa','Área deportiva','Pórtico de ingreso'][i]||g.caption));
@@ -22,12 +23,13 @@ function Gallery({pictures}:{pictures:Picture[]}){
  <div className="mt-3 flex gap-3 overflow-x-auto pb-2">{pictures.map((p,j)=><button type="button" key={p.src+j} onClick={()=>setIndex(j)} aria-label={p.title} aria-current={i===j} className={'w-[23%] min-w-[80px] max-w-[145px] shrink-0 overflow-hidden rounded-xl border-2 '+(i===j?'border-emerald-500':'border-transparent opacity-75 hover:opacity-100')}><img src={p.src} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover"/></button>)}</div></div>;
 }
 function Showcase({project:p}:{project:ProyectoDto}){
- const [media,setMedia]=useState<ImagenProyectoPublica[]|null>(null),[inventory,setInventory]=useState<InventarioPublico|null>(null),[open,setOpen]=useState(false);
+ const {items:media,managed}=useProjectMedia(p.idProyecto);
+ const [inventory,setInventory]=useState<InventarioPublico|null>(null),[open,setOpen]=useState(false);
  const cocos=p.codigo==='PROY-001';const name=p.nombreComercial||p.nombre;
- useEffect(()=>{const c=new AbortController();obtenerImagenesProyecto(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setMedia(v)}).catch(()=>{});obtenerPlanoPublico(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setInventory(v)}).catch(()=>{});return()=>c.abort()},[p.idProyecto]);
+ useEffect(()=>{const c=new AbortController();obtenerPlanoPublico(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setInventory(v)}).catch(()=>{});return()=>c.abort()},[p.idProyecto]);
  const convert=(m:ImagenProyectoPublica):Picture=>({src:urlImagenProyecto(p.idProyecto,m.id),title:m.titulo,detail:(m.tipo==='FOTO'?'Fotografía del proyecto':'Proyección 3D · Referencial')+(m.detalle?' · '+m.detalle:'')});
  const g=(media??[]).filter(m=>m.categoria==='GALERIA').map(convert),a=(media??[]).filter(m=>m.categoria==='AREA').map(convert);
- const pictures=g.length?g:cocos?galleryRefs:[],areas=a.length?a:cocos?areaRefs:[];
+ const pictures=g.length?g:cocos&&managed&&!managed.includes('GALERIA')?galleryRefs:[],areas=a.length?a:cocos&&managed&&!managed.includes('AREA')?areaRefs:[];
  const available=inventory?.lotes.filter(l=>l.estado==='DISPONIBLE');const fmt=(v:number)=>new Intl.NumberFormat('es-PE',{maximumFractionDigits:2}).format(v);
  const specs=[p.areaTotal!=null?['Área total',fmt(p.areaTotal)+' m²']:null,inventory?['Lotes disponibles',String(available?.length??0)+' de '+inventory.lotes.length]:null,available?.length?['Lotes desde',fmt(Math.min(...available.map(l=>l.areaM2)))+' m²']:null].filter((x):x is string[]=>x!==null);
  return <><div className="grid items-center gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">

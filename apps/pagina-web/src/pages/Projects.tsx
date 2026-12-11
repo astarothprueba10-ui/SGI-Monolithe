@@ -9,13 +9,14 @@ import { IMAGES } from '../data/projects';
 import type { ProyectoDto } from '../services/api';
 import { usePublicProjects } from '../contexts/PublicProjectsContext';
 import type { Project } from '../types/content';
+import {useProjectMedia,projectGallery} from '../hooks/useProjectMedia';
 
 const filters = [{ id: 'todos', label: 'Todos' }]; // El estado comercial requiere datos oficiales.
 
 export function Projects() {
   const [active, setActive] = useState('todos');
   const { proyectos, cargando, error, reintentar } = usePublicProjects();
-  const listaProyectos = useMemo(() => [...proyectos].sort((a,b)=>Number(b.codigo==='PROY-001')-Number(a.codigo==='PROY-001')||(a.orden??9999)-(b.orden??9999)).map(mapearProyectoApi), [proyectos]);
+  const listaProyectos = useMemo(() => [...proyectos].sort((a,b)=>Number(b.codigo==='PROY-001')-Number(a.codigo==='PROY-001')||Number(Boolean(b.destacado))-Number(Boolean(a.destacado))||(a.orden??9999)-(b.orden??9999)).map(mapearProyectoApi), [proyectos]);
 
   function mapearProyectoApi(dto: ProyectoDto): Project {
     const ubicacion = [dto.distrito, dto.provincia].filter(Boolean).join(', ') || 'Lambayeque, Perú';
@@ -99,7 +100,7 @@ export function Projects() {
             <ul className="mt-10 grid gap-7 md:grid-cols-2 lg:grid-cols-3">
               {visible.map((p) => (
                 <li key={p.slug}>
-                  <ProjectCard project={p} />
+                  <ManagedProjectCard project={p} id={proyectos.find(dto=>dto.codigo.toLowerCase()===p.slug)?.idProyecto??0}/>
                 </li>
               ))}
             </ul>
@@ -108,4 +109,8 @@ export function Projects() {
       </section>
     </>
   );
+}
+function ManagedProjectCard({project,id}:{project:Project;id:number}){
+ const media=useProjectMedia(id),gallery=projectGallery(media.items,id,'GALERIA');
+ return <ProjectCard project={{...project,cover:gallery[0]?.src??(media.managed&&!media.managed.includes('GALERIA')?project.cover:''),gallery:gallery.length?gallery:(media.managed&&!media.managed.includes('GALERIA')?project.gallery:[])}}/>;
 }

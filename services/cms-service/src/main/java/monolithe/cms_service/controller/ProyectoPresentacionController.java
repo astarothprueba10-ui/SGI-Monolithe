@@ -1,6 +1,6 @@
 package monolithe.cms_service.controller;
 import lombok.RequiredArgsConstructor;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
