@@ -9,13 +9,13 @@ test('horario global AM/PM, cálculo, excepciones y payload MFA sin operaciones 
  });
  const asesores=[1,2].map(id=>({id,nombre:'Asesor de prueba '+id,codigo:'ASE-00'+id,condicionDesde:'2020-01-01',idCondicion:id,horario:'Tiempo completo',jornadas:[]}));
  const payloads:unknown[]=[];
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-asistencia'),route=>route.fulfill({json:{trabajadores:asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes:[],marcaciones:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),route=>{
   payloads.push(route.request().postDataJSON());
   return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Asesores',expiraEn:300,reenviarEn:60}});
  });
- await page.goto(origins.backoffice+'/asesores?tab=asistencia');
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
  await page.getByRole('button',{name:'Configurar horario general',exact:true}).click();
  const pick=(label:string,part:string)=>page.getByLabel(label+' '+part,{exact:true});
  await expect(page.getByText('Por completar',{exact:true})).toBeVisible();
@@ -42,9 +42,9 @@ test('horario global AM/PM, cálculo, excepciones y payload MFA sin operaciones 
  await expect(page.getByText('48 h 0 min',{exact:true})).toBeVisible();
  await page.getByLabel('Divisor diario de sueldo autorizado',{exact:true}).fill('30');
  await page.getByLabel('Motivo / sustento',{exact:true}).fill('Configuración semanal de prueba automatizada');
- await page.getByRole('button',{name:'Aplicar a 2 asesores con MFA',exact:true}).click();
+ await page.getByRole('button',{name:'Aplicar a 2 trabajadores con MFA',exact:true}).click();
  await expect.poll(()=>payloads.length).toBe(1);
- expect(payloads[0]).toMatchObject({accion:'ASESOR_JORNADA',datos:{idsAsesores:[1,2],minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0],divisor:30}});
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_JORNADA',datos:{idsTrabajadores:[1,2],minutos:[480,480,480,480,480,480,0],entradas:[510,510,510,510,510,510,-1],salidas:[1050,1050,1050,1050,1050,1050,-1],pausas:[60,60,60,60,60,60,0],divisor:30}});
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
 });
 
@@ -59,11 +59,11 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  const asesores=[{id:1,nombre:'Asesor uno',codigo:'ASE-001',condicionDesde:'2020-01-01',idCondicion:1,horario:'Tiempo completo',jornadas:[j]},{id:2,nombre:'Asesor dos',codigo:'ASE-002',condicionDesde:'2020-01-01',idCondicion:2,horario:'Medio tiempo',jornadas:[{...j,id:20,idCondicion:2,origen:'INDIVIDUAL',minutos:[240,240,240,240,240,0,0],entradas:[840,840,840,840,840,-1,-1],salidas:[1080,1080,1080,1080,1080,-1,-1],pausas:[0,0,0,0,0,0,0]}]}];
  const sedes=[{id:1,nombre:'Sede de prueba',lat:-6.79,lon:-79.84,radio:80,precision_max:35,activa:true},{id:2,nombre:'Otra oficina',lat:-6.80,lon:-79.85,radio:65,precision_max:25,activa:true}];
  const requests:unknown[]=[];
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/asistencia'),route=>route.fulfill({json:{asesores,registros:[]}}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-asistencia'),route=>route.fulfill({json:{trabajadores:asesores,registros:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/control'),route=>route.fulfill({json:{sedes,marcaciones:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/terminales'),route=>route.fulfill({json:{terminales:[{id:10,idSede:1,nombre:'Recepción',activo:true,creado:'2020-01-01',revocadoEn:null,ultimaEmision:null}],asesores:[]}}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/qr-terminal'),route=>{requests.push(route.request().postDataJSON());return route.fulfill({json:{codigo:'a'.repeat(64),vence:new Date(Date.now()+30000).toISOString(),sede:'Sede de prueba'}});});
- await page.goto(origins.backoffice+'/asesores?tab=asistencia');
+ await page.goto(origins.backoffice+'/control-asistencia?tab=horarios');
  await page.getByRole('button',{name:'Configurar horario general',exact:true}).click();
  await expect(page.getByText('Horario guardado cargado',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Hora de entrada horas',{exact:true})).toHaveValue('8');

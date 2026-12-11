@@ -22,6 +22,7 @@ parts = [
     block(297, "CREATE TABLE sgi_asesores_privado.marcaciones_validaciones", "CREATE FUNCTION public.sp_asesores_validar_marcaciones_v1"),
     block(298, "ALTER TABLE sgi_asesores_privado.jornadas", "CREATE FUNCTION public.sp_asesores_jornada_v2"),
     block(299, "ALTER TABLE sgi_asesores_privado.jornadas", "CREATE OR REPLACE FUNCTION public.sp_asesores_jornada_v2"),
+    block(300, "CREATE TABLE sgi_asesores_privado.terminales_asistencia", "CREATE FUNCTION public.sp_asesores_terminal_alta_v1"),
     block(324, "CREATE SCHEMA rrhh_contratos_privado", "ALTER TABLE public.rrhh_trabajadores ADD COLUMN"),
     block(324, "CREATE TABLE rrhh_contratos_privado.contratos", "CREATE FUNCTION rrhh_contratos_privado.validar("),
     (ROOT / "tests/fixtures/rrhh_integral_adapters.sql").read_text(),

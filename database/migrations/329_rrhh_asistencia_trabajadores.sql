@@ -174,7 +174,7 @@ CREATE OR REPLACE FUNCTION public.sp_rrhh_asistencia_listar_v1(p_actor bigint, p
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
- PERFORM sgi_asesores_privado.exigir(p_actor,'advisors.labor_configure');
+ PERFORM sgi_asesores_privado.exigir_trabajador(p_actor,NULL);
  IF p_desde IS NULL OR p_hasta IS NULL OR p_hasta<p_desde OR p_hasta-p_desde>92 THEN RAISE EXCEPTION 'ASESOR_INVALIDO|Rango máximo 93 días.'; END IF;
  RETURN jsonb_build_object(
  'trabajadores',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.nombre) FROM (
