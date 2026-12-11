@@ -35,7 +35,6 @@ const docs = [
 ];
 
 export function ProjectDetail() {
- const contactInfo=useContactInfo();
   const { slug = '' } = useParams();
   const [dto, setDto] = useState<ProyectoDto | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -107,6 +106,7 @@ export function ProjectDetail() {
 
 /** Ficha para proyectos sin presentación editorial propia: solo datos oficiales. */
 function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
+ const contactInfo=useContactInfo();
   return (
     <>
     <div className="shell py-16 lg:py-24">
@@ -131,6 +131,7 @@ function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
 }
 
 function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; idProyecto: number }) {
+ const contactInfo=useContactInfo();
   const [activeImg, setActiveImg] = useState(0);
   const [tab, setTab] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
