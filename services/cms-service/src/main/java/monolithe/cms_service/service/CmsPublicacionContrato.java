@@ -23,11 +23,12 @@ public final class CmsPublicacionContrato {
     private static final String PRINCIPAL = "HERO_PRINCIPAL";
     private static final String PROMO_2 = "HERO_SLIDE_2_PROMO";
     private static final String PROMO_3 = "HERO_SLIDE_3_PROMO";
+    private static final String SOMOS = "INICIO_SOMOS";
 
     private static final Set<String> CODIGOS = Set.of(
             PRINCIPAL,
             PROMO_2,
-            PROMO_3);
+            PROMO_3, SOMOS);
 
     private static final Set<String> CAMPOS_BORRADOR = Set.of(
             "id_seccion",
@@ -214,7 +215,12 @@ public final class CmsPublicacionContrato {
                         "La sección no pertenece al Hero autorizado");
             }
 
-            boolean principal = PRINCIPAL.equals(seccion.getCodigo());
+            boolean somos = SOMOS.equals(seccion.getCodigo());
+            boolean principal = PRINCIPAL.equals(seccion.getCodigo()) || somos;
+            if (somos && (cambios.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible())
+                    || !idsImagenesValidadas.isEmpty())) {
+                throw new IllegalArgumentException("Somos MONOLITHE solo admite publicación independiente de textos");
+            }
 
             /*
              * Los slides 2 y 3 solo admiten subtítulo.
@@ -285,6 +291,10 @@ public final class CmsPublicacionContrato {
              * cuando existe una imagen privada validada
              * para esa misma sección.
              */
+            if (somos && (textos.size() != 3 || textos.values().stream().anyMatch(String::isBlank))) {
+                throw new IllegalArgumentException("Los tres textos de Somos MONOLITHE son obligatorios");
+            }
+
             if (textos.isEmpty()
                     && !idsImagenesValidadas.contains(idSeccion)) {
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Globe2, Building2, Images, LayoutDashboard } from 'lucide-react';
 import { WebContentOverview, type WebWorkspace } from '../components/WebContentOverview';
+import { HomeInstitutionalEditor } from '../components/HomeInstitutionalEditor';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
@@ -119,6 +120,7 @@ export function WebContent() {
   const [panelActivo, setPanelActivo] = useState<WebWorkspace | 'resumen'>('resumen');
   const [galeriaVisitada, setGaleriaVisitada] = useState(false);
   const [errorNavegacion, setErrorNavegacion] = useState('');
+  const [somosBloqueado, setSomosBloqueado] = useState(false);
 
   const puedeEditar = can('web_content.edit');
   const puedePublicar = can('web_content.publish');
@@ -237,14 +239,14 @@ export function WebContent() {
   // INFORMACIÓN DE SLIDES Y BORRADORES
   // =========================================================
 
+  const inventarioSlides = inventariarSlidesInicio(seccionesInicio);
   const pruebasInicio = borradores.filter(
     (borrador) =>
       borrador.tipoObjetivo === 'PAGINA' &&
       borrador.idPagina === PAGINA_INICIO &&
-      borrador.estado === 'EN_EDICION'
+      borrador.estado === 'EN_EDICION' &&
+      identificarSlidesBorrador(borrador, inventarioSlides, PAGINA_INICIO).length > 0
   );
-
-  const inventarioSlides = inventariarSlidesInicio(seccionesInicio);
 
   const slidesDelBorrador = seleccionado
     ? identificarSlidesBorrador(seleccionado, inventarioSlides, PAGINA_INICIO)
@@ -732,12 +734,20 @@ export function WebContent() {
   function cambiarPanel(destino: WebWorkspace | 'resumen') {
     if (ocupado || destino === panelActivo) return;
     if (destino === 'proyectos' && !can('web_content.projects_visibility')) return;
+    if (panelActivo === 'somos' && somosBloqueado) {
+      setErrorNavegacion('Guarda o descarta los cambios institucionales antes de cambiar de sección.');
+      return;
+    }
     if (panelActivo === 'inicio' && hayCambiosFormulario) {
       setErrorNavegacion('Guarda o descarta los cambios de Inicio antes de cambiar de sección.');
       return;
     }
     setErrorNavegacion('');
     if (destino === 'galeria') setGaleriaVisitada(true);
+    if (panelActivo === 'somos') {
+      setIntentoCarga(n => n + 1);
+      void recargar().catch((err: unknown) => setError(describirError(err)));
+    }
     setPanelActivo(destino);
   }
 
@@ -745,12 +755,13 @@ export function WebContent() {
     <div>
       <PageHeader title="Administrador web" description="Edita y publica el contenido comercial de MONOLITHE desde el Backoffice." />
       {panelActivo !== 'resumen' && <nav aria-label="Secciones del administrador web" className="mb-5 flex flex-wrap items-center gap-2">
-        {([{ id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'inicio', label: 'Inicio', icon: Globe2 }, ...(can('web_content.projects_visibility') ? [{ id: 'proyectos', label: 'Proyectos', icon: Building2 }] : []), { id: 'galeria', label: 'Multimedia', icon: Images }] as const).map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={panelActivo === id ? 'page' : undefined} disabled={ocupado} onClick={() => cambiarPanel(id)} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 ' + (panelActivo === id ? 'border-brand-900 bg-brand-900 text-white' : 'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}><Icon size={17}/>{label}</button>)}
+        {([{ id: 'resumen', label: 'Resumen', icon: LayoutDashboard }, { id: 'inicio', label: 'Portada', icon: Globe2 }, { id: 'somos', label: 'Somos MONOLITHE', icon: Globe2 }, ...(can('web_content.projects_visibility') ? [{ id: 'proyectos' as const, label: 'Proyectos', icon: Building2 }] : []), { id: 'galeria', label: 'Multimedia', icon: Images }] as const).map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-current={panelActivo === id ? 'page' : undefined} disabled={ocupado} onClick={() => cambiarPanel(id)} className={'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 ' + (panelActivo === id ? 'border-brand-900 bg-brand-900 text-white' : 'border-brand-200 bg-white text-brand-700 hover:bg-brand-50')}><Icon size={17}/>{label}</button>)}
       </nav>}
       {errorNavegacion && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errorNavegacion}</p>}
       {panelActivo === 'resumen' && <WebContentOverview canManageProjects={can('web_content.projects_visibility')} onOpen={cambiarPanel}/>}
       {panelActivo !== 'resumen' && <button type="button" disabled={ocupado} className="mb-3 flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-900 disabled:opacity-50" onClick={() => cambiarPanel('resumen')}><ArrowLeft size={16}/> Volver al resumen</button>}
       {galeriaVisitada && <div id="editor-galeria" className={panelActivo === 'galeria' ? '' : 'hidden'}><ProjectMediaEditor canPublish={puedeEditar && puedePublicar}/></div>}
+      {panelActivo === 'somos' && <HomeInstitutionalEditor canEdit={puedeEditar} canPublish={puedePublicar && PUBLICACION_TEXTOS_HABILITADA} onBlockedChange={setSomosBloqueado}/>}
       <div id="editor-inicio" className={panelActivo === 'inicio' ? '' : 'hidden'}>
       <section aria-label="Guía de publicación" className="mb-4 rounded-xl border border-brand-100 bg-white px-5 py-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-brand-500">Página pública · Inicio</p>

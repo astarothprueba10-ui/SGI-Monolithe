@@ -381,6 +381,24 @@ class CmsPublicacionContratoTest {
                         .put("titulo", "Alterado"));
     }
 
+    @Test
+    void permiteSoloLosTextosCompletosDeSomosInicio() {
+        Seccion somos = seccion(43L, "INICIO_SOMOS", true);
+        var catalogo = List.of(secciones.getFirst(), somos);
+        var b = borrador(List.of(textos(43, "Título", "Énfasis", "Descripción")));
+        var plan = CmsPublicacionContrato.evaluar(b, pagina, catalogo, 5L, 0L, 0L, 7L);
+        assertEquals("INICIO_SOMOS", plan.cambios().getFirst().codigo());
+        assertEquals(3, plan.cambios().getFirst().textos().size());
+        assertThrows(IllegalArgumentException.class, () -> CmsPublicacionContrato.evaluar(
+                borrador(List.of(Map.of("id_seccion", 43L, "titulo", "Incompleto"))),
+                pagina, catalogo, 5L, 0L, 0L, 7L));
+        assertThrows(IllegalArgumentException.class, () -> CmsPublicacionContrato.evaluar(
+                borrador(List.of(textos(43, "Título", "Énfasis", "Descripción"), textos(14, "Hero", "Etiqueta", "Texto"))),
+                pagina, catalogo, 5L, 0L, 0L, 7L));
+        assertThrows(IllegalArgumentException.class, () -> CmsPublicacionContrato.evaluar(
+                b, pagina, catalogo, 5L, 0L, 0L, 7L, Set.of(43L)));
+    }
+
     private CmsPublicacionContrato.Plan evaluar(CmsBorrador b) {
 
         return CmsPublicacionContrato.evaluar(

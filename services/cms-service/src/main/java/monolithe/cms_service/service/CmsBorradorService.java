@@ -30,6 +30,7 @@ import java.util.UUID;
 public class CmsBorradorService {
 
     private static final String HERO_PRINCIPAL = "HERO_PRINCIPAL";
+    private static final String SOMOS_INICIO = "INICIO_SOMOS";
 
     private static final Set<String> CODIGOS_HERO_INICIO = Set.of(
             HERO_PRINCIPAL,
@@ -434,7 +435,15 @@ public class CmsBorradorService {
                     && codigoSeccion != null
                     && CODIGOS_HERO_INICIO.contains(codigoSeccion);
 
-            if (paginaInicio && !heroInicio) {
+            boolean somosInicio = paginaInicio && SOMOS_INICIO.equals(codigoSeccion);
+            if (somosInicio && (textos.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible())
+                    || cambio.titulo() == null || cambio.titulo().isBlank()
+                    || cambio.subtitulo() == null || cambio.subtitulo().isBlank()
+                    || cambio.contenido() == null || cambio.contenido().isBlank())) {
+                throw new IllegalArgumentException("Somos MONOLITHE exige un borrador independiente con los tres textos completos");
+            }
+
+            if (paginaInicio && !heroInicio && !somosInicio) {
                 throw new IllegalArgumentException(
                         "Marketing solo puede modificar los tres slides autorizados del Hero de INICIO");
             }
@@ -459,7 +468,7 @@ public class CmsBorradorService {
                     valores,
                     "contenido",
                     cambio.contenido(),
-                    heroInicio
+                    (heroInicio || somosInicio)
                             ? MAX_DESCRIPCION_HERO
                             : MAX_DESCRIPCION_GENERAL);
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Building2, FilePenLine, Globe2, Images, LayoutDashboard, RefreshCw, AlertCircle, BookOpen, ContactRound, Settings, History } from 'lucide-react';
 import { webContentDraftService, type BorradorCms, type ProyectoVisibilidadCms } from '../services/webContentDraftService';
 
-export type WebWorkspace = 'inicio' | 'proyectos' | 'galeria';
+export type WebWorkspace = 'inicio' | 'proyectos' | 'galeria' | 'somos';
 type Result<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T };
 
 export function WebContentOverview({ canManageProjects, onOpen }: {
@@ -40,6 +40,7 @@ export function WebContentOverview({ canManageProjects, onOpen }: {
   const projectList = canManageProjects && projects.status === 'ready' ? projects.data : null;
   const modules = [
     { id: 'inicio' as const, icon: Globe2, title: 'Página de inicio', detail: 'Portada, mensajes promocionales y fotografías del carrusel.', color: 'bg-emerald-50 text-emerald-700' },
+    { id: 'somos' as const, icon: BookOpen, title: 'Somos MONOLITHE', detail: 'Edita el título, énfasis y presentación institucional que aparecen en Inicio.', color: 'bg-amber-50 text-amber-700' },
     ...(canManageProjects ? [{ id: 'proyectos' as const, icon: Building2, title: 'Proyectos inmobiliarios', detail: 'Controla qué proyectos del inventario se muestran en el sitio.', color: 'bg-sky-50 text-sky-700' }] : []),
     { id: 'galeria' as const, icon: Images, title: 'Biblioteca multimedia', detail: 'Fotografías, renders y áreas a disfrutar por proyecto.', color: 'bg-violet-50 text-violet-700' },
   ];
