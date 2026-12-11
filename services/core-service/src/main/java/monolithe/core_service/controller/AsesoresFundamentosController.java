@@ -140,7 +140,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
                 case "ASESOR_LABORAL" -> r.datos().has("contratoConfirmado")?mapper.treeToValue(r.datos(),ReclasificarExterno.class):r.datos().has("idTipoVinculoLaboral")?mapper.treeToValue(r.datos(),TransicionTrabajador.class):r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),RemuneracionTrabajador.class):mapper.treeToValue(r.datos(),Laboral.class);
-                case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
+                case "ASESOR_ALTA" -> throw new ResponseStatusException(HttpStatus.CONFLICT,"El alta independiente de asesores fue retirada. Registre el expediente desde Trabajadores.");
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
                 case "ASESOR_ACTIVAR" -> mapper.treeToValue(r.datos(),ControlMotor.class);
@@ -191,8 +191,7 @@ public class AsesoresFundamentosController {
     @PostMapping("/externos")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
     public ResponseEntity<JsonNode> externo(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody AltaExterna r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
-        mfa.exigir(jwt,0,"ASESOR_ALTA",r,token);
-        return privada(servicio.altaExterna(actor(jwt),r.idPersona(),r.nombre(),r.motivo()));
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"El alta independiente de asesores fue retirada. Registre el expediente desde Trabajadores.");
     }
     @PostMapping("/{id}/externo")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")

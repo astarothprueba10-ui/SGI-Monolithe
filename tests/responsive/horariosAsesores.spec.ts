@@ -114,6 +114,8 @@ test('condiciones económicas: sueldos en Trabajadores y tasas comerciales en As
  await page.goto(origins.backoffice+'/asesores?tab=condiciones');
  await expect(page).toHaveURL(/asesores\?tab=condiciones/);
  await expect(page.getByRole('heading',{name:'Condiciones económicas Asesores',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Registrar externo',exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('ID de persona existente',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toHaveCount(0);
  await expect(page.getByText('8 de 8 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
