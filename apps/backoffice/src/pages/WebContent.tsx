@@ -33,7 +33,7 @@ export function WebContent(){
       </nav>}
       {errorNavegacion && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errorNavegacion}</p>}
       {panelActivo === 'resumen' && <WebContentOverview canManageProjects={can('web_content.projects_visibility')} onOpen={cambiarPanel}/>}
-      {panelActivo !== 'resumen' && <button type="button" disabled={ocupado} className="mb-3 flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-900 disabled:opacity-50" onClick={() => cambiarPanel('resumen')}><ArrowLeft size={16}/> Volver al resumen</button>}
+      {panelActivo !== 'resumen' && <button type="button"  className="mb-3 flex items-center gap-2 text-sm font-medium text-brand-600 hover:text-brand-900 disabled:opacity-50" onClick={() => cambiarPanel('resumen')}><ArrowLeft size={16}/> Volver al resumen</button>}
       {galeriaVisitada && <div id="editor-galeria" className={panelActivo === 'galeria' ? '' : 'hidden'}><ProjectMediaEditor canPublish={puedeEditar && puedePublicar}/></div>}
       {(panelActivo === 'somos' || panelActivo === 'valores' || panelActivo === 'nosotros' || panelActivo === 'contacto' || panelActivo === 'configuracion') && <HomeInstitutionalEditor key={panelActivo} group={panelActivo} canEdit={puedeEditar} canPublish={puedePublicar && PUBLICACION_TEXTOS_HABILITADA} onBlockedChange={setSomosBloqueado}/>}
       {panelActivo === 'historial' && <EditorialHistory canEdit={puedeEditar} canVisibility={can('web_content.projects_visibility')}/>}
