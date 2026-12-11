@@ -1,3 +1,4 @@
+import {toast} from 'sonner';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -120,6 +121,7 @@ export function WebContentVisibilidad() {
       setMensaje(consistente
         ? `Cambio publicado: el proyecto ahora está ${respuesta.visiblePublico ? 'visible' : 'oculto'} en la página pública.`
         : 'El servidor respondió, pero la confirmación es inconsistente. Comprueba el estado antes de repetir.');
+      if(consistente)toast.success('Visibilidad del proyecto actualizada');else toast.warning('Verifica el estado de la publicación');
       try { await recargar(); }
       catch { setError('Publicación confirmada, pero no se pudo actualizar el catálogo. Recarga la página.'); }
     } catch (err: unknown) {

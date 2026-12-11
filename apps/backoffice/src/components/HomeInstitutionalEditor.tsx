@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FilePenLine, Globe2, Save, Trash2 } from 'lucide-react';
-import {loadEditorialSnapshot} from '../services/editorialSnapshot';
+import {verificarHeroPublicado} from '../services/cmsHeroEditor';
+import {loadEditorialSnapshot,readPublicEditorial} from '../services/editorialSnapshot';
 import {useCmsConfirm} from './CmsConfirmProvider';
 import {toast} from 'sonner';
 import { webContentDraftService, type BorradorCms } from '../services/webContentDraftService';
@@ -93,7 +94,12 @@ function EditorialSectionEditor({ canEdit, canPublish, onBlockedChange, spec }: 
     try {
       const result = await webContentDraftService.publicarTextos(draft);
       if (result.idBorrador !== draft.idBorrador || result.idPagina !== section.idPagina || result.revisionAnterior !== draft.revisionBase || result.revisionNueva !== draft.revisionBase + 1) throw new Error('El servidor respondió, pero la confirmación no coincide. Recarga antes de repetir.');
-      setDraft(null); setPreview(null); setMessage('Publicación confirmada. Revisión pública ' + result.revisionNueva + '.');toast.success('Contenido publicado correctamente');
+      setDraft(null); setPreview(null); setMessage('Publicación registrada · revisión ' + result.revisionNueva + '.');
+      const published=await readPublicEditorial().catch(()=>null);
+      if(verificarHeroPublicado(published,result.revisionNueva,[{codigo:spec.code,textos:fields.map(f=>({campo:f.key,nuevo:values[f.key]}))}])){
+        toast.success('Contenido publicado correctamente',{description:'Verificado en la API pública.'});
+        setMessage('Publicado y verificado en la API pública · revisión '+result.revisionNueva+'.');
+      }else{toast.warning('Publicación registrada; verificación pública pendiente');}
       setReload(n => n + 1);
     } catch (e) { setPreview(null); setError(errorText(e)); } finally { setBusy(false); }
   }
