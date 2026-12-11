@@ -23,7 +23,7 @@ BEGIN
  FROM sgi_asesores_privado.asistencias a JOIN public.rrhh_trabajadores ca USING(id_trabajador) JOIN public.core_personas p USING(id_persona) JOIN public.cfg_monedas m ON m.id_moneda=a.id_moneda WHERE a.fecha BETWEEN p_desde AND p_hasta) x),'[]'::jsonb),
  'marcaciones',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.fecha DESC,x.hora DESC) FROM (
  SELECT m.id,m.id_trabajador "idTrabajador",m.id_jornada "idJornada",m.id_condicion "idCondicion",
- concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno) asesor,m.fecha,m.tipo,m.hora,s.nombre sede,m.distancia,m.precision_m precision,
+ concat_ws(' ',p.nombres,p.apellido_paterno,p.apellido_materno) asesor,m.fecha,m.tipo,m.hora,s.nombre sede,m.distancia,m.precision_m AS "precision",
  j.minutos[extract(isodow FROM m.fecha)::integer] "minutosProgramados",
  j.entradas[extract(isodow FROM m.fecha)::integer] "entradaProgramada",
  j.salidas[extract(isodow FROM m.fecha)::integer] "salidaProgramada",
