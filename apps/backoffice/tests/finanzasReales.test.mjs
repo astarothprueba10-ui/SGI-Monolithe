@@ -43,7 +43,13 @@ test('API endpoints enforce JWT permissions, SQL actor guards and no public EXEC
   const service=read('../../../services/core-service/src/main/java/monolithe/core_service/service/CrmVentaService.java');
   const migration=read('../../../database/migrations/102_finanzas_cartera_movimientos_reales_v1.sql');
   const fix=read('../../../database/migrations/103_finanzas_busqueda_movimientos_consistente_v1.sql');
-  assert.match(controller,/GetMapping\("\/financiamiento\/cartera"\)[\s\S]*?hasAuthority\('financing\.view'\) and hasAuthority\('sales\.view'\)/);
+  assert.match(controller,/GetMapping\("\/financiamiento\/cartera"\)\s*@PreAuthorize\("hasAuthority\('financing\.view'\) and \(hasAuthority\('sales\.view'\) or \(hasAuthority\('ROLE_FINANZAS'\) and hasAuthority\('finance\.view'\) and hasAuthority\('financing\.view'\)\)\)"\)/);
+  const permisos=read('../../../database/migrations/348_financiamiento_permiso_independiente.sql');
+  assert.match(permisos,/sgi_avisos_privado\.finanzas_cartera/);
+  assert.match(permisos,/ARRAY\['FINANZAS'\]/);
+  assert.match(permisos,/permiso\(p_actor,'finance\.view'\)/);
+  assert.match(permisos,/permiso\(p_actor,'financing\.view'\)/);
+  assert.doesNotMatch(permisos,/CREATE OR REPLACE FUNCTION public\.fn_crm_puede_consultar_venta_v1/);
   assert.match(controller,/GetMapping\("\/finanzas\/movimientos"\)[\s\S]*?hasAuthority\('finance\.view'\)/);
   assert.match(controller,/carteraFinancieraReal\(obtenerActor\(jwt\)/);
   assert.match(controller,/movimientosFinancierosReales\(obtenerActor\(jwt\)/);
