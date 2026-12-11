@@ -122,6 +122,7 @@ export function WebContent() {
   const [error, setError] = useState('');
   const [panelActivo, setPanelActivo] = useState<WebWorkspace | 'resumen'>('resumen');
   const [galeriaVisitada, setGaleriaVisitada] = useState(false);
+  const [visibilidadRefresh, setVisibilidadRefresh] = useState(0);
   const [errorNavegacion, setErrorNavegacion] = useState('');
   const [somosBloqueado, setSomosBloqueado] = useState(false);
   const [extraBloqueado,setExtraBloqueado]=useState(false);
@@ -747,6 +748,7 @@ export function WebContent() {
       return;
     }
     setErrorNavegacion('');
+    if (panelActivo === 'historial') setVisibilidadRefresh(n => n + 1);
     if (destino === 'galeria') setGaleriaVisitada(true);
     if (['somos','valores','nosotros','contacto','configuracion','historial'].includes(panelActivo)) {
       setIntentoCarga(n => n + 1);
@@ -1544,7 +1546,7 @@ export function WebContent() {
       </div>
 
       <div id="editor-proyectos" className={panelActivo === 'proyectos' ? '' : 'hidden'}>
-        <WebContentVisibilidad />
+        <WebContentVisibilidad key={visibilidadRefresh}/>
         {panelActivo === 'proyectos' && <ProjectPresentationEditor canEdit={puedeEditar} canPublish={puedePublicar && puedeEditar} onBlockedChange={setExtraBloqueado}/>}
       </div>
     </div>
