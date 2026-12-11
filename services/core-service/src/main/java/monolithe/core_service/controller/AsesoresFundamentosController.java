@@ -40,6 +40,7 @@ public class AsesoresFundamentosController {
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
         @NotBlank @Size(min=5,max=500) String motivo) {}
+    public record ReclasificarExterno(@NotNull @Positive Long idTrabajador,@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,@NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,@NotNull @AssertTrue Boolean contratoConfirmado,@NotBlank @Size(min=20,max=500) String motivo){}
     public record TransicionTrabajador(@NotNull @Positive Long idTrabajador,@NotNull @Positive Long idCondicionEsperada,@NotNull LocalDate desde,@Positive Long idHorario,@NotNull @Positive Integer idTipoVinculoLaboral,@NotBlank @Size(min=20,max=500) String motivo,@NotNull JsonNode condicionEconomica){}
     public record RemuneracionTrabajador(@NotNull @Positive Long idTrabajador,@Positive Long idCondicionEsperada,
         @NotNull LocalDate desde,@Positive Long idHorario,@NotBlank @Size(min=10,max=500) String motivo,
@@ -138,7 +139,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
                 case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
-                case "ASESOR_LABORAL" -> r.datos().has("idTipoVinculoLaboral")?mapper.treeToValue(r.datos(),TransicionTrabajador.class):r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),RemuneracionTrabajador.class):mapper.treeToValue(r.datos(),Laboral.class);
+                case "ASESOR_LABORAL" -> r.datos().has("contratoConfirmado")?mapper.treeToValue(r.datos(),ReclasificarExterno.class):r.datos().has("idTipoVinculoLaboral")?mapper.treeToValue(r.datos(),TransicionTrabajador.class):r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),RemuneracionTrabajador.class):mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
@@ -417,6 +418,12 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> validarMarcaciones(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Asistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_ASISTENCIA",r,token);
         return privada(servicio.validarMarcaciones(actor(jwt),r.idAsesor(),r.fecha(),r.estado(),r.motivo()));
+    }
+    @PostMapping("/rrhh-remuneraciones/reclasificar-externo")
+    @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('hr.edit') and hasAuthority('advisors.labor_configure') and hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> reclasificarExterno(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ReclasificarExterno r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_LABORAL",r,token);
+        return privada(servicio.reclasificarExterno(actor(jwt),r.idTrabajador(),r.idAsesor(),r.desde(),r.tasaContado(),r.tasaFinanciada(),r.contratoConfirmado(),r.motivo()));
     }
     @PostMapping("/rrhh-remuneraciones/transicion")
     @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('hr.edit') and hasAuthority('advisors.labor_configure') and hasAuthority('advisors.commercial_configure')")

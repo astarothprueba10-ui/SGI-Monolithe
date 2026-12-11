@@ -26,6 +26,8 @@ public class AsesoresFundamentosService {
         return consultar("SELECT public.sp_asesores_politica_version_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,desde,contado,financiada,motivo);
     }
     @Transactional
+    public JsonNode reclasificarExterno(long actor,long trabajador,long asesor,LocalDate desde,BigDecimal contado,BigDecimal financiada,boolean confirmado,String motivo){return consultar("SELECT public.sp_rrhh_reclasificar_externo_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS boolean),CAST(? AS text))::text",actor,trabajador,asesor,desde,contado,financiada,confirmado,motivo);}
+    @Transactional
     public JsonNode transicionTrabajador(long actor,long trabajador,long esperada,LocalDate desde,Long horario,int vinculo,String motivo,JsonNode condicion){return consultar("SELECT public.sp_rrhh_transicion_laboral_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS bigint),CAST(? AS integer),CAST(? AS text),CAST(? AS jsonb))::text",actor,trabajador,esperada,desde,horario,vinculo,motivo,condicion.toString());}
     @Transactional(readOnly=true)
     public JsonNode remuneracionesTrabajadores(long actor){
