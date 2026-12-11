@@ -261,7 +261,7 @@ END $patch$;
 -- Un cese finaliza la vigencia del periodo activo y de los periodos futuros.
 -- Conserva sus fechas originales para auditoría y exige un contrato nuevo al reingresar.
 CREATE FUNCTION rrhh_contratos_privado.terminar_por_cese() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  BEGIN
   IF NEW.id_estado_trabajador IS DISTINCT FROM OLD.id_estado_trabajador
    AND EXISTS(SELECT 1 FROM public.cfg_estados_trabajador e WHERE e.id_estado_trabajador=NEW.id_estado_trabajador AND e.codigo='CESADO')
@@ -273,7 +273,7 @@ CREATE FUNCTION rrhh_contratos_privado.terminar_por_cese() RETURNS trigger
     WHERE id_trabajador=NEW.id_trabajador AND fecha_resolucion IS NULL;
   END IF;
   RETURN NEW;
- END $;
+ END $$;
 CREATE TRIGGER trg_rrhh_contrato_terminar AFTER UPDATE OF id_estado_trabajador ON public.rrhh_trabajadores
  FOR EACH ROW EXECUTE FUNCTION rrhh_contratos_privado.terminar_por_cese();
 
@@ -281,7 +281,7 @@ CREATE TRIGGER trg_rrhh_contrato_terminar AFTER UPDATE OF id_estado_trabajador O
 -- Una renovación después de una interrupción no revive JWT ni refresh tokens anteriores,
 -- incluso si el job estuvo indisponible durante todo el intervalo.
 CREATE FUNCTION public.fn_rrhh_sesion_contractual_permitida(p_persona bigint,p_emitido timestamptz) RETURNS boolean
- LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT public.fn_seguridad_acceso_laboral_permitido(p_persona) AND NOT EXISTS(
   SELECT 1 FROM public.rrhh_trabajadores t WHERE t.id_persona=p_persona AND t.requiere_vigencia_contractual
   AND (p_emitido IS NULL OR p_emitido < coalesce((
@@ -294,13 +294,13 @@ CREATE FUNCTION public.fn_rrhh_sesion_contractual_permitida(p_persona bigint,p_e
       WHERE ant.id_trabajador=t.id_trabajador AND ant.fecha_fin=c.fecha_inicio-1 AND ant.fecha_terminacion IS NULL)
   ),'infinity'::timestamptz))
  )
-$;
+$$;
 CREATE FUNCTION public.fn_seguridad_token_vigente(p_usuario bigint,p_version bigint,p_emitido timestamptz) RETURNS boolean
- LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT public.fn_seguridad_token_vigente(p_usuario,p_version) AND coalesce((
   SELECT public.fn_rrhh_sesion_contractual_permitida(u.id_persona,p_emitido)
   FROM public.seg_usuarios u WHERE u.id_usuario=p_usuario),false)
-$;
+$$;
 REVOKE ALL ON FUNCTION public.fn_rrhh_sesion_contractual_permitida(bigint,timestamptz),public.fn_seguridad_token_vigente(bigint,bigint,timestamptz) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_rrhh_sesion_contractual_permitida(bigint,timestamptz),public.fn_seguridad_token_vigente(bigint,bigint,timestamptz) TO sigi_app_user,sigi_cms_user,service_role;
 
@@ -309,7 +309,7 @@ INSERT INTO public.cfg_tipos_notificacion(codigo,nombre,descripcion,permite_pref
  VALUES('RRHH_VIGENCIA_CONTRACTUAL','Vigencia contractual','Avisos de vencimiento de contratos laborales',false)
  ON CONFLICT(codigo) DO NOTHING;
 CREATE FUNCTION rrhh_contratos_privado.notificar() RETURNS void
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  DECLARE tipo integer; dia date:=rrhh_contratos_privado.hoy();
  BEGIN
   SELECT id_tipo_notificacion INTO tipo FROM public.cfg_tipos_notificacion WHERE codigo='RRHH_VIGENCIA_CONTRACTUAL' AND activo;
@@ -337,13 +337,13 @@ CREATE FUNCTION rrhh_contratos_privado.notificar() RETURNS void
    AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,'hr.edit')
    AND public.fn_usuario_tiene_permiso_seguridad(u.id_usuario,'hr.manage_all')
   ON CONFLICT(clave_deduplicacion) DO NOTHING;
- END $;
+ END $$;
 
 
 -- No se cambian las asignaciones históricas ni se afecta su liquidación.
 -- Impide nuevas asignaciones incluso durante el minuto anterior al job.
 CREATE FUNCTION rrhh_contratos_privado.validar_asignacion_asesor() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
  BEGIN
   IF TG_OP='UPDATE' THEN
    IF NEW.id_asesor IS NOT DISTINCT FROM OLD.id_asesor THEN RETURN NEW; END IF;
@@ -353,7 +353,7 @@ CREATE FUNCTION rrhh_contratos_privado.validar_asignacion_asesor() RETURNS trigg
        AND NOT rrhh_contratos_privado.vigente(t.id_trabajador,rrhh_contratos_privado.hoy()))
   THEN RAISE EXCEPTION 'ASESOR_INVALIDO|El contrato laboral del asesor no está vigente.'; END IF;
   RETURN NEW;
- END $;
+ END $$;
 CREATE TRIGGER trg_crm_asesor_vigencia_contractual BEFORE INSERT OR UPDATE OF id_asesor ON public.com_asignaciones_prospecto
  FOR EACH ROW EXECUTE FUNCTION rrhh_contratos_privado.validar_asignacion_asesor();
 
