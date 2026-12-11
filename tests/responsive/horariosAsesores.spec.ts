@@ -558,3 +558,29 @@ test('Mi asistencia: asesor sin jornada queda excluido del menú, buscador y acc
  await expect(page.getByRole('dialog',{name:'Menú de navegación'}).getByRole('link',{name:'Marcar asistencia',exact:true})).toBeVisible();
  expect(writes).toBe(0);
 });
+
+
+test('Mi asistencia: permiso GPS denegado, recuperación previa al QR y envío seguro',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));
+  let intentos=0;
+  Object.defineProperty(navigator,'geolocation',{configurable:true,value:{watchPosition(ok:PositionCallback,fail:PositionErrorCallback){const id=++intentos;window.setTimeout(()=>{if(id===1)fail({code:1,message:'Denied',PERMISSION_DENIED:1,POSITION_UNAVAILABLE:2,TIMEOUT:3});else ok({coords:{latitude:-6.7,longitude:-79.8,accuracy:15,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()});},10);return id;},clearWatch(){}}});
+ });
+ const enviados:unknown[]=[];
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{enviados.push(r.request().postDataJSON());return r.fulfill({json:{id:1,tipo:'ENTRADA',hora:'2026-12-11T14:00:00Z',sede:'Oficina QA'}})});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ await page.getByRole('button',{name:'Verificar ubicación',exact:true}).click();
+ await expect(page.getByText(/Permiso de ubicación denegado/)).toBeVisible();
+ await expect(page.getByText('Cómo habilitar la ubicación')).toBeVisible();
+ expect(enviados).toHaveLength(0);
+ await page.getByRole('button',{name:'Reintentar ubicación',exact:true}).click();
+ await expect(page.getByText(/Ubicación disponible \(±15 m\)/)).toBeVisible();
+ expect(enviados).toHaveLength(0);
+ await page.getByPlaceholder('Escanea el QR o pega el código').fill('a'.repeat(64));
+ await page.getByRole('button',{name:'Marcar entrada',exact:true}).click();
+ await expect(page.getByText(/Entrada registrada a las/)).toBeVisible();
+ expect(enviados).toEqual([{codigo:'a'.repeat(64),tipo:'ENTRADA',lat:-6.7,lon:-79.8,precision:15}]);
+});
