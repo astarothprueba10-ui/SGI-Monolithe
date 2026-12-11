@@ -1,4 +1,4 @@
-"""Ejecuta 328/329 contra un esquema local sintético, nunca Supabase."""
+"""Ejecuta 328/329/330 contra un esquema local sintético, nunca Supabase."""
 import os
 import subprocess
 from asesores_finanzas_ci import ROOT, source, function
@@ -32,6 +32,8 @@ parts = [
     function(291, "sgi_asesores_privado.preliquidar"),
     source(328),
     source(329),
+    source(330),
     (ROOT / "tests/rrhh_integral_cases.sql").read_text(),
+    (ROOT / "tests/rrhh_regularizacion_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)

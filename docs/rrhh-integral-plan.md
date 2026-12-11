@@ -7,3 +7,5 @@ Base: Testeo-Deploy. 328 integra alta económica con contrato y jornada, reutili
 - No mezclar por defecto condición económica y cuenta de acceso. Mantener MFA para cambios sensibles, segregar roles y conservar snapshots, referencias y auditoría. No crear registros contables de prueba en producción.
 
 329: generaliza jornadas, marcaciones y registros oficiales por id_trabajador; hr.attendance_self, mismo QR/GPS, MFA para configuración y validación. Pendientes antes de liberar: incidencias de autoservicio, sedes individuales, versionado económico general, bonos, liquidaciones y pagos universales. No desplegar aún.
+
+330: regularización económica del personal activo mediante vigencia explícita y versión esperada. Alta inicial desde hoy (no retroactiva), nueva versión solo misma modalidad y tipo horario, contrato vigente, sin jornadas/marcaciones/liquidaciones posteriores. Historial GENERAL/PERSONALIZADA conservado; las transiciones de modalidad y cambios de vínculo/horario deben revisarse antes de liberar. No inferir importes ni registrar pagos. Pruebas aisladas de regularización incluidas.

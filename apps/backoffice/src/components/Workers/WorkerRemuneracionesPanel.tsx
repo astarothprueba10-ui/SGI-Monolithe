@@ -1,0 +1,78 @@
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {Wallet,RefreshCw,Search} from 'lucide-react';
+import {toast} from 'sonner';
+import {Card} from '../ui/Card';
+import {Button} from '../ui/Button';
+import {Input,Select} from '../ui/Field';
+import {coreApi} from '../../lib/apiClient';
+import {commercialMutation} from '../../services/commercialMfaService';
+import {WorkerCompensationFields} from './WorkerCompensationFields';
+import {condicionInicial,prepararCondicion,type ModalidadRemuneracion} from './workerCompensationPolicy';
+import {nextDay,minimumContractStart} from './contractPolicy';
+import {getPeruTodayDateString} from './workerDateUtils';
+import type {CatalogosTrabajadorResponse} from '../../types/workers';
+
+type Condicion={id:number;desde:string;modalidad:string;monto:number;moneda:string;idHorario:number|null;motivo:string;responsable:string};
+type Trabajador={idTrabajador:number;codigo:string;nombre:string;cargo:string;vinculo:string;idHorario:number|null;contratoVigente:boolean;otroTrabajador:boolean;historial:Condicion[]};
+const endpoint='/crm/asesores-fundamentos/rrhh-remuneraciones';
+const etiquetas:Record<string,string>={SUELDO_FIJO:'Sueldo fijo / subvención',SOLO_COMISION:'Solo comisión',HONORARIOS_FIJOS:'Honorarios fijos',GENERAL:'Comisión general histórica',PERSONALIZADA:'Comisión personalizada histórica'};
+const integral=(c:Condicion)=>['SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS'].includes(c.modalidad)&&c.moneda==='PEN';
+const normalizar=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const moneda=(m:number,c:string)=>new Intl.NumberFormat('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m)+' '+c;
+
+export function WorkerRemuneracionesPanel({catalogos,canEdit,onSuccess}:{catalogos:CatalogosTrabajadorResponse|null;canEdit:boolean;onSuccess:()=>void}){
+ const [rows,setRows]=useState<Trabajador[]|null>(null),[error,setError]=useState(''),[rev,setRev]=useState(0),[q,setQ]=useState(''),[filtro,setFiltro]=useState('TODOS'),[seleccion,setSeleccion]=useState<number|null>(null);
+ const [form,setForm]=useState(condicionInicial),[horario,setHorario]=useState(''),[fecha,setFecha]=useState(''),[motivo,setMotivo]=useState(''),[busy,setBusy]=useState(false),[formError,setFormError]=useState('');
+ const submitting=useRef(false);
+ const hoy=getPeruTodayDateString();
+ useEffect(()=>{const abort=new AbortController();setRows(null);setError('');coreApi.get<Trabajador[]>(endpoint,{cache:'no-store',signal:abort.signal}).then(r=>{if(!abort.signal.aborted)setRows(r)}).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar')});return()=>abort.abort()},[rev]);
+ const trabajador=rows?.find(r=>r.idTrabajador===seleccion),ultima=trabajador?.historial[0];
+ const vigente=(r:Trabajador)=>r.historial.find(c=>c.desde<=hoy);
+ const pendientes=rows?.filter(r=>!vigente(r)).length??0;
+ const puedeGuardar=canEdit&&!!trabajador&&trabajador.otroTrabajador&&trabajador.contratoVigente&&(!ultima||integral(ultima));
+ const minFecha=minimumContractStart(hoy,ultima?nextDay(ultima.desde):hoy);
+ const esAsesor=trabajador?.cargo==='ASESOR_INMOBILIARIO',servicios=trabajador?.vinculo==='SERVICIOS',practicas=trabajador?.vinculo==='PRACTICAS';
+ function seleccionar(r:Trabajador){
+  const last=r.historial[0];setSeleccion(r.idTrabajador);setForm({...condicionInicial(),modalidad:last&&integral(last)?last.modalidad as ModalidadRemuneracion:''});
+  setHorario(r.vinculo==='SERVICIOS'?'':String(last?.idHorario??r.idHorario??''));setFecha(minimumContractStart(hoy,last?nextDay(last.desde):hoy));setMotivo('');setFormError('');
+ }
+ async function guardar(e:FormEvent){
+  e.preventDefault();if(!trabajador||!puedeGuardar||submitting.current)return;
+  const preparada=prepararCondicion(form,esAsesor,servicios,horario);
+  if('error' in preparada){setFormError(preparada.error);return;}
+  if(ultima&&preparada.payload.modalidad!==ultima.modalidad){setFormError('La transición a otra modalidad requiere revisión especializada. Conserva la modalidad actual.');return;}
+  if(!fecha||fecha<minFecha||(!ultima&&fecha!==hoy)||motivo.trim().length<10||motivo.trim().length>500){setFormError('Revise la fecha de vigencia y el sustento (10 a 500 caracteres).');return;}
+  submitting.current=true;setBusy(true);setFormError('');
+  try{
+   await commercialMutation(0,'ASESOR_LABORAL',endpoint,'POST',{idTrabajador:trabajador.idTrabajador,idCondicionEsperada:ultima?.id??null,desde:fecha,idHorario:servicios?null:Number(horario),motivo:motivo.trim(),condicionEconomica:preparada.payload});
+   toast.success(ultima?'Nueva versión registrada':'Condición económica registrada');
+   setSeleccion(null);setRev(r=>r+1);onSuccess();
+  }catch(err){setFormError(err instanceof Error?err.message:'No se pudo registrar la condición');}
+  finally{submitting.current=false;setBusy(false)}
+ }
+ const filtrados=(rows??[]).filter(r=>normalizar(r.nombre+' '+r.codigo+' '+r.cargo).includes(normalizar(q.trim()))&&(filtro==='TODOS'||(filtro==='PENDIENTES'?!vigente(r):!!vigente(r))));
+ return <div className="space-y-4">
+  <Card className="space-y-3 p-4">
+   <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex gap-3"><span className="rounded-xl bg-brand-100 p-3 text-brand-800"><Wallet className="h-6 w-6"/></span><div><h2 className="font-semibold text-brand-900">Remuneraciones del personal</h2><p className="text-sm text-brand-600">Regulariza expedientes y conserva el historial de cada vigencia económica.</p></div></div><Button icon={RefreshCw} disabled={busy} onClick={()=>{setSeleccion(null);setRev(v=>v+1)}}>Actualizar</Button></div>
+   <div className="grid gap-3 sm:grid-cols-3">{[['Personal activo',rows?.length],['Pendientes de regularización',rows?pendientes:undefined],['Con condición vigente',rows?rows.length-pendientes:undefined]].map(([label,n])=><div key={label} className="rounded-lg border border-brand-100 bg-brand-50 p-3"><p className="text-xs text-brand-600">{label}</p><p className="text-2xl font-semibold text-brand-900">{n??'—'}</p></div>)}</div>
+   <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium"><span className="flex items-center gap-2"><Search className="h-4 w-4"/>Buscar trabajador</span><Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Nombre, código o cargo" disabled={busy}/></label><label className="text-xs font-medium">Estado económico<Select value={filtro} onChange={e=>setFiltro(e.target.value)} disabled={busy}><option value="TODOS">Todos</option><option value="PENDIENTES">Pendiente de regularizar</option><option value="CONFIGURADOS">Con condición vigente</option></Select></label></div>
+   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+   {!rows&&!error&&<p className="text-sm text-brand-500">Consultando condiciones económicas…</p>}
+   {rows&&filtrados.length===0&&<p className="text-sm text-brand-500">No hay trabajadores que coincidan.</p>}
+   <div className="space-y-2">{filtrados.map(r=>{const actual=vigente(r);return <div key={r.idTrabajador} className={'flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 '+(seleccion===r.idTrabajador?'border-brand-600 bg-brand-50':'border-brand-100')}>
+    <div><p className="font-medium text-brand-900">{r.nombre}</p><p className="text-xs text-brand-500">{r.codigo} · {r.vinculo}</p></div><div className="flex flex-wrap items-center gap-2"><span className={'rounded-full px-2 py-1 text-xs '+(actual?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-800')}>{actual?etiquetas[actual.modalidad]??actual.modalidad:'Pendiente de regularizar'}</span>{!r.contratoVigente&&<span className="text-xs text-rose-700">Sin contrato vigente</span>}<Button size="sm" disabled={busy} onClick={()=>seleccionar(r)}>{actual?'Ver condición':'Regularizar'}</Button></div>
+   </div>})}</div>
+  </Card>
+  {trabajador&&<Card className="space-y-4 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{trabajador.nombre}</h3><p className="text-xs text-brand-500">Expediente {trabajador.codigo}</p></div><Button disabled={busy} onClick={()=>setSeleccion(null)}>Cerrar</Button></div>
+   <div className="space-y-2"><h4 className="text-sm font-semibold">Historial económico</h4>{!trabajador.historial.length&&<p className="text-sm text-brand-600">No existe condición registrada. No se asignará ningún importe automáticamente.</p>}{trabajador.historial.map(c=><article key={c.id} className="rounded-lg border border-brand-100 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{etiquetas[c.modalidad]??c.modalidad}</strong><span>{moneda(c.monto,c.moneda)}</span></div><p className="text-xs text-brand-600">Desde {c.desde}{c.desde>hoy?' · Programada':vigente(trabajador)?.id===c.id?' · Vigente':' · Histórica'} · {c.responsable||'Responsable no disponible'}</p><p className="mt-1 break-words text-xs">{c.motivo}</p></article>)}</div>
+   {!puedeGuardar&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{!trabajador.otroTrabajador?'No puedes modificar tu propio expediente.':!trabajador.contratoVigente?'Regulariza el contrato antes de registrar remuneraciones.':ultima&&!integral(ultima)?'La condición comercial histórica se conserva. Requiere revisión especializada para cambiar de esquema.':'Tu perfil solo permite consultar.'}</p>}
+   {puedeGuardar&&<form onSubmit={guardar} className="space-y-3"><h4 className="font-semibold">{ultima?'Programar nueva versión':'Registrar condición inicial'}</h4><p className="text-xs text-brand-600">Sin cambios retroactivos. {ultima?'Conserva la modalidad y tipo de horario existentes.':'La primera condición empieza hoy.'} Los pagos anteriores no se modifican.</p>
+    <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium">Vigente desde<Input type="date" min={minFecha} value={fecha} onChange={e=>setFecha(e.target.value)} disabled={busy||!ultima} required/></label>{!servicios&&<label className="text-xs font-medium">Tipo de horario<Select value={horario} onChange={e=>setHorario(e.target.value)} disabled={busy||!!ultima||!catalogos} required><option value="">Selecciona horario</option>{catalogos?.horarios.map(h=><option key={h.idHorario} value={h.idHorario}>{h.nombre}</option>)}</Select></label>}</div>
+    <WorkerCompensationFields value={form} onChange={setForm} asesor={esAsesor} servicios={servicios} practicas={practicas} busy={busy} version={!!ultima}/>
+    <label className="block text-xs font-medium">Sustento de la condición<Input value={motivo} onChange={e=>setMotivo(e.target.value)} minLength={10} maxLength={500} required disabled={busy}/></label>
+    {formError&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
+    <Button type="submit" variant="primary" disabled={busy||(!servicios&&!catalogos)||motivo.trim().length<10}>{busy?'Confirmando…':'Confirmar con MFA'}</Button>
+   </form>}
+  </Card>}
+ </div>;
+}

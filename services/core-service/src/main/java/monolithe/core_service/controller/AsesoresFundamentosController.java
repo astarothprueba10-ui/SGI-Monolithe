@@ -40,6 +40,9 @@ public class AsesoresFundamentosController {
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
         @NotBlank @Size(min=5,max=500) String motivo) {}
+    public record RemuneracionTrabajador(@NotNull @Positive Long idTrabajador,@Positive Long idCondicionEsperada,
+        @NotNull LocalDate desde,@Positive Long idHorario,@NotBlank @Size(min=10,max=500) String motivo,
+        @NotNull JsonNode condicionEconomica) {}
     public record AltaExterna(@NotNull @Positive Long idPersona,
         @NotBlank @Size(max=300) String nombre,@NotBlank @Size(min=5,max=500) String motivo) {}
 
@@ -126,7 +129,7 @@ public class AsesoresFundamentosController {
                 case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
                 case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
                 case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
-                case "ASESOR_LABORAL" -> mapper.treeToValue(r.datos(),Laboral.class);
+                case "ASESOR_LABORAL" -> r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),RemuneracionTrabajador.class):mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> mapper.treeToValue(r.datos(),AltaExterna.class);
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
                 case "ASESOR_REGULARIZAR" -> mapper.treeToValue(r.datos(),Regularizar.class);
@@ -366,6 +369,15 @@ public class AsesoresFundamentosController {
     public ResponseEntity<JsonNode> validarMarcaciones(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Asistencia r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
         mfa.exigir(jwt,0,"ASESOR_ASISTENCIA",r,token);
         return privada(servicio.validarMarcaciones(actor(jwt),r.idAsesor(),r.fecha(),r.estado(),r.motivo()));
+    }
+    @GetMapping("/rrhh-remuneraciones")
+    @PreAuthorize("hasAuthority('hr.view') and hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+    public ResponseEntity<JsonNode> remuneraciones(@AuthenticationPrincipal Jwt jwt){return privada(servicio.remuneracionesTrabajadores(actor(jwt)));}
+    @PostMapping("/rrhh-remuneraciones")
+    @PreAuthorize("hasAuthority('hr.edit') and hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
+    public ResponseEntity<JsonNode> versionRemuneracion(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody RemuneracionTrabajador r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){
+        mfa.exigir(jwt,0,"ASESOR_LABORAL",r,token);
+        return privada(servicio.versionRemuneracion(actor(jwt),r.idTrabajador(),r.idCondicionEsperada(),r.desde(),r.idHorario(),r.motivo(),r.condicionEconomica()));
     }
     @GetMapping("/rrhh-asistencia")
     @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")

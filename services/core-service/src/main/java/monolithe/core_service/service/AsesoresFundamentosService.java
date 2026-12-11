@@ -25,6 +25,14 @@ public class AsesoresFundamentosService {
     public JsonNode politica(long actor,LocalDate desde,BigDecimal contado,BigDecimal financiada,String motivo) {
         return consultar("SELECT public.sp_asesores_politica_version_v1(CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,desde,contado,financiada,motivo);
     }
+    @Transactional(readOnly=true)
+    public JsonNode remuneracionesTrabajadores(long actor){
+        return consultar("SELECT public.sp_rrhh_remuneraciones_listar_v1(CAST(? AS bigint))::text",actor);
+    }
+    @Transactional
+    public JsonNode versionRemuneracion(long actor,long trabajador,Long esperada,LocalDate desde,Long horario,String motivo,JsonNode condicion){
+        return consultar("SELECT public.sp_rrhh_remuneracion_version_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS bigint),CAST(? AS text),CAST(? AS jsonb))::text",actor,trabajador,esperada,desde,horario,motivo,condicion.toString());
+    }
     @Transactional
     public JsonNode laboral(long actor,Long id,LocalDate desde,BigDecimal sueldo,Integer moneda,Long horario,String esquema,BigDecimal contado,BigDecimal financiada,String motivo) {
         return consultar("SELECT public.sp_asesores_laboral_version_v2(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS date),CAST(? AS numeric),CAST(? AS integer),CAST(? AS bigint),CAST(? AS text),CAST(? AS numeric),CAST(? AS numeric),CAST(? AS text))::text",actor,id,desde,sueldo,moneda,horario,esquema,contado,financiada,motivo);
