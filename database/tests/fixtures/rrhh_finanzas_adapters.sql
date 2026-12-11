@@ -22,7 +22,7 @@ INSERT INTO public.seg_roles VALUES(4,'GERENCIA',true),(5,'FINANZAS',true);
 INSERT INTO public.core_personas VALUES(11,'Gerencia','Prueba','',true),(12,'Finanzas','Registro','',true),(13,'Finanzas','Confirmación','',true);
 INSERT INTO public.seg_usuarios VALUES(11,11,1),(12,12,1),(13,13,1);
 INSERT INTO public.seg_usuarios_roles(id_usuario,id_rol) VALUES(11,4),(12,5),(13,5);
-INSERT INTO public.seg_permisos(codigo) VALUES('advisors.commercial_configure'),('finance.create'),('finance.edit'),('finance.view') ON CONFLICT DO NOTHING;
+INSERT INTO public.seg_permisos(codigo) VALUES('advisors.labor_configure'),('advisors.commercial_configure'),('finance.create'),('finance.edit'),('finance.view') ON CONFLICT DO NOTHING;
 INSERT INTO public.seg_roles_permisos SELECT 4,id_permiso FROM public.seg_permisos WHERE codigo IN ('advisors.commercial_configure','advisors.labor_configure') ON CONFLICT DO NOTHING;
 INSERT INTO public.seg_roles_permisos SELECT 5,id_permiso FROM public.seg_permisos WHERE codigo IN ('finance.create','finance.edit','finance.view') ON CONFLICT DO NOTHING;
 ALTER TABLE sgi_asesores_privado.liquidaciones DROP CONSTRAINT liquidaciones_estado_check;
