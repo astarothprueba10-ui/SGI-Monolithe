@@ -31,3 +31,34 @@ BEGIN
  IF has_function_privilege('anon','public.sp_rrhh_transicion_laboral_v1(bigint,bigint,bigint,date,bigint,integer,text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'FAIL: acceso público'; END IF;
  RAISE NOTICE 'RRHH 335: transición atómica, jornada, permisos, vínculo y conservación histórica aprobados';
 END $$;
+
+-- Inversa sueldo a comisión y conservación de reglas por fecha de firma.
+CREATE OR REPLACE FUNCTION sgi_asesores_privado.elegibilidad(p bigint) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('elegible',true,'fechaFirma',coalesce((SELECT fecha_firma FROM public.ven_contratos WHERE id_venta=p ORDER BY id_contrato DESC LIMIT 1),rrhh_contratos_privado.hoy()),'modalidad','CONTADO','precio',10000)
+ $$;
+DO $$
+DECLARE d date:=rrhh_contratos_privado.hoy(); w bigint; c bigint; n bigint; j jsonb; r jsonb; com jsonb:='{"modalidad":"SOLO_COMISION","monto":0}'; fijo jsonb; w2 bigint; c2 bigint;
+BEGIN
+ INSERT INTO public.core_personas VALUES(16,'Transición','Comisión','',true),(17,'Transición','Sin contrato nuevo','',true);
+ INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso) VALUES(16,'QA-TRANS-INV',2,1,1,1,d-10) RETURNING id_trabajador INTO w;
+ INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso) VALUES(17,'QA-TRANS-BLOCK',1,1,1,1,d-10) RETURNING id_trabajador INTO w2;
+ INSERT INTO public.com_asesores VALUES(16,16,1,1,d-10,NULL);
+ INSERT INTO rrhh_contratos_privado.contratos(id_trabajador,modalidad,fecha_inicio,fecha_fin,motivo,id_usuario_registro) VALUES(w,'DETERMINADO',d-10,d-1,'Contrato anterior de prueba',1);
+ INSERT INTO rrhh_contratos_privado.contratos(id_trabajador,modalidad,fecha_inicio,motivo,id_usuario_registro) VALUES(w,'INDETERMINADO',d,'Contrato nuevo de prueba',1),(w2,'INDETERMINADO',d-10,'Contrato anterior de prueba',1);
+ j:=jsonb_build_object('minutos',array_fill(240,ARRAY[7]),'entradas',array_fill(480,ARRAY[7]),'salidas',array_fill(720,ARRAY[7]),'pausas',array_fill(0,ARRAY[7]),'divisor',30);
+ fijo:=jsonb_build_object('modalidad','SUELDO_FIJO','monto',1500,'jornada',j);
+ c:=sgi_asesores_privado.insertar_condicion_rrhh(1,w,d-10,1,'Sueldo previo de prueba',fijo);
+ c2:=sgi_asesores_privado.insertar_condicion_rrhh(1,w2,d-10,1,'Sueldo previo de prueba',fijo);
+ BEGIN PERFORM public.sp_rrhh_transicion_laboral_v1(11,w2,c2,d,NULL,3,'Cambio sin contrato nuevo de prueba','{"modalidad":"HONORARIOS_FIJOS","monto":1000}'); RAISE EXCEPTION 'FAIL: cambio de vínculo sin nuevo contrato'; EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'ASESOR_CONFLICTO%' THEN RAISE; END IF; END;
+ INSERT INTO public.com_ventas_asesores VALUES(160,160,16,100,true),(161,161,16,100,true);
+ INSERT INTO public.ven_contratos VALUES(160,160,d-1),(161,161,d);
+ BEGIN PERFORM public.sp_rrhh_transicion_laboral_v1(11,w,c,d,NULL,3,'Cambio con venta firmada hoy',com); RAISE EXCEPTION 'FAIL: venta firmada no protegida'; EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'ASESOR_CONFLICTO%' THEN RAISE; END IF; END;
+ DELETE FROM public.ven_contratos WHERE id_contrato=161;
+ -- Política anterior válida para la venta de ayer; la nueva regla solo afecta ventas posteriores.
+ INSERT INTO sgi_asesores_privado.politicas(desde,tasa_contado,tasa_financiada,motivo) VALUES(d-10,3,2,'Política anterior de prueba');
+ r:=public.sp_rrhh_transicion_laboral_v1(11,w,c,d,NULL,3,'Cambio autorizado a solo comisión',com);n:=(r->>'id')::bigint;
+ IF NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.condiciones_laborales WHERE id_condicion=n AND esquema='SOLO_COMISION' AND id_horario IS NULL AND sueldo_mensual=0) OR EXISTS(SELECT 1 FROM sgi_asesores_privado.jornadas WHERE id_condicion=n) OR NOT EXISTS(SELECT 1 FROM public.rrhh_trabajadores WHERE id_trabajador=w AND id_tipo_vinculo_laboral=3 AND id_horario IS NULL) THEN RAISE EXCEPTION 'FAIL: obligación de jornada no retirada'; END IF;
+ INSERT INTO public.ven_contratos VALUES(161,161,d);
+ IF (sgi_asesores_privado.previsualizar(160,false)->>'totalComision')::numeric IS DISTINCT FROM 0::numeric OR (sgi_asesores_privado.previsualizar(161,false)->>'totalComision')::numeric IS DISTINCT FROM 300::numeric THEN RAISE EXCEPTION 'FAIL: reglas por fecha de firma'; END IF;
+ RAISE NOTICE 'RRHH 335: transición inversa, contrato nuevo y comisión por fecha de firma aprobados';
+END $$;

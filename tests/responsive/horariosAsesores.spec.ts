@@ -351,3 +351,32 @@ test('RRHH: sedes del personal, asignación fija y autorización MFA',async({pag
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
  expect(writes).toBe(0);
 });
+
+
+test('RRHH: transición a tiempo completo mediante MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.commercial_configure']}));});
+ const rows=[{idTrabajador:42,codigo:'QA-42',nombre:'Marketing de transición',cargo:'MARKETING',vinculo:'PLANILLA',idHorario:2,contratoVigente:true,otroTrabajador:true,historial:[{id:77,desde:'2020-01-01',modalidad:'SUELDO_FIJO',monto:1000,moneda:'PEN',idHorario:2,motivo:'Condición anterior',responsable:'Gerencia'}]}];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/trabajadores/contratos/resumen'),r=>r.fulfill({json:[]}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),r=>r.fulfill({json:rows}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones/transicion'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Transición',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await page.getByRole('button',{name:'Ver condición',exact:true}).click();
+ await page.getByRole('button',{name:'Cambiar vínculo o tipo de jornada',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Transición laboral desde hoy',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Nuevo vínculo laboral',{exact:true})).toHaveValue('1');
+ await expect(page.getByLabel('Vigente desde',{exact:true})).toBeDisabled();
+ await page.getByLabel('Tipo de horario',{exact:true}).selectOption('1');
+ await page.locator('#remuneracion-inicial').fill('2000.00');
+ await page.getByLabel('Entrada',{exact:true}).fill('08:00');
+ await page.getByLabel('Salida',{exact:true}).fill('17:00');
+ await page.getByLabel('Descanso (min)',{exact:true}).fill('60');
+ await page.getByLabel('Sustento de la condición',{exact:true}).fill('Cambio a tiempo completo autorizado en prueba');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:42,idCondicionEsperada:77,idTipoVinculoLaboral:1,idHorario:1,condicionEconomica:{modalidad:'SUELDO_FIJO',monto:'2000.00'}}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
