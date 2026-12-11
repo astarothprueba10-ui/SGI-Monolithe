@@ -3,6 +3,8 @@ package monolithe.auth_service.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import monolithe.auth_service.exception.CredentialMailException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +62,14 @@ class EmailServiceCredentialMailTest {
         assertTrue(normalizado.contains("nueva contraseña personal"));
         assertEquals(List.of(PORTAL_ADMIN), extraerEnlaces(html));
         assertFalse(html.contains("href=\"" + PORTAL_ADMIN + "?"));
+    }
+
+    @Test
+    void rechazaUrlInvalidaConErrorControladoDeCorreo() {
+        for (String url : List.of("portal-sin-esquema.vercel.app", "https://portal.example/?token=x", "https://mal formado")) {
+            ReflectionTestUtils.setField(service, "portalAdministrativoUrl", url);
+            assertThrows(CredentialMailException.class, () -> renderizar(new CredentialMailContext("DNI", "1", true, false)));
+        }
     }
 
     private String renderizar(CredentialMailContext contexto) {

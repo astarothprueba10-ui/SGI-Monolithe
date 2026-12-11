@@ -258,6 +258,7 @@ export function UsersAndRoles() {
           setRolesUser(null);
         }}
         onSuccess={recargarCatalogos}
+        onActivationPending={()=>setStatusFilter('TODOS')}
       />
 
       <CreateRoleModal

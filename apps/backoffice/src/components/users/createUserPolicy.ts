@@ -64,6 +64,10 @@ export function motivoNoElegiblePersona(persona: AvailablePerson): string | null
   return 'El documento o el estado de la persona no cumple los requisitos de acceso. Revise vigencia, formato y duplicados.';
 }
 
+export function personaTieneRelacionCuenta(persona: Pick<AvailablePerson,'relaciones'>): boolean {
+  return (persona.relaciones??[]).some(r=>r==='TRABAJADOR'||r==='CLIENTE');
+}
+
 export function personaElegibleParaSeleccion(
   persona: Pick<AvailablePerson, 'elegible' | 'relaciones'>
 ): boolean {

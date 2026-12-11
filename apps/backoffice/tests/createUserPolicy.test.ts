@@ -10,6 +10,7 @@ import {
   evaluarRolesIniciales,
   motivoNoElegiblePersona,
   personaElegibleParaSeleccion,
+  personaTieneRelacionCuenta,
   personasUnicasPorId,
   puedeAsignarRolesInternosProtegidos
 } from '../src/components/users/createUserPolicy.ts';
@@ -239,4 +240,11 @@ test('explica el inicio futuro sin permitir seleccionar ni activar al trabajador
  assert.match(motivoNoElegiblePersona(p)??'',/11\/12\/2026/);
  assert.equal(personaElegibleParaSeleccion(p),false);
  assert.match(motivoNoElegiblePersona({...p,contratoLaboral:{estado:'VENCIDO',fechaInicio:'2026-10-01',accesoLaboral:false}})??'',/vencido/);
+});
+
+test('oculta personas sin relación de cliente o trabajador, conserva bloqueos explicables',()=>{
+ assert.equal(personaTieneRelacionCuenta({relaciones:[]}),false);
+ assert.equal(personaTieneRelacionCuenta({relaciones:['TRABAJADOR']}),true);
+ assert.equal(personaTieneRelacionCuenta({relaciones:['CLIENTE']}),true);
+ assert.equal(personaElegibleParaSeleccion({relaciones:['TRABAJADOR'],elegible:false}),false);
 });
