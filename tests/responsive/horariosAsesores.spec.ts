@@ -212,3 +212,51 @@ test('dashboard RRHH: conserva información laboral y no solicita resultados com
  await expect(page.getByText('No se pudo consultar esta sección. Intenta actualizar.')).toHaveCount(0);
  expect(commercialRequests).toBe(0);
 });
+
+
+test('RRHH: regularización económica, filtros, historial y confirmación MFA sin guardar datos reales',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','hr.edit','advisors.labor_configure','advisors.conditions_view']}));
+ });
+ const rows=[
+  {idTrabajador:21,codigo:'QA-21',nombre:'Márketing de prueba',cargo:'MARKETING',vinculo:'PLANILLA',idHorario:null,contratoVigente:true,otroTrabajador:true,historial:[]},
+  {idTrabajador:22,codigo:'QA-22',nombre:'Asesor histórico',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[{id:90,desde:'2020-01-01',modalidad:'GENERAL',monto:1500,moneda:'PEN',idHorario:1,motivo:'Condición histórica de prueba',responsable:'Gerencia de prueba'}]}
+ ];
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(url=>url.pathname.endsWith('/trabajadores/contratos/resumen'),route=>route.fulfill({json:[]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),route=>{
+  if(route.request().method()!=='GET'){writes++;return route.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});}
+  return route.fulfill({json:rows});
+ });
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),route=>{
+  payloads.push(route.request().postDataJSON());
+  return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Remuneraciones',expiraEn:300,reenviarEn:60}});
+ });
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await expect(page.getByRole('heading',{name:'Remuneraciones del personal',exact:true})).toBeVisible();
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Ver condición',exact:true}).click();
+ await expect(page.getByText('Condición histórica de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByText(/La condición comercial histórica se conserva/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Confirmar con MFA',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.getByLabel('Estado económico',{exact:true}).selectOption('PENDIENTES');
+ await expect(page.getByText('Asesor histórico',{exact:true})).toHaveCount(0);
+ await page.getByLabel('Buscar trabajador',{exact:true}).fill('marketing');
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Regularizar',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Registrar condición inicial',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Vigente desde',{exact:true})).toBeDisabled();
+ await page.getByLabel('Tipo de horario',{exact:true}).selectOption('1');
+ await expect(page.locator('#remuneracion-inicial')).toHaveValue('');
+ await page.locator('#remuneracion-inicial').fill('1600.00');
+ await page.getByLabel('Entrada',{exact:true}).fill('08:00');
+ await page.getByLabel('Salida',{exact:true}).fill('12:00');
+ await page.getByLabel('Sustento de la condición',{exact:true}).fill('Condición económica de prueba automatizada');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:21,idCondicionEsperada:null,idHorario:1,condicionEconomica:{modalidad:'SUELDO_FIJO',monto:'1600.00',jornada:{minutos:[240,240,240,240,240,0,0],entradas:[480,480,480,480,480,-1,-1],salidas:[720,720,720,720,720,-1,-1],pausas:[0,0,0,0,0,0,0],divisor:30}}}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
