@@ -23,9 +23,10 @@ public class IncidenciasController {
  private final JsonMapper mapper;
  private final CommercialMfaClient mfa;
  public record Politica(@NotNull LocalDate desde,@NotNull @Min(0) @Max(120) Integer tolerancia,@NotNull @Min(1) @Max(30) Integer plazo,@NotBlank @Size(min=20,max=500) String motivo){}
+ public record PoliticaEconomica(@NotNull LocalDate desde,@NotNull @Min(0) @Max(120) Integer tolerancia,@NotNull @Min(1) @Max(30) Integer plazo,@NotNull Boolean descuentoTardanza,@NotNull @Min(0) @Max(100) Integer porcentajeTardanza,@NotBlank @Size(min=20,max=500) String motivo){}
  public record Decision(@NotNull @Positive Long idAsesor,@NotNull LocalDate fecha,@NotNull @Min(0) Integer version,@NotBlank @Pattern(regexp="SIN_AJUSTE|FALTA_INJUSTIFICADA") String decision,@NotBlank @Size(min=20,max=500) String motivo){}
  public record Solicitud(@Positive Long idAsesor,@NotNull LocalDate fecha,@NotBlank @Size(max=40) String tipo,@NotBlank @Size(min=10,max=500) String motivo){}
- public record DecisionTrabajador(@NotNull @Positive Long idTrabajador,@NotNull LocalDate fecha,@NotNull @Min(0) Integer version,@NotBlank @Pattern(regexp="SIN_AJUSTE|FALTA_INJUSTIFICADA") String decision,@NotBlank @Size(min=20,max=500) String motivo){}
+ public record DecisionTrabajador(@NotNull @Positive Long idTrabajador,@NotNull LocalDate fecha,@NotNull @Min(0) Integer version,@NotBlank @Pattern(regexp="SIN_AJUSTE|FALTA_INJUSTIFICADA|DESCUENTO_TARDANZA") String decision,@NotBlank @Size(min=20,max=500) String motivo){}
  public record SolicitudTrabajador(@Positive Long idTrabajador,@NotNull LocalDate fecha,@NotBlank @Size(max=40) String tipo,@NotBlank @Size(min=10,max=500) String motivo){}
  @GetMapping("/rrhh")
  @PreAuthorize("hasAuthority('advisors.labor_configure') and (hasAuthority('ROLE_RRHH') or hasAuthority('ROLE_GERENCIA'))")
@@ -54,6 +55,9 @@ public class IncidenciasController {
  @PostMapping("/politica")
  @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('advisors.commercial_configure')")
  public ResponseEntity<JsonNode> politica(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Politica r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){mfa.exigir(jwt,0,"ASESOR_INCIDENCIA_POLITICA",r,token);return sql("SELECT public.sp_asesores_incidencia_politica_v1(?::bigint,?::date,?::integer,?::integer,?::text)::text",AsesoresFundamentosController.actor(jwt),r.desde(),r.tolerancia(),r.plazo(),r.motivo());}
+ @PostMapping("/politica/economica")
+ @PreAuthorize("hasAuthority('ROLE_GERENCIA') and hasAuthority('advisors.commercial_configure')")
+ public ResponseEntity<JsonNode> politicaEconomica(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody PoliticaEconomica r,@RequestHeader(value="X-Commercial-Approval",required=false) String token){mfa.exigir(jwt,0,"ASESOR_INCIDENCIA_POLITICA",r,token);return sql("SELECT public.sp_rrhh_politica_tardanza_v1(?::bigint,?::date,?::integer,?::integer,?::boolean,?::integer,?::text)::text",AsesoresFundamentosController.actor(jwt),r.desde(),r.tolerancia(),r.plazo(),r.descuentoTardanza(),r.porcentajeTardanza(),r.motivo());}
  @PostMapping("/solicitar")
  @PreAuthorize("hasAuthority('advisors.labor_configure')")
  public ResponseEntity<JsonNode> solicitar(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Solicitud r){if(r.idAsesor()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccione asesor.");return solicitud(jwt,r,false);}
