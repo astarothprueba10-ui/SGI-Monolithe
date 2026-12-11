@@ -13,3 +13,6 @@ Migración 324, reservada tras las migraciones 318–323 de la rama CMS.
 
 - Los JWT y refresh tokens consultan la fecha de inicio de la cadena contractual continua, además de la versión de sesión. El trigger de asignaciones CRM impide nuevas asignaciones a asesores con contrato vencido sin eliminar las anteriores.
 - El alta requiere migración y Backoffice compatibles; los tres servicios Java que validan JWT deben actualizarse después de instalar la función sobrecargada de tres parámetros. La migración conserva la función de dos parámetros para compatibilidad de despliegue.
+
+## Cierre de regularización (325)
+La migración exige que todos los trabajadores tengan historial y vigencia obligatoria; aborta si queda alguno pendiente. Se preserva el historial. La columna anterior queda restringida a true por compatibilidad. Nuevos periodos deben iniciar hoy o después (America/Lima), sin solaparse. El vencimiento tampoco puede ser pasado. La interfaz confirma con una única acción principal en el pie, muestra el toast y cierra al guardar. No se alteran permisos.

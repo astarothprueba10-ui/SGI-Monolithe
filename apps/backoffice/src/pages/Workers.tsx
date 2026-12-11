@@ -340,7 +340,7 @@ export function Workers() {
             ))}
           </div>
 
-          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{label:'Contratos vigentes',states:['VIGENTE','INDETERMINADO']},{label:'Por vencer (30 días)',states:['POR_VENCER']},{label:'Vencidos',states:['VENCIDO','SIN_CONTRATO']},{label:'Pendientes de regularización',states:['PENDIENTE_REGULARIZACION']}]).map(item=><Card key={item.label} className="p-4"><p className="text-xs text-brand-500">{item.label}</p><p className="mt-1 text-xl font-semibold text-brand-900">{contracts?contracts.filter(c=>item.states.includes(c.estado)).length:'—'}</p></Card>)}</div>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([{label:'Contratos vigentes',states:['VIGENTE','INDETERMINADO']},{label:'Por vencer (30 días)',states:['POR_VENCER']},{label:'Vencidos',states:['VENCIDO','SIN_CONTRATO','PENDIENTE_REGULARIZACION']},{label:'Pendientes de inicio',states:['PENDIENTE_INICIO']}]).map(item=><Card key={item.label} className="p-4"><p className="text-xs text-brand-500">{item.label}</p><p className="mt-1 text-xl font-semibold text-brand-900">{contracts?contracts.filter(c=>item.states.includes(c.estado)).length:'—'}</p></Card>)}</div>
           {contractError&&<p className="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Vigencia contractual no disponible: {contractError}</p>}
           {errorMetricas ? (
             <p className="mb-4 text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-1.5">

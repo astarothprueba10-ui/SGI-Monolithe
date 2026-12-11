@@ -389,7 +389,7 @@ export function NewWorkerModal({
     }
 
     if(!contract.modalidad){toast.error('Selecciona la modalidad contractual.');return;}
-    const contractError=validateContract({modalidad:contract.modalidad,fechaInicio:form.fechaIngreso,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},form.fechaIngreso);
+    const contractError=validateContract({modalidad:contract.modalidad,fechaInicio:form.fechaIngreso,fechaFin:contractEnd(contract,form.fechaIngreso),motivo:contract.motivo.trim()||'Contratación inicial'},form.fechaIngreso,getPeruTodayDateString());
     if(contractError){toast.error(contractError);return;}
     setSubmitting(true);
     try {
@@ -990,7 +990,7 @@ export function NewWorkerModal({
                 <FieldError mensaje={errores.fechaIngreso} />
               </div>
 
-              <div className="sm:col-span-2"><ContractFields value={contract} onChange={setContract} start={form.fechaIngreso} busy={submitting} initial/></div>
+              <div className="sm:col-span-2"><ContractFields value={contract} onChange={setContract} start={form.fechaIngreso} today={hoy} busy={submitting} initial/></div>
               {/* Observaciones — 2 columnas */}
               <div className="sm:col-span-2">
                 <FieldLabel htmlFor="observaciones">Observaciones</FieldLabel>

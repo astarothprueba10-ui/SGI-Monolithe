@@ -40,6 +40,7 @@ public class ContratoLaboralController {
     if(m.contains("CONTRATO_DENEGADO"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"No tienes autorización para gestionar este contrato.");
     if(m.contains("CONTRATO_NO_ENCONTRADO"))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Trabajador no encontrado.");
     if(m.contains("CONTRATO_SOLAPADO"))throw new ResponseStatusException(HttpStatus.CONFLICT,"El nuevo periodo se superpone o es anterior a un contrato registrado.");
+    if(m.contains("CONTRATO_FECHA_PASADA"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Las fechas del nuevo contrato no pueden ser anteriores a hoy (hora de Perú).");
     if(m.contains("CONTRATO_DATOS_INVALIDOS"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revisa la modalidad, fechas, motivo y estado laboral.");
    }
    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se pudo gestionar la vigencia contractual.");

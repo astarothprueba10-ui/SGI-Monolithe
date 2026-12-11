@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'database/migrations/324_rrhh_vigencia_contractual_v1.sql'
+      - 'database/migrations/325_rrhh_cierre_regularizacion.sql'
+      - 'database/tests/rrhh_cierre_regularizacion_test.sql'
+      - 'database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql'
       - 'database/tests/rrhh_vigencia_contractual_pg_test.sql'
       - 'database/tests/fixtures/rrhh_vigencia_contractual_fixture.sql'
       - 'apps/backoffice/src/components/Workers/**'
@@ -39,6 +42,9 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f database/tests/fixtures/rrhh_vigencia_contractual_fixture.sql
       - run: psql -v ON_ERROR_STOP=1 -f database/migrations/324_rrhh_vigencia_contractual_v1.sql
       - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_vigencia_contractual_pg_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/fixtures/rrhh_cierre_regularizacion_fixture.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/migrations/325_rrhh_cierre_regularizacion.sql
+      - run: psql -v ON_ERROR_STOP=1 -f database/tests/rrhh_cierre_regularizacion_test.sql
   frontend-contract-policy:
     runs-on: ubuntu-latest
     steps:
