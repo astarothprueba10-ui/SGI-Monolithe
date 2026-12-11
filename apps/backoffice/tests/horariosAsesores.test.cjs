@@ -55,3 +55,11 @@ test('recupera horario global por modalidad y protege referencias individuales o
  assert.equal(referenciasGlobales([a,{...a,jornadas:[{...j,id:4}]}],'','2026-12-09').length,1);
  assert.equal(referenciasGlobales([a],'','2026-11-30')[0].id,1); // próxima jornada ya guardada
 });
+
+
+test('Horarios y asistencia exige Gerencia o RRHH y permiso laboral',()=>{
+ const {puedeGestionarHorarios}=require('../src/utils/asistenciaNavigation.ts');
+ for(const rol of ['Gerencia','RRHH']){assert.equal(puedeGestionarHorarios([rol],true),true);assert.equal(puedeGestionarHorarios([rol],false),false);}
+ for(const rol of ['Administrador','Finanzas','Asesor','Marketing','Supervisor comercial'])assert.equal(puedeGestionarHorarios([rol],true),false);
+ assert.equal(puedeGestionarHorarios(['Asesor','RRHH'],true),true);
+});
