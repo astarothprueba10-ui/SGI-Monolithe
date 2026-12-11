@@ -320,3 +320,34 @@ test('RRHH: liquidación general con revisión MFA y sin aprobación financiera'
  expect(writes).toBe(0);
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
 });
+
+
+test('RRHH: sedes del personal, asignación fija y autorización MFA',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.labor_configure','advisors.commercial_configure','hr.view']}));});
+ const datos={sedes:[{id:1,nombre:'Oficina principal QA',activa:true},{id:2,nombre:'Sucursal QA',activa:true},{id:3,nombre:'Sede inactiva QA',activa:false}],trabajadores:[
+ {id:42,nombre:'Márketing de prueba',codigo:'QA-42',editable:true,comercial:false,propio:false,version:null,modo:'TODAS',sedes:[],historial:[]},
+ {id:43,nombre:'Asesor de prueba',codigo:'QA-43',editable:false,comercial:true,propio:false,version:null,modo:'TODAS',sedes:[],historial:[]}
+ ]};
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/marcaciones/rrhh-sedes'),r=>{
+  if(r.request().method()!=='GET'){writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})}
+  return r.fulfill({json:datos});
+ });
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Sedes',expiraEn:300,reenviarEn:60}})});
+ await page.goto(origins.backoffice+'/control-asistencia?tab=sedes');
+ await expect(page.getByRole('heading',{name:'Sedes autorizadas del personal',exact:true})).toBeVisible();
+ await page.getByPlaceholder('Nombre o código',{exact:true}).fill('marketing');
+ await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
+ await expect(page.getByText('Asesor de prueba',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Configurar sedes',exact:true}).click();
+ await page.getByLabel('Modalidad de sede',{exact:true}).selectOption('FIJA');
+ await expect(page.getByLabel('Sede inactiva QA',{exact:true})).toHaveCount(0);
+ await page.getByRole('radio',{name:'Oficina principal QA',exact:true}).check();
+ await page.getByLabel('Sustento de la asignación',{exact:true}).fill('Asignación autorizada de prueba automatizada');
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_SEDE',datos:{operacion:'SEDES_ASIGNAR',idTrabajador:42,versionEsperada:null,modo:'FIJA',sedes:[1]}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});

@@ -23,6 +23,11 @@ BEGIN
  PERFORM public.sp_rrhh_sedes_asignar_v1(11,w,v2,'TODAS',ARRAY[]::bigint[],'Apertura de sedes autorizada');
  IF (SELECT count(*) FROM sgi_asesores_privado.trabajador_sedes_versiones WHERE id_trabajador=w)<>3 THEN RAISE EXCEPTION 'FAIL: historial'; END IF;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.sp_rrhh_sedes_listar_v1(11)->'trabajadores')x WHERE (x->>'id')::bigint=w AND jsonb_array_length(x->'historial')=3) THEN RAISE EXCEPTION 'FAIL: historial visible'; END IF;
+ -- Las restricciones comerciales anteriores no se amplían al generalizar el QR.
+ INSERT INTO sgi_asesores_privado.asesor_sedes_asistencia(id_asesor,modo,sedes,actor,motivo) VALUES(4,'FIJA',ARRAY[a],1,'Restricción comercial de prueba');
+ IF sgi_asesores_privado.sede_trabajador_permitida((SELECT id_trabajador FROM public.rrhh_trabajadores WHERE id_persona=4),4,b) THEN RAISE EXCEPTION 'FAIL: restricción comercial perdida'; END IF;
+ UPDATE sgi_asesores_privado.sedes_asistencia SET activa=false WHERE id=b;
+ BEGIN PERFORM public.sp_rrhh_sedes_asignar_v1(11,w,(SELECT max(id) FROM sgi_asesores_privado.trabajador_sedes_versiones WHERE id_trabajador=w),'FIJA',ARRAY[b],'Sede inactiva de prueba'); RAISE EXCEPTION 'FAIL: sede inactiva'; EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'ASESOR_CONFLICTO%' THEN RAISE; END IF; END;
  IF has_table_privilege('authenticated','sgi_asesores_privado.trabajador_sedes_versiones','SELECT') OR has_function_privilege('anon','public.sp_rrhh_sedes_asignar_v1(bigint,bigint,bigint,text,bigint[],text)','EXECUTE') THEN RAISE EXCEPTION 'FAIL: acceso público'; END IF;
  RAISE NOTICE 'RRHH 334: permisos, sedes fijas y múltiples, QR, versiones e historial aprobados';
 END $$;
