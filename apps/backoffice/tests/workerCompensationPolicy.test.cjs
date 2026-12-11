@@ -20,3 +20,18 @@ test('honorarios y errores de jornada',()=>{
  assert.ok(prepararCondicion({...base,dias:Array(7).fill(true)},false,false,'1').error);
  assert.ok(prepararCondicion({...base,salida:'07:00'},false,false,'1').error);
 });
+
+test('regularización 08:30 AM a 05:30 PM: 8 horas diarias, 40 semanales',()=>{
+ const {desde12}=require('../src/utils/horarioAsesores.ts');
+ const entrada=desde12({hora:'8',minuto:'30',periodo:'AM'});
+ const salida=desde12({hora:'5',minuto:'30',periodo:'PM'});
+ const r=prepararCondicion({...base,entrada,salida},false,false,'1');
+ assert.equal(entrada,'08:30');
+ assert.equal(salida,'17:30');
+ assert.deepEqual(r.payload.jornada.entradas,[510,510,510,510,510,-1,-1]);
+ assert.deepEqual(r.payload.jornada.salidas,[1050,1050,1050,1050,1050,-1,-1]);
+ assert.equal(r.payload.jornada.minutos.reduce((a,b)=>a+b,0),2400);
+ assert.ok(prepararCondicion({...base,entrada,salida:desde12({hora:'5',minuto:'30',periodo:'AM'})},false,false,'1').error);
+ assert.equal(desde12({hora:'12',minuto:'00',periodo:'AM'}),'00:00');
+ assert.equal(desde12({hora:'12',minuto:'00',periodo:'PM'}),'12:00');
+});
