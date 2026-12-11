@@ -103,25 +103,32 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });
 
-test('condiciones económicas: búsqueda dinámica, acentos, tipo, paginación y selección',async({page})=>{
+test('condiciones económicas: ruta central, expediente único e historial comercial sin trabajador activo',async({page})=>{
  await prepareContext(page.context(),'backoffice');
- await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
  const asesores=Array.from({length:8},(_,i)=>({id:i+1,codigo:'ASE-00'+(i+1),nombre:i===7?'María Fernández':'Asesor prueba '+(i+1),tipo:i===7?'EXTERNO':'INTERNO',operativo:true,externoRegistrado:i===7,horarioActual:null,laborales:[],comerciales:[]}));
- await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:false,politicas:[],horarios:[],monedas:[],asesores}}));
+ const rows=[{idTrabajador:20,idAsesor:1,tipoAsesor:'INTERNO',codigo:'QA-20',nombre:'Asesor prueba 1',cargo:'ASESOR_INMOBILIARIO',vinculo:'PLANILLA',idHorario:1,contratoVigente:true,otroTrabajador:true,historial:[{id:1,desde:'2020-01-01',modalidad:'SUELDO_FIJO',monto:1300,moneda:'PEN',idHorario:1,motivo:'Condición única de prueba',responsable:'Gerencia'}]}];
+ await page.route(url=>url.pathname.endsWith('/trabajadores/contratos/resumen'),route=>route.fulfill({json:[]}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),route=>route.fulfill({json:rows}));
+ await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:true,politicas:[],horarios:[],monedas:[],asesores}}));
  await page.goto(origins.backoffice+'/asesores?tab=condiciones');
- await expect(page.getByText('8 de 8 asesores',{exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:/María Fernández/})).toHaveCount(0);
+ await expect(page).toHaveURL(/trabajadores\?tab=remuneraciones/);
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
+ await expect(page.getByText('Asesor prueba 1',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('7 de 7 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
  await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('maria fernandez');
- await expect(page.getByText('1 de 8 asesores',{exact:true})).toBeVisible();
+ await expect(page.getByText('1 de 7 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:/María Fernández/}).click();
- await expect(page.getByRole('heading',{name:'María Fernández',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nueva versión de comisión externa',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
- await page.getByLabel('Tipo de asesor',{exact:true}).selectOption('EXTERNO');
- await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
- await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('no existe');
- await expect(page.getByText('No se encontraron asesores que coincidan con los filtros.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/ASE-002/}).click();
+ await expect(page.getByText(/Historial de solo lectura/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Nueva condición económica',exact:true})).toHaveCount(0);
+ await page.goto(origins.backoffice+'/asesores?tab=incidencias');
+ await expect(page).toHaveURL(/trabajadores\?tab=incidencias/);
+ await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
 });
 test('anulaciones: comisión pagada conservada, historial y conciliación sin recuperación ordinaria',async({page})=>{
  await prepareContext(page.context(),'backoffice');
@@ -234,7 +241,7 @@ test('RRHH: regularización económica, filtros, historial y confirmación MFA s
   return route.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Remuneraciones',expiraEn:300,reenviarEn:60}});
  });
  await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
- await expect(page.getByRole('heading',{name:'Remuneraciones del personal',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
  await expect(page.getByText('Márketing de prueba',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Ver condición',exact:true}).click();
  await expect(page.getByText('Condición histórica de prueba',{exact:true})).toBeVisible();
@@ -281,7 +288,7 @@ test('RRHH: incidencias de trabajador no asesor y evaluación con MFA sin escrit
  await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh'),r=>r.fulfill({json:datos}));
  await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh/decidir'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});});
  await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Incidencias',expiraEn:300,reenviarEn:60}});});
- await page.goto(origins.backoffice+'/control-asistencia?tab=incidencias');
+ await page.goto(origins.backoffice+'/trabajadores?tab=incidencias');
  await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
  await expect(page.getByText('Marketing de prueba · '+dia,{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Evaluar incidencia',exact:true}).click();
@@ -417,4 +424,20 @@ test('RRHH: corrección inicial a asesor externo sin sueldo ni jornada y con MFA
  expect(payloads[0]).toMatchObject({accion:'ASESOR_LABORAL',datos:{idTrabajador:42,idAsesor:13,tasaContado:3,tasaFinanciada:2,contratoConfirmado:true}});
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
  expect(writes).toBe(0);
+});
+
+test('Mi asistencia: marcación e incidencias propias en dos columnas y apiladas en móvil',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));});
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,entradaProgramada:510,salidaProgramada:1050,pausaProgramada:60,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.setViewportSize({width:1600,height:950});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ const izquierda=page.getByRole('region',{name:'Marcación de asistencia'}),derecha=page.getByRole('region',{name:'Mis incidencias',exact:true});
+ await expect(izquierda).toBeVisible();await expect(derecha).toBeVisible();
+ const a=await izquierda.boundingBox(),b=await derecha.boundingBox();expect(a&&b&&b.x>a.x&&Math.abs(a.y-b.y)<5).toBeTruthy();
+ await page.setViewportSize({width:390,height:844});
+ await expect(derecha).toBeVisible();
+ const c=await izquierda.boundingBox(),d=await derecha.boundingBox();expect(c&&d&&d.y>=c.y+c.height-1).toBeTruthy();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 });
