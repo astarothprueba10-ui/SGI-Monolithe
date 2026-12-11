@@ -260,3 +260,29 @@ test('RRHH: regularización económica, filtros, historial y confirmación MFA s
  await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
  expect(writes).toBe(0);
 });
+
+
+test('RRHH: incidencias de trabajador no asesor y evaluación con MFA sin escritura real',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'RRHH de prueba',iniciales:'RH',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.view','advisors.view','advisors.labor_configure']}));
+ });
+ const dia='2026-01-02';
+ const datos={politicas:[],trabajadores:[{id:42,nombre:'Marketing de prueba'}],items:[{id:7,idTrabajador:42,fecha:dia,tipo:'PERMISO',solicitud:'Solicitud de prueba',version:1,estado:'PENDIENTE',decision:null,sustento:null,datos:{politica:1,minutos:240,alertas:['INASISTENCIA'],tardanza:0,anticipada:0,adicional:0,estadoOficial:null,entrada:null,salida:null}}]};
+ const payloads:unknown[]=[];let writes=0;
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh'),r=>r.fulfill({json:datos}));
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/incidencias/rrhh/decidir'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en la prueba'}});});
+ await page.route(u=>u.pathname.endsWith('/crm/asesores-fundamentos/mfa/iniciar'),r=>{payloads.push(r.request().postDataJSON());return r.fulfill({json:{challengeId:'00000000-0000-4000-8000-000000000001',correo:'prueba@example.com',proyectoNombre:'Incidencias',expiraEn:300,reenviarEn:60}});});
+ await page.goto(origins.backoffice+'/control-asistencia?tab=incidencias');
+ await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
+ await expect(page.getByText('Marketing de prueba · '+dia,{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Evaluar incidencia',exact:true}).click();
+ await page.getByLabel('Decisión de incidencia',{exact:true}).selectOption('SIN_AJUSTE');
+ await page.getByLabel('Sustento',{exact:true}).fill('Justificación revisada en prueba automatizada');
+ await page.getByRole('checkbox',{name:'Confirmo que revisé el sustento y las consecuencias de esta decisión.'}).check();
+ await page.getByRole('button',{name:'Confirmar con MFA',exact:true}).click();
+ await expect.poll(()=>payloads.length).toBe(1);
+ expect(payloads[0]).toMatchObject({accion:'ASESOR_INCIDENCIA_DECIDIR',datos:{idTrabajador:42,fecha:dia,version:1,decision:'SIN_AJUSTE'}});
+ await expect(page.getByRole('heading',{name:'Confirmación de seguridad'})).toBeVisible();
+ expect(writes).toBe(0);
+});
