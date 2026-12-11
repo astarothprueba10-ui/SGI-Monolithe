@@ -35,3 +35,11 @@ test('regularización 08:30 AM a 05:30 PM: 8 horas diarias, 40 semanales',()=>{
  assert.equal(desde12({hora:'12',minuto:'00',periodo:'AM'}),'00:00');
  assert.equal(desde12({hora:'12',minuto:'00',periodo:'PM'}),'12:00');
 });
+
+test('asesor en planilla con sueldo y comisión conserva jornada e importe',()=>{
+ const r=prepararCondicion({...base,modalidad:'SUELDO_COMISION'},true,false,'1');
+ assert.equal(r.payload.modalidad,'SUELDO_COMISION');
+ assert.equal(r.payload.monto,1800);
+ assert.equal(r.payload.jornada.minutos[0],480);
+ assert.ok(prepararCondicion({...base,modalidad:'SUELDO_COMISION'},true,true,'1').error);
+});

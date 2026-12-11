@@ -79,5 +79,7 @@ parts = [
     function(290, "sgi_asesores_privado.bono_resultado"),
     source(344),
     (ROOT / "tests/rrhh_cierre_integral_cases.sql").read_text(),
+    source(345),
+    (ROOT / "tests/rrhh_modalidad_mixta_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)

@@ -8,7 +8,7 @@ import {useAuth} from '../../contexts/AuthContext';
 import {coreApi} from '../../lib/apiClient';
 import {commercialMutation} from '../../services/commercialMfaService';
 
-export type VersionEconomica={id:number;desde:string|null;hasta?:string|null;motivo:string;actor:number|null;actorNombre?:string|null;usarGeneral?:boolean;esquema?:'GENERAL'|'PERSONALIZADA'|'SUELDO_FIJO'|'SOLO_COMISION'|'HONORARIOS_FIJOS';tasaContado?:number|null;tasaFinanciada?:number|null;sueldo?:number;moneda?:string;horario?:string;idMoneda?:number;idHorario?:number;creadoEn:string};
+export type VersionEconomica={id:number;desde:string|null;hasta?:string|null;motivo:string;actor:number|null;actorNombre?:string|null;usarGeneral?:boolean;esquema?:'GENERAL'|'PERSONALIZADA'|'SUELDO_FIJO'|'SUELDO_COMISION'|'SOLO_COMISION'|'HONORARIOS_FIJOS';tasaContado?:number|null;tasaFinanciada?:number|null;sueldo?:number;moneda?:string;horario?:string;idMoneda?:number;idHorario?:number;creadoEn:string};
 type Asesor={id:number;codigo:string;nombre:string;tipo:'INTERNO'|'EXTERNO';operativo:boolean;externoRegistrado:boolean;horarioActual:number|null;idTrabajador?:number|null;personalizadas?:VersionEconomica[];laborales:VersionEconomica[];comerciales:VersionEconomica[]};
 type Opcion={id:number;nombre:string};
 export type DatosEconomicosComerciales={motorHabilitado:boolean;politicas:VersionEconomica[];horarios:Opcion[];monedas:Opcion[];asesores:Asesor[]};
@@ -18,8 +18,8 @@ const hoy=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'num
 const campo='mt-1 block w-full rounded-lg border border-brand-200 bg-white px-3 py-2 text-sm text-brand-900';
 const vigenteEn=(items:VersionEconomica[]|undefined,d:string)=>items?.find(v=>v.desde&&v.desde<=d);
 const siguienteDia=(d:string)=>new Date(Date.parse(d+'T12:00:00Z')+86400000).toISOString().slice(0,10);
-const admiteComision=(v?:VersionEconomica)=>!!v?.esquema&&['SOLO_COMISION','GENERAL','PERSONALIZADA'].includes(v.esquema);
-const etiquetaLaboral=(v?:VersionEconomica)=>!v?'Sin condición vigente':v.esquema==='SOLO_COMISION'?'Solo comisión':v.esquema==='HONORARIOS_FIJOS'?'Honorarios fijos':v.esquema==='SUELDO_FIJO'?'Sueldo fijo':v.esquema==='PERSONALIZADA'?'Sueldo + comisión personalizada histórica':'Sueldo + comisión general';
+const admiteComision=(v?:VersionEconomica)=>!!v?.esquema&&['SOLO_COMISION','SUELDO_COMISION','GENERAL','PERSONALIZADA'].includes(v.esquema);
+const etiquetaLaboral=(v?:VersionEconomica)=>!v?'Sin condición vigente':v.esquema==='SOLO_COMISION'?'Solo comisión':v.esquema==='HONORARIOS_FIJOS'?'Honorarios fijos':v.esquema==='SUELDO_FIJO'?'Sueldo fijo':v.esquema==='SUELDO_COMISION'?'Sueldo + comisión':v.esquema==='PERSONALIZADA'?'Sueldo + comisión personalizada histórica':'Sueldo + comisión general';
 function regla(a:Asesor,politica?:VersionEconomica){
  const laboral=vigenteEn(a.laborales,hoy()),personal=vigenteEn(a.personalizadas,hoy());
  if(a.tipo==='EXTERNO')return {laboral,tasas:vigenteEn(a.comerciales,hoy()),origen:'Tasa externa'};
