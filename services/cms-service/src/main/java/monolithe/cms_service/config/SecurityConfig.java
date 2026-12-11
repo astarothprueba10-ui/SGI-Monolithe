@@ -113,6 +113,10 @@ public class SecurityConfig {
                         .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit")))
                         .requestMatchers(HttpMethod.POST, "/api/cms/proyectos/{id}/presentacion/publicar")
                         .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
+                        .requestMatchers(HttpMethod.PATCH, "/api/cms/proyectos/{proyecto}/imagenes/{imagen}")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
+                        .requestMatchers(HttpMethod.POST, "/api/cms/proyectos/{proyecto}/imagenes/{imagen}/restaurar")
+                        .access(AuthorizationManagers.allOf(AuthorityAuthorizationManager.hasAuthority("web_content.view"),AuthorityAuthorizationManager.hasAuthority("web_content.edit"),AuthorityAuthorizationManager.hasAuthority("web_content.publish")))
                         .requestMatchers(HttpMethod.GET, "/api/cms/**")
                         .hasAuthority("web_content.view")
 

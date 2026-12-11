@@ -50,6 +50,28 @@ public class ProyectoImagenController {
           return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("id",id));
        }catch(DataAccessException e){throw traducir(e);}
     }
+    @GetMapping("/api/public/proyectos/{proyecto}/galeria-estado")
+    public ResponseEntity<String> estadoGaleria(@PathVariable Long proyecto){
+       String json=jdbc.queryForObject("SELECT "+SCHEMA+"estado_galeria(?)::text",String.class,proyecto);
+       return json==null?ResponseEntity.notFound().build():ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON).body(json);
+    }
+    @GetMapping("/api/cms/proyectos/{proyecto}/imagenes-historial")
+    public ResponseEntity<String> versiones(@PathVariable Long proyecto,@RequestParam(defaultValue="0") int offset,JwtAuthenticationToken jwt){
+       try{return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON).body(jdbc.queryForObject("SELECT "+SCHEMA+"versiones_imagen(?,?,?)::text",String.class,actor(jwt),proyecto,offset));}catch(DataAccessException e){throw traducir(e);}
+    }
+    @PatchMapping(value="/api/cms/proyectos/{proyecto}/imagenes/{imagen}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String,Boolean>> editar(@PathVariable Long proyecto,@PathVariable Long imagen,@RequestParam Long revision,@RequestParam String categoria,@RequestParam String titulo,@RequestParam(defaultValue="") String detalle,@RequestParam String tipo,@RequestParam Integer orden,@RequestPart(value="archivo",required=false) MultipartFile archivo,JwtAuthenticationToken jwt){
+       if(!java.util.Set.of("GALERIA","AREA").contains(categoria)||!java.util.Set.of("FOTO","RENDER").contains(tipo)||titulo.isBlank()||titulo.length()>120||detalle.length()>240||orden<1||orden>1000)throw new IllegalArgumentException("Revisa los datos de la imagen");
+       byte[] bytes=null;
+       if(archivo!=null&&!archivo.isEmpty()){if(!java.util.Set.of("image/jpeg","image/png").contains(archivo.getContentType()))throw new IllegalArgumentException("Selecciona JPG o PNG");bytes=normalizar(validador.validar(archivo).bytes());}
+       try{Boolean ok=jdbc.queryForObject("SELECT "+SCHEMA+"editar_imagen(?,?,?,?,?,?,?,?,?,CAST(? AS bytea))",Boolean.class,actor(jwt),proyecto,imagen,revision,categoria,titulo.trim(),detalle.trim(),tipo,orden,bytes);return ResponseEntity.ok(Map.of("actualizado",Boolean.TRUE.equals(ok)));}catch(DataAccessException e){throw traducir(e);}
+    }
+    public record Restore(Long revision,Long revisionActual){}
+    @PostMapping("/api/cms/proyectos/{proyecto}/imagenes/{imagen}/restaurar")
+    public ResponseEntity<Map<String,Boolean>> restaurar(@PathVariable Long proyecto,@PathVariable Long imagen,@RequestBody Restore r,JwtAuthenticationToken jwt){
+       if(r.revision()==null||r.revisionActual()==null)throw new IllegalArgumentException("Revisiones obligatorias");
+       try{Boolean ok=jdbc.queryForObject("SELECT "+SCHEMA+"restaurar_imagen(?,?,?,?,?)",Boolean.class,actor(jwt),proyecto,imagen,r.revision(),r.revisionActual());return ResponseEntity.ok(Map.of("restaurado",Boolean.TRUE.equals(ok)));}catch(DataAccessException e){throw traducir(e);}
+    }
     @DeleteMapping("/api/cms/proyectos/{proyecto}/imagenes/{imagen}")
     public ResponseEntity<Map<String,Boolean>> quitar(@PathVariable Long proyecto,@PathVariable Long imagen,JwtAuthenticationToken jwt){
        try{
@@ -92,6 +114,7 @@ public class ProyectoImagenController {
        String m=e.getMostSpecificCause().getMessage();
        if(m!=null&&m.contains("CMS_MEDIA_DENEGADO"))return new ResponseStatusException(HttpStatus.FORBIDDEN);
        if(m!=null&&m.contains("CMS_MEDIA_PROYECTO"))return new ResponseStatusException(HttpStatus.NOT_FOUND);
+       if(m!=null&&m.contains("CMS_MEDIA_CONFLICTO"))return new ResponseStatusException(HttpStatus.CONFLICT,"La imagen cambió. Recarga la galería.");
        if(m!=null&&m.contains("CMS_MEDIA_LIMITE"))return new ResponseStatusException(HttpStatus.CONFLICT,"Máximo 12 imágenes por categoría.");
        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se pudo gestionar la galería.");
     }
