@@ -24,3 +24,29 @@ BEGIN
  IF has_function_privilege('anon','public.sp_rrhh_preliquidar_v1(bigint,bigint,date)','EXECUTE') THEN RAISE EXCEPTION 'FAIL: acceso público'; END IF;
  RAISE NOTICE 'RRHH 332: honorarios, bonos, huella, reserva y anulación aprobados';
 END $$;
+
+DO $$
+DECLARE hoy date:=rrhh_contratos_privado.hoy(); periodo date:=(date_trunc('month',hoy)-interval '1 month')::date; w bigint; aid bigint; l bigint; r jsonb; h text; j jsonb;
+BEGIN
+ INSERT INTO public.core_personas VALUES(8,'Remuneración','Planilla','',true);
+ INSERT INTO public.rrhh_trabajadores(id_persona,codigo,id_cargo,id_horario,id_tipo_vinculo_laboral,id_estado_trabajador,fecha_ingreso)
+ VALUES(8,'QA-LIQ-PLAN',1,1,1,1,periodo+5) RETURNING id_trabajador INTO w;
+ INSERT INTO rrhh_contratos_privado.contratos(id_trabajador,modalidad,fecha_inicio,fecha_fin,motivo,id_usuario_registro)
+ VALUES(w,'DETERMINADO',periodo+5,periodo+9,'Contrato sintético de cinco días',1);
+ j:=jsonb_build_object('minutos',array_fill(240,ARRAY[7]),'entradas',array_fill(480,ARRAY[7]),'salidas',array_fill(720,ARRAY[7]),'pausas',array_fill(0,ARRAY[7]),'divisor',30);
+ PERFORM sgi_asesores_privado.insertar_condicion_rrhh(1,w,periodo+5,1,'Sueldo inicial sintético',jsonb_build_object('modalidad','SUELDO_FIJO','monto',1500,'jornada',j));
+ r:=public.sp_rrhh_preliquidar_v1(1,w,periodo);
+ IF (r->>'sueldo')::numeric<>250 THEN RAISE EXCEPTION 'FAIL: prorrateo por cinco días %',r; END IF;
+ r:=public.sp_rrhh_asistencia_registrar_v1(1,w,periodo+6,'FALTA_PENDIENTE','Falta pendiente de prueba'); aid:=(r->>'id')::bigint;
+ r:=public.sp_rrhh_preliquidar_v1(1,w,periodo);
+ IF (r->>'listo')::boolean THEN RAISE EXCEPTION 'FAIL: falta pendiente no bloqueó'; END IF;
+ PERFORM public.sp_asesores_asistencia_decidir_v1(1,aid,1,'INJUSTIFICADA','Evaluación de falta sintética');
+ r:=public.sp_rrhh_preliquidar_v1(1,w,periodo); h:=r->>'huella';
+ IF (r->>'descuentos')::numeric<>50 OR (r->>'total')::numeric<>200 OR NOT (r->>'listo')::boolean THEN RAISE EXCEPTION 'FAIL: descuento oficial %',r; END IF;
+ r:=public.sp_rrhh_liquidacion_revisar_v1(1,w,periodo,h,'Revisión de planilla sintética'); l:=(r->>'id')::bigint;
+ PERFORM public.sp_asesores_asistencia_decidir_v1(1,aid,2,'PRESENTE','Rectificación posterior de prueba');
+ IF (SELECT estado FROM sgi_asesores_privado.liquidaciones WHERE id_liquidacion=l)<>'OBSERVADA' THEN RAISE EXCEPTION 'FAIL: revisión no observada'; END IF;
+ PERFORM public.sp_rrhh_liquidacion_anular_v1(1,l,h,'Anulación de revisión observada');
+ IF (public.sp_rrhh_preliquidar_v1(1,w,periodo)->>'total')::numeric<>250 THEN RAISE EXCEPTION 'FAIL: descuento rectificado'; END IF;
+ RAISE NOTICE 'RRHH 332: prorrateo contractual, descuento oficial y revisión observada aprobados';
+END $$;
