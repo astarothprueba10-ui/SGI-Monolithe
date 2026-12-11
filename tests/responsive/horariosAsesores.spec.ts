@@ -103,7 +103,7 @@ test('reapertura de horarios guardados y QR de terminal autorizado sin GPS admin
  await expect(page.getByRole('img',{name:'QR temporal de asistencia'})).toHaveCount(0);
 });
 
-test('condiciones económicas: ruta central, expediente único e historial comercial sin trabajador activo',async({page})=>{
+test('condiciones económicas: sueldos en Trabajadores y tasas comerciales en Asesores',async({page})=>{
  await prepareContext(page.context(),'backoffice');
  await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:1,usuario:'00000001',nombreMostrar:'Gerencia de prueba',iniciales:'GP',requiereCambioPassword:false,autoridades:['ROLE_GERENCIA','dashboard.view','hr.view','hr.edit','advisors.view','advisors.conditions_view','advisors.commercial_configure','advisors.labor_configure']}));});
  const asesores=Array.from({length:8},(_,i)=>({id:i+1,codigo:'ASE-00'+(i+1),nombre:i===7?'María Fernández':'Asesor prueba '+(i+1),tipo:i===7?'EXTERNO':'INTERNO',operativo:true,externoRegistrado:i===7,horarioActual:null,laborales:[],comerciales:[]}));
@@ -112,20 +112,24 @@ test('condiciones económicas: ruta central, expediente único e historial comer
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos/rrhh-remuneraciones'),route=>route.fulfill({json:rows}));
  await page.route(url=>url.pathname.endsWith('/crm/asesores-fundamentos'),route=>route.fulfill({json:{motorHabilitado:true,politicas:[],horarios:[],monedas:[],asesores}}));
  await page.goto(origins.backoffice+'/asesores?tab=condiciones');
- await expect(page).toHaveURL(/trabajadores\?tab=remuneraciones/);
- await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
- await expect(page.getByText('Asesor prueba 1',{exact:true})).toHaveCount(1);
- await expect(page.getByText('7 de 7 asesores',{exact:true})).toBeVisible();
+ await expect(page).toHaveURL(/asesores\?tab=condiciones/);
+ await expect(page.getByRole('heading',{name:'Condiciones económicas Asesores',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toHaveCount(0);
+ await expect(page.getByText('8 de 8 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
  await expect(page.getByRole('button',{name:/María Fernández/})).toBeVisible();
  await page.getByRole('searchbox',{name:'Buscar asesor'}).fill('maria fernandez');
- await expect(page.getByText('1 de 7 asesores',{exact:true})).toBeVisible();
+ await expect(page.getByText('1 de 8 asesores',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:/María Fernández/}).click();
  await expect(page.getByRole('button',{name:'Nueva versión de comisión externa',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
  await page.getByRole('button',{name:/ASE-002/}).click();
  await expect(page.getByText(/Historial de solo lectura/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Nueva condición económica',exact:true})).toHaveCount(0);
+ await page.goto(origins.backoffice+'/trabajadores?tab=remuneraciones');
+ await expect(page.getByRole('heading',{name:'Condiciones económicas del personal',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Política general de comisiones',exact:true})).toHaveCount(0);
+ await expect(page.getByText('Asesor prueba 1',{exact:true})).toHaveCount(1);
  await page.goto(origins.backoffice+'/asesores?tab=incidencias');
  await expect(page).toHaveURL(/trabajadores\?tab=incidencias/);
  await expect(page.getByRole('heading',{name:'Incidencias laborales',exact:true})).toBeVisible();
@@ -440,4 +444,88 @@ test('Mi asistencia: marcación e incidencias propias en dos columnas y apiladas
  await expect(derecha).toBeVisible();
  const c=await izquierda.boundingBox(),d=await derecha.boundingBox();expect(c&&d&&d.y>=c.y+c.height-1).toBeTruthy();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+});
+
+
+test('Mi asistencia: cámara integrada decodifica QR y no registra sin confirmación',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ const matriz=`000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000011111110101001011101111101100011111110000
+000010000010001100101000100100001010000010000
+000010111010100010111101110001011010111010000
+000010111010010001011110011101100010111010000
+000010111010010101001010011001100010111010000
+000010000010110010011110100010001010000010000
+000011111110101010101010101010101011111110000
+000000000000001110010100001000100000000000000
+000010100011000101010101111100011001001010000
+000001001100110101000000101000011011000010000
+000010101111001111110110111101110110101010000
+000010111101101100100011101000100100010100000
+000010000010100010011000100110011011010110000
+000000001101000100111001110110011011000010000
+000011000110101101010111000101110110101010000
+000010001101001011100010010000100100010100000
+000010001110110100111111010110011011010110000
+000010011000101011101010000010011011000010000
+000001010011001011001111011011110110101010000
+000010001100001110011010001110100100010100000
+000011110011110011101001100010011011010110000
+000011010001000001111101100110011011000010000
+000000100010010101110001011101110110101010000
+000001101001111001000100001000100100010100000
+000010010010001101010101111110011011010110000
+000001101001000111000000101000011011000010000
+000011000010101010110110111101110110101010000
+000000010001110111100011101000100100010000000
+000011110110010110011000100110011111110110000
+000000000000101011111001110110001000100010000
+000011111110110110010111000101101010101010000
+000010000010010111100010010000111000110100000
+000010111010010001011111010110011111110110000
+000010111010001110101010000110010100100000000
+000010111010100101101111011101111100101010000
+000010000010010101111010001000101001010000000
+000011111110100100001001100110001011110010000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000`.split('\n');
+ await page.context().addInitScript(rows=>{
+  localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:8,usuario:'00000008',nombreMostrar:'Trabajador de prueba',iniciales:'TP',requiereCambioPassword:false,autoridades:['ROLE_RRHH','dashboard.view','hr.attendance_self']}));
+  let solicitudes=0;
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+   if(++solicitudes>1)throw new DOMException('No autorizado','NotAllowedError');
+   const c=document.createElement('canvas');c.width=c.height=rows.length*10;
+   const ctx=c.getContext('2d')!;
+   function pintar(){ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#000';rows.forEach((r,y)=>r.split('').forEach((b,x)=>{if(b==='1')ctx.fillRect(x*10,y*10,10,10)}))}
+   const stream=c.captureStream(15);const track=stream.getVideoTracks()[0];
+   const timer=window.setInterval(()=>{if(track.readyState==='ended'){window.clearInterval(timer);document.documentElement.dataset.qaCamera='detenida';return;}pintar();},60);
+   pintar();document.documentElement.dataset.qaCamera='activa';return stream;
+  }});
+ },matriz);
+ let writes=0;
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:true,fecha:'2026-12-11',minutos:480,entradaProgramada:510,salidaProgramada:1050,pausaProgramada:60,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ const boton=page.getByRole('button',{name:'Escanear QR con cámara',exact:true});
+ await boton.click();
+ await expect(page.getByPlaceholder('Escanea el QR o pega el código')).toHaveValue('a'.repeat(64),{timeout:15000});
+ await expect(page.getByRole('dialog',{name:'Escanear QR de asistencia'})).toHaveCount(0);
+ await expect(page.locator('html')).toHaveAttribute('data-qa-camera','detenida');
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
+ expect(writes).toBe(0);
+ await boton.click();
+ await expect(page.getByText(/Permite el acceso a la cámara en el navegador/)).toBeVisible();
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ const input=page.getByPlaceholder('Escanea el QR o pega el código');
+ await input.fill('https://otro.example/mi-asistencia#qr='+'a'.repeat(64));
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeDisabled();
+ await input.fill(origins.backoffice+'/mi-asistencia#qr='+'a'.repeat(64));
+ await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
+ expect(writes).toBe(0);
 });
