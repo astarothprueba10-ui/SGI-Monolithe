@@ -48,6 +48,13 @@ export function motivoNoElegiblePersona(persona: AvailablePerson): string | null
   if (!persona.documentoActivo || !persona.tipoDocumento || !persona.numeroDocumento) {
     return 'Falta un documento principal activo. Complete la identidad en el expediente CRM o de Trabajadores.';
   }
+  if (relaciones.includes('TRABAJADOR') && persona.contratoLaboral?.accesoLaboral === false) {
+    const c=persona.contratoLaboral;
+    if(c.estado==='PENDIENTE_INICIO') return 'El contrato laboral aún no inicia'+(c.fechaInicio?' (inicio: '+c.fechaInicio.split('-').reverse().join('/')+', hora de Perú)':'')+'. Podrás crear y activar su cuenta cuando entre en vigencia.';
+    if(c.estado==='VENCIDO') return 'El contrato laboral está vencido. RRHH debe registrar una renovación vigente.';
+    if(['SIN_CONTRATO','PENDIENTE_REGULARIZACION','TERMINADO'].includes(c.estado)) return 'No cuenta con un contrato laboral vigente. Solicita la revisión de RRHH.';
+    return 'El estado laboral actual no permite habilitar una cuenta. Solicita la revisión de RRHH.';
+  }
   if (relaciones.includes('CLIENTE') && !persona.documentoVerificado) {
     return 'Documento principal sin verificar. El asesor debe cotejarlo al revisar la compra.';
   }

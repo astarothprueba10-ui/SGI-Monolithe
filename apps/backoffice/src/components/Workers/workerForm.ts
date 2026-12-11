@@ -214,6 +214,11 @@ export function validarTelefono(valor: string): string | undefined {
 
 export function formatWorkerDate(value: string | null | undefined): string {
   if (!value) return '—';
+  // Los instantes con zona se muestran en Perú, no con la fecha UTC del servidor.
+  if (/[T ]\d{2}:\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value)) {
+    const instant = new Date(value);
+    if (!Number.isNaN(instant.getTime())) return new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',day:'2-digit',month:'2-digit',year:'numeric'}).format(instant);
+  }
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   const date = new Date(value);

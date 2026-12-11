@@ -190,6 +190,11 @@ export function NewWorkerModal({
     };
   }, [open]);
 
+  // Al abrir, preseleccionar hoy en Perú; una fecha futura requiere elección explícita.
+  useEffect(() => {
+    if (open) setForm(current => current.fechaIngreso ? current : {...current, fechaIngreso:getPeruTodayDateString()});
+  }, [open]);
+
   // Limpiar formulario al cerrar
   useEffect(() => {
     if (!open) {
@@ -985,8 +990,9 @@ export function NewWorkerModal({
                   disabled={submitting}
                 />
                 <p id="fechaIngreso-ayuda" className="mt-1 text-xs text-brand-400">
-                  Selecciona hoy o una fecha posterior (hora de Perú).
+                  Fecha actual de Perú: {hoy.split('-').reverse().join('/')}. Selecciona hoy para habilitar el acceso desde hoy.
                 </p>
+                {form.fechaIngreso>hoy&&<p className="mt-1 text-xs text-amber-700">Ingreso futuro: no podrá crearse ni activarse su cuenta hasta la fecha de inicio del contrato.</p>}
                 <FieldError mensaje={errores.fechaIngreso} />
               </div>
 

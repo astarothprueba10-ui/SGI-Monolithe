@@ -71,6 +71,8 @@ export interface AvailablePerson {
   numeroDocumento: string | null;
   documentoVerificado: boolean;
   documentoActivo: boolean;
+  /** Vigencia laboral mínima informada por el backend para explicar bloqueos. */
+  contratoLaboral?: {estado:string;fechaInicio:string|null;accesoLaboral:boolean}|null;
   /** Firma contractual de la venta revisada y aprobada por Gerencia. */
   contratoAprobado?: boolean | null;
 }
