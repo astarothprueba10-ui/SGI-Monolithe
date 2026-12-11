@@ -531,3 +531,30 @@ test('Mi asistencia: cámara integrada decodifica QR y no registra sin confirmac
  await expect(page.getByRole('button',{name:'Marcar entrada',exact:true})).toBeEnabled();
  expect(writes).toBe(0);
 });
+
+
+test('Mi asistencia: asesor sin jornada queda excluido del menú, buscador y acceso directo',async({page})=>{
+ await prepareContext(page.context(),'backoffice');
+ await page.context().addInitScript(()=>{localStorage.setItem('monolithe_user',JSON.stringify({idUsuario:26,usuario:'00000026',nombreMostrar:'Asesor de prueba',iniciales:'AP',requiereCambioPassword:false,autoridades:['ROLE_ASESOR_COMERCIAL','dashboard.view','crm.view','hr.attendance_self']}));});
+ let aplica=false,writes=0;
+ await page.route(u=>u.pathname.endsWith('/marcaciones/mias'),r=>r.fulfill({json:{aplicaAsistencia:aplica,fecha:'2026-12-11',minutos:aplica?480:null,entradaProgramada:aplica?510:null,salidaProgramada:aplica?1050:null,sedesAutorizadas:['Oficina QA'],marcaciones:[]}}));
+ await page.route(u=>u.pathname.endsWith('/marcaciones/marcar'),r=>{writes++;return r.fulfill({status:400,json:{message:'Escritura bloqueada en prueba'}})});
+ await page.route(u=>u.pathname.endsWith('/incidencias/rrhh/mias'),r=>r.fulfill({json:{trabajadores:[],politicas:[],items:[]}}));
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto(origins.backoffice+'/mi-asistencia');
+ await expect(page.getByRole('heading',{name:'No te corresponde marcar asistencia'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Escanear QR con cámara'})).toHaveCount(0);
+ await page.getByRole('searchbox',{name:'Buscador global'}).fill('Marcar asistencia');
+ await expect(page.getByRole('button',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Abrir menú de navegación'}).click();
+ await expect(page.getByRole('dialog',{name:'Menú de navegación'}).getByRole('link',{name:'Marcar asistencia',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Cerrar menú'}).click();
+ aplica=true;
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Escanear QR con cámara'})).toBeVisible();
+ await page.getByRole('button',{name:'Abrir menú de navegación'}).click();
+ await expect(page.getByRole('dialog',{name:'Menú de navegación'}).getByRole('link',{name:'Marcar asistencia',exact:true})).toBeVisible();
+ expect(writes).toBe(0);
+});

@@ -7,6 +7,7 @@ import {
   XIcon
 } from 'lucide-react';
 import { NAV_GROUPS } from '../../data/navigation';
+import { mostrarAccesoAsistencia,useAplicabilidadAsistencia } from '../../contexts/AsistenciaContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { cn } from '../../utils/cn';
 
@@ -25,6 +26,7 @@ export function Sidebar({
 }: SidebarProps) {
   const { user, can } = useAuth();
   const activeIndicatorId = useId();
+  const asistencia=useAplicabilidadAsistencia();
 
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -33,6 +35,7 @@ export function Sidebar({
         (item.anyPermissions
           ? item.anyPermissions.some((permission) => can(permission))
           : can(item.permission)) &&
+        (item.permission!=='hr.attendance_self'||mostrarAccesoAsistencia(asistencia)) &&
         (!item.allowedRoles ||
           item.allowedRoles.some((role) =>
             user.roles.includes(role)
