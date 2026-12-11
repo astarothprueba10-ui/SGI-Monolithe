@@ -1559,6 +1559,21 @@ public class CrmVentaService {
         return ejecutar("SELECT public.sp_crm_decidir_cambio_reserva_v1(CAST(? AS bigint),CAST(? AS bigint),CAST(? AS boolean),CAST(? AS text))::text",actor,solicitud,req.aprobar(),req.motivo());
     }
     @Transactional(readOnly = true)
+    public JsonNode lecturasAvisos(Long actor) {
+        validarActor(actor);
+        return ejecutar("SELECT public.sp_backoffice_avisos_lecturas_v1(CAST(? AS bigint))::text",actor);
+    }
+
+    @Transactional
+    public JsonNode marcarLecturasAvisos(Long actor,java.util.List<String> ids) {
+        validarActor(actor);
+        if(ids==null||ids.size()>500||ids.stream().anyMatch(id->id==null||!id.matches("[A-Za-z0-9_:-]{1,150}")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Identificadores de avisos inválidos.");
+        return ejecutar("SELECT public.sp_backoffice_avisos_marcar_v1(CAST(? AS bigint),CAST(? AS jsonb))::text",actor,
+                new tools.jackson.databind.json.JsonMapper().writeValueAsString(ids));
+    }
+
+    @Transactional(readOnly = true)
     public JsonNode avisosComerciales(Long actor) {
         validarActor(actor);
         return ejecutar("SELECT public.sp_crm_avisos_comerciales_v1(CAST(? AS bigint))::text",actor);

@@ -14,7 +14,7 @@ function readSeen(userId: string): string[] {
     const saved: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? '[]');
     return Array.isArray(saved)
       ? saved.filter((x): x is string =>
-          typeof x === 'string' && /^(?:evento:\d+|cuota:\d+:CUOTA_(?:VENCIDA|PROXIMA)|lead-web:\d+|reserva:\d+|lote-liberado:\d+|cliente-anulado:\d+|venta-observada:[0-9a-f-]{36}|venta-subsanada:[0-9a-f-]{36}|voucher-subsanado:[0-9a-f-]{36}|pago-cliente:\d+|prepago-cliente:[0-9a-f-]{36}|cuota-rechazada:\d+|venta-rechazada:\d+|lote-rechazo:\d+|sep-observada:\d+|sep-subsanada:\d+|sep-grupo-observada:\d+|sep-grupo-subsanada:\d+|anulacion:\d+:\d+:[A-Z_]+|asesor:[a-z]+:\d+:[A-Z_0-9]+)$/.test(x)
+          typeof x === 'string' && /^[A-Za-z0-9_:-]{1,150}$/.test(x)
         ).slice(-10000)
       : [];
   } catch { return []; }
@@ -46,6 +46,15 @@ export function useFinanceAlertsBell() {
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState<string | null>(null);
   const requestId=useRef(0);
+  const lecturasServidor=useRef(new Set<string>());
+  const sincronizar=useCallback(async(ids:string[])=>{
+    const pendientes=ids.filter(id=>!lecturasServidor.current.has(id));
+    for(let i=0;i<pendientes.length;i+=500){
+      const lote=pendientes.slice(i,i+500);
+      await coreApi.post('/crm/avisos-lecturas',{ids:lote});
+      lote.forEach(id=>lecturasServidor.current.add(id));
+    }
+  },[]);
 
   const refresh=useCallback(async ()=>{
     if(!autorizado){setNotifications([]);return;}
@@ -53,6 +62,14 @@ export function useFinanceAlertsBell() {
     setLoading(true);
     setError(null);
     try {
+      try {
+        const remoto=await coreApi.get<{ids:string[]}>('/crm/avisos-lecturas',{cache:'no-store'});
+        if(current!==requestId.current)return;
+        lecturasServidor.current=new Set(remoto.ids);
+        const local=readSeen(user.id);
+        setSeen(prev=>{const next=[...new Set([...remoto.ids,...local,...prev])].slice(-10000);saveSeen(user.id,next);return next;});
+        await sincronizar(local);
+      }catch(cause){if(current!==requestId.current)return;setError('No fue posible sincronizar las lecturas; se conservan en este dispositivo.');}
       const avisos=puedeComercial ? await crmBackend.avisosComerciales() : {items:[]};
       const first=puedeFinanzas ? await crmBackend.listarAlertasCuotas({
         tipo:'TODAS',pagina:1,tamano:PAGINA_TAMANO
@@ -139,7 +156,7 @@ export function useFinanceAlertsBell() {
     }finally{
       if(current===requestId.current)setLoading(false);
     }
-  },[autorizado,puedeAsesores,puedeFinanzas,puedeComercial,gerente,revisorFinanzas,revisorLegal,solicitante,user.id]);
+  },[autorizado,puedeAsesores,puedeFinanzas,puedeComercial,gerente,revisorFinanzas,revisorLegal,solicitante,user.id,sincronizar]);
 
   useEffect(()=>{
     if(!autorizado)return;
@@ -168,7 +185,8 @@ export function useFinanceAlertsBell() {
       saveSeen(user.id,next);
       return next;
     });
-  },[user.id]);
+    void sincronizar(ids).catch(()=>setError('La lectura quedó guardada en este dispositivo; se sincronizará al actualizar.'));
+  },[user.id,sincronizar]);
 
   const seenSet=useMemo(()=>new Set(seen),[seen]);
   const unreadCount=notifications.filter(n=>!seenSet.has(n.id)).length;

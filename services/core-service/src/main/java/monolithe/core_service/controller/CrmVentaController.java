@@ -880,10 +880,22 @@ public class CrmVentaController {
             return ResponseEntity.ok(service.decidirCambioReserva(obtenerActor(jwt),idSolicitud,req));
         }
         @GetMapping("/avisos-comerciales")
-        @PreAuthorize("hasAuthority('sales.view') or (hasAuthority('finance.view') and hasAuthority('finance.edit'))")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
         public ResponseEntity<JsonNode> avisosComerciales(@AuthenticationPrincipal Jwt jwt) {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(service.avisosComerciales(obtenerActor(jwt)));
+        }
+
+        @GetMapping("/avisos-lecturas")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
+        public ResponseEntity<JsonNode> lecturasAvisos(@AuthenticationPrincipal Jwt jwt) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.lecturasAvisos(obtenerActor(jwt)));
+        }
+        public record LecturasAvisosRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(max=500) java.util.List<@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=150) String> ids) {}
+        @PostMapping("/avisos-lecturas")
+        @PreAuthorize("hasAuthority('crm.view') or hasAuthority('sales.view') or hasAuthority('finance.view') or hasAuthority('financing.view') or hasAuthority('advisors.view') or hasAuthority('annulments.view')")
+        public ResponseEntity<JsonNode> marcarLecturasAvisos(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody LecturasAvisosRequest req) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.marcarLecturasAvisos(obtenerActor(jwt),req.ids()));
         }
 
         @GetMapping("/finanzas/separaciones/vencidas-revision")
