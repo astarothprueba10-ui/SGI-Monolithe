@@ -1570,7 +1570,7 @@ public class CrmVentaService {
         if(ids==null||ids.size()>500||ids.stream().anyMatch(id->id==null||!id.matches("[A-Za-z0-9_:-]{1,150}")))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Identificadores de avisos inválidos.");
         return ejecutar("SELECT public.sp_backoffice_avisos_marcar_v1(CAST(? AS bigint),CAST(? AS jsonb))::text",actor,
-                new tools.jackson.databind.json.JsonMapper().writeValueAsString(ids));
+                jsonMapper.writeValueAsString(ids));
     }
 
     @Transactional(readOnly = true)

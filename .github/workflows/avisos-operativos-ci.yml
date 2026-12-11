@@ -1,0 +1,36 @@
+name: Avisos operativos y permisos financieros - PostgreSQL aislado
+on:
+  push:
+    branches: [fix/validacion-integral-produccion]
+    paths:
+      - 'database/migrations/347_*'
+      - 'database/migrations/348_*'
+      - 'database/tests/avisos_operativos_347_348_pg_test.sql'
+      - '.github/workflows/avisos-operativos-ci.yml'
+  pull_request:
+    paths:
+      - 'database/migrations/347_*'
+      - 'database/migrations/348_*'
+      - 'database/tests/avisos_operativos_347_348_pg_test.sql'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: avisos_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d avisos_ci -v ON_ERROR_STOP=1 -f database/tests/avisos_operativos_347_348_pg_test.sql
+        env:
+          PGPASSWORD: postgres

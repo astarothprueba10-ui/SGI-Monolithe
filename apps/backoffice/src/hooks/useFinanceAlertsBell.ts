@@ -33,7 +33,7 @@ function saveSeen(userId: string, seen: string[]) {
  */
 export function useFinanceAlertsBell() {
   const {user,can}=useAuth();
-  const puedeFinanzas=can('financing.view') && can('sales.view');
+  const puedeFinanzas=can('financing.view') && (can('sales.view') || can('finance.view'));
   const puedeComercial=can('crm.view')||can('sales.view')||(can('finance.view')&&can('finance.edit'));
   const gerente=can('annulments.view')&&can('annulments.approve');
   const revisorFinanzas=can('annulments.view')&&can('annulments.review_finance')&&!can('annulments.approve')&&!can('annulments.reject');
