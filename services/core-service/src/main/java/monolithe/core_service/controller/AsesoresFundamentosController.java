@@ -32,6 +32,10 @@ public class AsesoresFundamentosController {
         @NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
         @NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
         @NotBlank @Size(min=5,max=500) String motivo) {}
+    public record TasasPersonalizadas(@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,@NotNull Boolean usarGeneral,
+        @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaContado,
+        @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=4) BigDecimal tasaFinanciada,
+        @NotBlank @Size(min=5,max=500) String motivo) {}
     public record Laboral(@NotNull @Positive Long idAsesor,@NotNull LocalDate desde,
         @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal sueldo,
         @NotNull @Positive Integer idMoneda,@NotNull @Positive Long idHorario,
@@ -138,7 +142,8 @@ public class AsesoresFundamentosController {
                 case "ASESOR_INCIDENCIA_DECIDIR" -> r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),IncidenciasController.DecisionTrabajador.class):mapper.treeToValue(r.datos(),IncidenciasController.Decision.class);
                 case "ASESOR_RETENCION" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Aprobar.class);
                 case "ASESOR_RETENCION_CONFIGURAR" -> mapper.treeToValue(r.datos(),PoliticaRetencionesController.Borrador.class);
-                case "ASESOR_POLITICA","ASESOR_TASAS" -> mapper.treeToValue(r.datos(),Tasas.class);
+                case "ASESOR_POLITICA" -> mapper.treeToValue(r.datos(),Tasas.class);
+                case "ASESOR_TASAS" -> r.datos().has("usarGeneral")?mapper.treeToValue(r.datos(),TasasPersonalizadas.class):mapper.treeToValue(r.datos(),Tasas.class);
                 case "ASESOR_LABORAL" -> r.datos().has("contratoConfirmado")?mapper.treeToValue(r.datos(),ReclasificarExterno.class):r.datos().has("idTipoVinculoLaboral")?mapper.treeToValue(r.datos(),TransicionTrabajador.class):r.datos().has("idTrabajador")?mapper.treeToValue(r.datos(),RemuneracionTrabajador.class):mapper.treeToValue(r.datos(),Laboral.class);
                 case "ASESOR_ALTA" -> throw new ResponseStatusException(HttpStatus.CONFLICT,"El alta independiente de asesores fue retirada. Registre el expediente desde Trabajadores.");
                 case "ASESOR_APROBAR" -> mapper.treeToValue(r.datos(),Comision.class);
@@ -199,6 +204,13 @@ public class AsesoresFundamentosController {
         if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
         mfa.exigir(jwt,0,"ASESOR_TASAS",r,token);
         return privada(servicio.externo(actor(jwt),id,r.desde(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
+    }
+    @PostMapping("/{id}/personalizada")
+    @PreAuthorize("hasAuthority('advisors.commercial_configure')")
+    public ResponseEntity<JsonNode> tasaPersonalizada(@AuthenticationPrincipal Jwt jwt,@PathVariable Long id,@Valid @RequestBody TasasPersonalizadas r,@RequestHeader(value="X-Commercial-Approval",required=false) String token) {
+        if(!id.equals(r.idAsesor()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Asesor no coincide.");
+        mfa.exigir(jwt,0,"ASESOR_TASAS",r,token);
+        return privada(servicio.personalizada(actor(jwt),id,r.desde(),r.usarGeneral(),r.tasaContado(),r.tasaFinanciada(),r.motivo()));
     }
     @GetMapping("/motor")
     @PreAuthorize("hasAuthority('advisors.commercial_configure')")
