@@ -69,5 +69,7 @@ parts = [
     (ROOT / "tests/rrhh_tasas_cases.sql").read_text(),
     source(340),
     (ROOT / "tests/rrhh_anulacion_comercial_cases.sql").read_text(),
+    source(341),
+    (ROOT / "tests/rrhh_asistencia_automatica_cases.sql").read_text(),
 ]
 subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1"], input="\n".join(parts), text=True, check=True)
