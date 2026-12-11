@@ -63,10 +63,6 @@ BEGIN
  WHEN hoy<=vence THEN 'PROVISIONAL'
  WHEN d->'alertas'=jsonb_build_array('TARDANZA') THEN 'CONFIRMADO'
  ELSE 'REVISION_REQUERIDA' END;
- IF estado='CONFIRMADO' AND EXISTS(SELECT 1 FROM sgi_asesores_privado.liquidacion_conceptos x WHERE x.tipo='DESCUENTO' AND x.origen=a.id_asistencia AND x.activo) THEN
-  -- La reserva se consulta aparte, no altera el estado base ni la huella de preliquidación.
-  NULL;
- END IF;
  RETURN jsonb_build_object('estado',estado,'politica',p.id,'tolerancia',p.tolerancia,'porcentaje',p.porcentaje_tardanza,'vence',vence,
   'minutos',mins,'tardanza',tarde,'importe',CASE WHEN estado IN ('EXONERADO','SIN_DESCUENTO') THEN 0 ELSE importe END,'moneda',moneda,
   'idMoneda',c.id_moneda,'sueldo',c.sueldo_mensual,'divisor',j.divisor_dias,'minutosJornada',j.minutos[dia],
@@ -104,7 +100,7 @@ BEGIN
  d:=replace(d,'IF p_decision=''FALTA_INJUSTIFICADA'' THEN',
  'IF EXISTS(SELECT 1 FROM public.seg_usuarios u JOIN public.rrhh_trabajadores w USING(id_persona) WHERE u.id_usuario=p_actor AND w.id_trabajador=p_trabajador) THEN RAISE EXCEPTION ''ASESOR_DENEGADO|No puede evaluar su propia incidencia.''; END IF;
  IF p_decision=''DESCUENTO_TARDANZA'' THEN
-  IF a.estado IS DISTINCT FROM ''PRESENTE'' OR d->''alertas'' ? ''MARCACION_INCONSISTENTE'' OR d->''alertas'' ? ''MARCACION_INCOMPLETA'' OR d->>''idSalida'' IS NULL OR coalesce((sgi_asesores_privado.tardanza_economica(p_trabajador,p_fecha)->>''importe'')::numeric,0)<=0 THEN RAISE EXCEPTION ''ASESOR_CONFLICTO|Tardanza sin presencia oficial o política económica válida.''; END IF;
+  IF (r.id IS NULL AND rrhh_contratos_privado.hoy()<=p_fecha+coalesce((d->>''plazo'')::integer,0)) OR a.estado IS DISTINCT FROM ''PRESENTE'' OR d->''alertas'' ? ''MARCACION_INCONSISTENTE'' OR d->''alertas'' ? ''MARCACION_INCOMPLETA'' OR d->>''idSalida'' IS NULL OR coalesce((sgi_asesores_privado.tardanza_economica(p_trabajador,p_fecha)->>''importe'')::numeric,0)<=0 THEN RAISE EXCEPTION ''ASESOR_CONFLICTO|Tardanza sin presencia oficial o política económica válida.''; END IF;
  ELSIF p_decision=''FALTA_INJUSTIFICADA'' THEN');
  EXECUTE d;
 END $patch$;
@@ -142,4 +138,25 @@ BEGIN
  END LOOP;
 END $patch$;
 REVOKE ALL ON FUNCTION sgi_asesores_privado.calcular_descuento_tardanza(numeric,integer,integer,integer,integer,integer),sgi_asesores_privado.tardanza_economica(bigint,date),sgi_asesores_privado.descuento_laboral(sgi_asesores_privado.asistencias) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+-- Estado de reserva solamente para consultas; nunca altera la huella del concepto.
+CREATE FUNCTION sgi_asesores_privado.tardanza_visual(p_trabajador bigint,p_fecha date)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path TO 'pg_catalog','pg_temp' AS $
+ SELECT CASE WHEN t IS NULL THEN NULL ELSE t||jsonb_build_object('incorporado',EXISTS(
+ SELECT 1 FROM sgi_asesores_privado.liquidacion_conceptos x WHERE x.tipo='DESCUENTO' AND x.origen=(t->>'idAsistencia')::bigint AND x.activo
+ AND x.detalle->>'motivo'='TARDANZA')) END
+ FROM (SELECT sgi_asesores_privado.tardanza_economica(p_trabajador,p_fecha) t) q
+$;
+REVOKE ALL ON FUNCTION sgi_asesores_privado.tardanza_visual(bigint,date) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
+DO $patch$
+DECLARE d text;
+BEGIN
+ d:=pg_get_functiondef('public.sp_rrhh_asistencia_listar_v1(bigint,date,date)'::regprocedure);
+ IF strpos(d,'a.descuento_propuesto descuento,a.version')=0 OR strpos(d,'m.hora,s.nombre sede,m.distancia')=0 THEN RAISE EXCEPTION 'RRHH_TARDANZA_HISTORIAL_ANCLA'; END IF;
+ d:=replace(d,'a.descuento_propuesto descuento,a.version','a.descuento_propuesto descuento,sgi_asesores_privado.tardanza_visual(a.id_trabajador,a.fecha) "descuentoTardanza",a.version');
+ d:=replace(d,'m.hora,s.nombre sede,m.distancia','m.hora,s.nombre sede,sgi_asesores_privado.tardanza_visual(m.id_trabajador,m.fecha) "descuentoTardanza",m.distancia');
+ EXECUTE d;
+ d:=pg_get_functiondef('sgi_asesores_privado.incidencia_estado_rrhh(bigint,date)'::regprocedure);
+ IF strpos(d,'jsonb_build_object(''descuentoTardanza'',economico)')=0 THEN RAISE EXCEPTION 'RRHH_TARDANZA_VISUAL_ANCLA'; END IF;
+ EXECUTE replace(d,'jsonb_build_object(''descuentoTardanza'',economico)','jsonb_build_object(''descuentoTardanza'',sgi_asesores_privado.tardanza_visual(p_trabajador,p_fecha))');
+END $patch$;
 COMMIT;
