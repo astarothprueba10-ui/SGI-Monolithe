@@ -51,7 +51,8 @@ export default defineConfig(({ mode }) => {
 
   const localEnv = loadEnv(mode, process.cwd(), '');
 
-  const authApiUrl =
+  const enVercel = mode === 'production' && process.env.VERCEL === '1';
+  const authApiUrl = enVercel ? '/api/auth' :
     process.env.VITE_AUTH_API_URL ||
     localEnv.VITE_AUTH_API_URL ||
     '/api/auth';
@@ -62,7 +63,7 @@ export default defineConfig(({ mode }) => {
 
   // En desarrollo se usa proxy same-origin; en Vercel se configura
   // VITE_CORE_API_URL con la URL HTTPS real del backend.
-  const coreApiUrl =
+  const coreApiUrl = enVercel ? '/api/core' :
     process.env.VITE_CORE_API_URL ||
     localEnv.VITE_CORE_API_URL ||
     '/api/core';

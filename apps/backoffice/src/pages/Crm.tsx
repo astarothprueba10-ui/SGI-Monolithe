@@ -256,7 +256,7 @@ export function Crm() {
   useEffect(()=>{
     if(!puedeGestionarRetrocesos)return;
     let cancelado=false;
-    const consultar=()=>void crmBackend.retrocesos.listarSolicitudes({desde:'2000-01-01T00:00:00-05:00',hastaExclusivo:'2100-01-01T00:00:00-05:00',estado:'PENDIENTE',pagina:1,tamano:1}).then(p=>{if(!cancelado)setRetrocesosPendientes(p.total);}).catch(()=>{if(!cancelado)setRetrocesosPendientes(null);});
+    const consultar=()=>void crmBackend.retrocesos.listarSolicitudes({desde:new Date(Date.now()-9*365*86400000).toISOString(),hastaExclusivo:new Date(Date.now()+86400000).toISOString(),estado:'PENDIENTE',pagina:1,tamano:1}).then(p=>{if(!cancelado)setRetrocesosPendientes(p.total);}).catch(()=>{if(!cancelado)setRetrocesosPendientes(null);});
     consultar();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')consultar();},30000);window.addEventListener('focus',consultar);
     return()=>{cancelado=true;window.clearInterval(timer);window.removeEventListener('focus',consultar);};
   },[puedeGestionarRetrocesos,retrocesoRevision]);
