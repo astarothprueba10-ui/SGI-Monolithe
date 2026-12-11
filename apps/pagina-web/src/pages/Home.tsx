@@ -1,7 +1,6 @@
 import {ArrowRightIcon,HeartHandshakeIcon,ShieldCheckIcon,MapIcon,SmartphoneIcon} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import {useEditorial} from '../contexts/EditorialContext';
-import { obtenerSomosInicio, type SomosInicio } from '../services/publicInstitutional';
+import {useEditorial,usePublishedEditorial} from '../contexts/EditorialContext';
+import { extraerSomosInicio } from '../services/publicInstitutional';
 import {HeroCarousel} from '../components/home/HeroCarousel';
 import {FeaturedProject} from '../components/home/FeaturedProject';
 import {LinkButton} from '../components/ui/Button';
@@ -14,8 +13,7 @@ const commitments=[
 ];
 export function Home(){
  const editorial=useEditorial();
- const [somos,setSomos]=useState<SomosInicio>({titulo:"Más que terrenos,",subtitulo:"construimos oportunidades.",contenido:"Somos una empresa inmobiliaria orientada a familias e inversionistas que buscan dar el siguiente paso hacia un patrimonio propio. Nuestra visión es acercarte a proyectos inmobiliarios mediante información clara, atención humana y herramientas que te permitan decidir con confianza."});
- useEffect(()=>{const c=new AbortController();obtenerSomosInicio(c.signal).then(v=>{if(!c.signal.aborted&&v)setSomos(v)}).catch(()=>{/* Conserva la presentación institucional existente si el CMS no responde. */});return()=>c.abort()},[]);
+ const somos=extraerSomosInicio(usePublishedEditorial())??{titulo:"Más que terrenos,",subtitulo:"construimos oportunidades.",contenido:"Somos una empresa inmobiliaria orientada a familias e inversionistas que buscan dar el siguiente paso hacia un patrimonio propio. Nuestra visión es acercarte a proyectos inmobiliarios mediante información clara, atención humana y herramientas que te permitan decidir con confianza."};
  return <><HeroCarousel/><FeaturedProject/>
  <section className="bg-bone py-14 lg:py-24">
   <div className="shell">

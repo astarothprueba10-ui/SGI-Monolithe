@@ -5,7 +5,8 @@ import { LinkButton } from '../ui/Button';
 import { IMAGES } from '../../data/projects';
 import { cn } from '../../utils/cn';
 import { usePublicProjects } from '../../contexts/PublicProjectsContext';
-import { obtenerSlidesCmsPublicados, heroPublicadoHabilitado, promocionesCmsHabilitadas, resolverSlidesCmsVisibles, type SlidesCmsPublicados } from '../../services/publicHero';
+import { extraerSlidesCmsPublicados, heroPublicadoHabilitado, promocionesCmsHabilitadas, resolverSlidesCmsVisibles } from '../../services/publicHero';
+import {usePublishedEditorial} from '../../contexts/EditorialContext';
 
 const slides = [
   {
@@ -30,17 +31,8 @@ const slides = [
 
 
 export function HeroCarousel() {
-  const [slidesCms, setSlidesCms] = useState<SlidesCmsPublicados | null>(null);
-
-  useEffect(() => {
-    // Apagado por defecto: no cambia el sitio público hasta la activación controlada.
-    if (!heroPublicadoHabilitado(import.meta.env.VITE_CMS_HERO_PUBLICADO_ENABLED)) return;
-    const controller = new AbortController();
-    obtenerSlidesCmsPublicados(import.meta.env.VITE_API_URL || 'http://localhost:8082', controller.signal)
-      .then((cms) => { if (!controller.signal.aborted) setSlidesCms(cms); })
-      .catch(() => { /* Fallo de consulta: conserva el contenido visible anterior. */ });
-    return () => controller.abort();
-  }, []);
+  const published=usePublishedEditorial();
+  const slidesCms=heroPublicadoHabilitado(import.meta.env.VITE_CMS_HERO_PUBLICADO_ENABLED)?extraerSlidesCmsPublicados(published):null;
 
   const { proyectos } = usePublicProjects();
   const publicado = proyectos.some((p) => p.codigo === 'PROY-001');
