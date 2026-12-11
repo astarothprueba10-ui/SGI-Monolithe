@@ -18,17 +18,19 @@ BEGIN
  INSERT INTO sgi_asesores_privado.sedes_asistencia(nombre,lat,lon,radio,precision_max,actor,motivo)
  VALUES('QA auto 341',0,0,100,50,1,'Sede automática sintética') RETURNING id INTO s;
  INSERT INTO sgi_asesores_privado.terminales_asistencia(id_sede,nombre,huella,actor,motivo)
- VALUES(s,'QA auto terminal 341',repeat('d',64),1,'Terminal automático sintético') RETURNING id INTO t;
+ VALUES(s,'QA auto terminal 341',encode(sha256(convert_to('rrhh-341-terminal','UTF8')),'hex'),1,'Terminal automático sintético') RETURNING id INTO t;
  INSERT INTO sgi_asesores_privado.qr_asistencia(huella,id_sede,actor,emitido,vence,id_terminal)
- VALUES(repeat('e',64),s,1,h1-interval '1 second',h1+interval '29 seconds',t),(repeat('f',64),s,1,h2-interval '1 second',h2+interval '29 seconds',t);
+ VALUES(encode(sha256(convert_to('rrhh-341-entrada','UTF8')),'hex'),s,1,h1-interval '1 second',h1+interval '29 seconds',t),(encode(sha256(convert_to('rrhh-341-salida','UTF8')),'hex'),s,1,h2-interval '1 second',h2+interval '29 seconds',t);
  INSERT INTO sgi_asesores_privado.marcaciones_asistencia(id_trabajador,id_sede,id_jornada,id_condicion,actor,fecha,tipo,hora,distancia,precision_m,radio,qr_huella,id_terminal)
- VALUES(w,s,j,c,3410,d,'ENTRADA',h1,0,5,100,repeat('e',64),t) RETURNING id INTO ent;
+ VALUES(w,s,j,c,3410,d,'ENTRADA',h1,0,5,100,encode(sha256(convert_to('rrhh-341-entrada','UTF8')),'hex'),t) RETURNING id INTO ent;
  IF sgi_asesores_privado.validar_presencia_automatica(ent,h1) IS NOT NULL THEN RAISE EXCEPTION 'FAIL: entrada sin salida'; END IF;
  INSERT INTO sgi_asesores_privado.marcaciones_asistencia(id_trabajador,id_sede,id_jornada,id_condicion,actor,fecha,tipo,hora,distancia,precision_m,radio,qr_huella,id_terminal)
- VALUES(w,s,j,c,3410,d,'SALIDA',h2,0,5,100,repeat('f',64),t) RETURNING id INTO sal;
+ VALUES(w,s,j,c,3410,d,'SALIDA',h2,0,5,100,encode(sha256(convert_to('rrhh-341-salida','UTF8')),'hex'),t) RETURNING id INTO sal;
  IF sgi_asesores_privado.validar_presencia_automatica(sal,h2-interval '1 second') IS NOT NULL THEN RAISE EXCEPTION 'FAIL: hora incompatible'; END IF;
+ UPDATE sgi_asesores_privado.qr_asistencia SET emitido=h2-interval '30 minutes 1 second',vence=h2-interval '29 minutes 31 seconds' WHERE huella=encode(sha256(convert_to('rrhh-341-salida','UTF8')),'hex');
  UPDATE sgi_asesores_privado.marcaciones_asistencia SET hora=h2-interval '30 minutes' WHERE id=sal;
  IF sgi_asesores_privado.validar_presencia_automatica(sal,h2-interval '30 minutes') IS NOT NULL THEN RAISE EXCEPTION 'FAIL: salida anticipada'; END IF;
+ UPDATE sgi_asesores_privado.qr_asistencia SET emitido=h2-interval '1 second',vence=h2+interval '29 seconds' WHERE huella=encode(sha256(convert_to('rrhh-341-salida','UTF8')),'hex');
  UPDATE sgi_asesores_privado.marcaciones_asistencia SET hora=h2 WHERE id=sal;
  a:=sgi_asesores_privado.validar_presencia_automatica(sal,h2);
  IF a IS NULL OR NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.asistencias WHERE id_asistencia=a AND actor IS NULL AND estado='PRESENTE' AND descuento_propuesto=0) THEN RAISE EXCEPTION 'FAIL: presencia automática'; END IF;
