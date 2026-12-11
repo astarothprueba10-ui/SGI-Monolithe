@@ -62,6 +62,10 @@ jobs:
         if: matrix.app == 'apps/backoffice'
         working-directory: apps/backoffice
         run: node --test tests/securityAccess.test.cjs
+      - name: Password compliance indicators (Backoffice)
+        if: matrix.app == 'apps/backoffice'
+        working-directory: apps/backoffice
+        run: node --require ./tests/register-types.cjs --test tests/passwordPolicy.test.cjs
 
       - name: Verify Workers DNI lookup, name normalization and form regressions
         if: matrix.app == 'apps/backoffice'

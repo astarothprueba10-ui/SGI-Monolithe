@@ -15,6 +15,8 @@ import {
 import { Alert } from '../components/ui/Feedback';
 import { Button } from '../components/ui/Button';
 import { FieldLabel, Input } from '../components/ui/Field';
+import { PasswordCompliance } from '../components/ui/PasswordCompliance';
+import { errorNuevaContrasena, indicadorContrasena, indicadorConfirmacion } from '../lib/passwordPolicy';
 
 export function ChangePassword() {
   const [contrasenaActual, setContrasenaActual] = useState('');
@@ -29,17 +31,26 @@ export function ChangePassword() {
   const [success, setSuccess] = useState(false);
 
   const actualRef = useRef<HTMLInputElement>(null);
+  const cumplimiento = indicadorContrasena(nuevaContrasena);
+  const coincidencia = indicadorConfirmacion(nuevaContrasena, confirmarContrasena);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (loading) return;
+    if (loading || success) return;
 
     setError(null);
     setSuccess(false);
 
-    if (nuevaContrasena.length < 8 || nuevaContrasena.length > 72) {
-      setError('La nueva contraseña debe tener entre 8 y 72 caracteres.');
+    if (!contrasenaActual.trim()) {
+      setError('La contraseña actual es obligatoria.');
+      actualRef.current?.focus();
+      return;
+    }
+
+    const errorPolitica = errorNuevaContrasena(nuevaContrasena);
+    if (errorPolitica) {
+      setError(errorPolitica);
       return;
     }
 
@@ -133,14 +144,18 @@ export function ChangePassword() {
             </p>
           </div>
 
+          <Alert tone="info" title="Requisitos de la contraseña" className="mb-5">
+            Utiliza entre 8 y 72 caracteres, con al menos una mayúscula, una minúscula, un número y un carácter especial.
+          </Alert>
+
           {error ? (
-            <Alert
+            <div role="alert"><Alert
               tone="danger"
               title="No pudimos cambiar la contraseña"
               className="mb-5"
             >
               {error}
-            </Alert>
+            </Alert></div>
           ) : null}
 
           {success ? (
@@ -166,9 +181,10 @@ export function ChangePassword() {
                   id="contrasenaActual"
                   type={mostrarContrasenaActual ? 'text' : 'password'}
                   value={contrasenaActual}
-                  onChange={(event) =>
-                    setContrasenaActual(event.target.value)
-                  }
+                  onChange={(event) => {
+                    setContrasenaActual(event.target.value);
+                    setError(null);
+                  }}
                   autoComplete="current-password"
                   disabled={loading || success}
                   className="pr-10"
@@ -194,11 +210,13 @@ export function ChangePassword() {
               <div className="relative">
                 <Input
                   id="nuevaContrasena"
+                  aria-describedby="nueva-contrasena-cumplimiento nueva-contrasena-ayuda"
                   type={mostrarNuevaContrasena ? 'text' : 'password'}
                   value={nuevaContrasena}
-                  onChange={(event) =>
-                    setNuevaContrasena(event.target.value)
-                  }
+                  onChange={(event) => {
+                    setNuevaContrasena(event.target.value);
+                    setError(null);
+                  }}
                   autoComplete="new-password"
                   disabled={loading || success}
                   className="pr-10"
@@ -215,7 +233,8 @@ export function ChangePassword() {
                 </button>
               </div>
 
-              <p className="mt-1 text-[11px] text-brand-300">
+              <PasswordCompliance id="nueva-contrasena-cumplimiento" indicador={cumplimiento} etiqueta="Cumplimiento de requisitos de contraseña" />
+              <p id="nueva-contrasena-ayuda" className="mt-1 text-[11px] text-brand-400">
                 Entre 8 y 72 caracteres.
               </p>
             </div>
@@ -228,11 +247,13 @@ export function ChangePassword() {
               <div className="relative">
                 <Input
                   id="confirmarContrasena"
+                  aria-describedby="confirmar-contrasena-cumplimiento"
                   type={mostrarConfirmacion ? 'text' : 'password'}
                   value={confirmarContrasena}
-                  onChange={(event) =>
-                    setConfirmarContrasena(event.target.value)
-                  }
+                  onChange={(event) => {
+                    setConfirmarContrasena(event.target.value);
+                    setError(null);
+                  }}
                   autoComplete="new-password"
                   disabled={loading || success}
                   className="pr-10"
@@ -248,6 +269,7 @@ export function ChangePassword() {
                   {mostrarConfirmacion ? <EyeOffIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                 </button>
               </div>
+              <PasswordCompliance id="confirmar-contrasena-cumplimiento" indicador={coincidencia} etiqueta="Coincidencia de contraseñas" />
             </div>
 
             <Button
