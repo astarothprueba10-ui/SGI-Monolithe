@@ -79,8 +79,8 @@ test('si falla el endpoint publicado no reutiliza otra ruta de datos', async () 
 });
 
 
-test('el carrusel CMS permanece desactivado salvo true explícito', () => {
-  assert.equal(heroPublicadoHabilitado(undefined), false);
+test('el carrusel CMS está activo por defecto y permite desactivación explícita', () => {
+  assert.equal(heroPublicadoHabilitado(undefined), true);
   assert.equal(heroPublicadoHabilitado('false'), false);
   assert.equal(heroPublicadoHabilitado('TRUE'), false);
   assert.equal(heroPublicadoHabilitado('true'), true);

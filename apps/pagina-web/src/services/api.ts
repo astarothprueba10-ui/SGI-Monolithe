@@ -173,3 +173,11 @@ export async function obtenerImagenesProyecto(idProyecto:number,signal?:AbortSig
   const data:unknown=await r.json();if(!Array.isArray(data))throw new Error('Galería inválida');
   return data as ImagenProyectoPublica[];
 }
+
+export async function obtenerEstadoGaleria(idProyecto:number,signal?:AbortSignal):Promise<('GALERIA'|'AREA')[]>{
+ const r=await fetch(API_BASE_URL+'/api/public/proyectos/'+idProyecto+'/galeria-estado',{signal,cache:'no-store',credentials:'omit',headers:{Accept:'application/json'}});
+ if(!r.ok)throw new Error('No se pudo consultar el estado de la galería');
+ const data:unknown=await r.json();
+ if(!Array.isArray(data)||data.some(x=>x!=='GALERIA'&&x!=='AREA'))throw new Error('Estado de galería inválido');
+ return data;
+}

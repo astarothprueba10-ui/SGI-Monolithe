@@ -5,7 +5,8 @@ import {Modal} from '../ui/Primitives';
 import {LeadForm} from '../public/LeadForm';
 import {featuredProject,IMAGES} from '../../data/projects';
 import {usePublicProjects} from '../../contexts/PublicProjectsContext';
-import {obtenerImagenesProyecto,urlImagenProyecto,obtenerPlanoPublico,type ImagenProyectoPublica,type InventarioPublico,type ProyectoDto} from '../../services/api';
+import {urlImagenProyecto,obtenerPlanoPublico,type ImagenProyectoPublica,type InventarioPublico,type ProyectoDto} from '../../services/api';
+import {useProjectMedia} from '../../hooks/useProjectMedia';
 type Picture={src:string;title:string;detail:string};
 const reference=(src:string,title:string):Picture=>({src,title,detail:'Imagen referencial'});
 const galleryRefs=featuredProject.gallery.map((g,i)=>reference(g.src,['Plano general','Vista del entorno','Áreas verdes','Zona recreativa','Área deportiva','Pórtico de ingreso'][i]||g.caption));
@@ -22,12 +23,13 @@ function Gallery({pictures}:{pictures:Picture[]}){
  <div className="mt-3 flex gap-3 overflow-x-auto pb-2">{pictures.map((p,j)=><button type="button" key={p.src+j} onClick={()=>setIndex(j)} aria-label={p.title} aria-current={i===j} className={'w-[23%] min-w-[80px] max-w-[145px] shrink-0 overflow-hidden rounded-xl border-2 '+(i===j?'border-emerald-500':'border-transparent opacity-75 hover:opacity-100')}><img src={p.src} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover"/></button>)}</div></div>;
 }
 function Showcase({project:p}:{project:ProyectoDto}){
- const [media,setMedia]=useState<ImagenProyectoPublica[]|null>(null),[inventory,setInventory]=useState<InventarioPublico|null>(null),[open,setOpen]=useState(false);
+ const {items:media,managed}=useProjectMedia(p.idProyecto);
+ const [inventory,setInventory]=useState<InventarioPublico|null>(null),[open,setOpen]=useState(false);
  const cocos=p.codigo==='PROY-001';const name=p.nombreComercial||p.nombre;
- useEffect(()=>{const c=new AbortController();obtenerImagenesProyecto(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setMedia(v)}).catch(()=>{});obtenerPlanoPublico(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setInventory(v)}).catch(()=>{});return()=>c.abort()},[p.idProyecto]);
+ useEffect(()=>{const c=new AbortController();obtenerPlanoPublico(p.idProyecto,c.signal).then(v=>{if(!c.signal.aborted)setInventory(v)}).catch(()=>{});return()=>c.abort()},[p.idProyecto]);
  const convert=(m:ImagenProyectoPublica):Picture=>({src:urlImagenProyecto(p.idProyecto,m.id),title:m.titulo,detail:(m.tipo==='FOTO'?'Fotografía del proyecto':'Proyección 3D · Referencial')+(m.detalle?' · '+m.detalle:'')});
  const g=(media??[]).filter(m=>m.categoria==='GALERIA').map(convert),a=(media??[]).filter(m=>m.categoria==='AREA').map(convert);
- const pictures=g.length?g:cocos?galleryRefs:[],areas=a.length?a:cocos?areaRefs:[];
+ const pictures=g.length?g:cocos&&managed&&!managed.includes('GALERIA')?galleryRefs:[],areas=a.length?a:cocos&&managed&&!managed.includes('AREA')?areaRefs:[];
  const available=inventory?.lotes.filter(l=>l.estado==='DISPONIBLE');const fmt=(v:number)=>new Intl.NumberFormat('es-PE',{maximumFractionDigits:2}).format(v);
  const specs=[p.areaTotal!=null?['Área total',fmt(p.areaTotal)+' m²']:null,inventory?['Lotes disponibles',String(available?.length??0)+' de '+inventory.lotes.length]:null,available?.length?['Lotes desde',fmt(Math.min(...available.map(l=>l.areaM2)))+' m²']:null].filter((x):x is string[]=>x!==null);
  return <><div className="grid items-center gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
@@ -39,7 +41,7 @@ function Showcase({project:p}:{project:ProyectoDto}){
  <div className="mt-14 rounded-[30px] bg-[#111e24] p-5 text-white sm:p-8 lg:p-10"><p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Espacios para compartir</p><h3 className="mt-3 font-display text-3xl sm:text-4xl">Áreas a <span className="text-emerald-300">disfrutar</span></h3><p className="mt-3 text-sm text-slate-300">{name} · Conoce sus espacios y propuestas recreativas.</p>{areas.length?<div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{areas.map((p,i)=><figure key={p.src+i} className="relative overflow-hidden rounded-[22px] bg-[#25363a]"><img src={p.src} alt={p.title} loading="lazy" className="aspect-[4/3] w-full object-cover"/><figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-black/75 p-3"><p className="font-semibold">{p.title}</p><p className="mt-1 text-xs text-emerald-300">{p.detail}</p></figcaption></figure>)}</div>:<p className="mt-6 text-sm text-slate-300">Fotografías de áreas comunes pendientes de publicación.</p>}</div></>;
 }
 export function FeaturedProject(){
- const {proyectos,cargando,error,reintentar}=usePublicProjects();const ordered=[...proyectos].sort((a,b)=>Number(b.codigo==='PROY-001')-Number(a.codigo==='PROY-001')||(a.orden??9999)-(b.orden??9999)||a.codigo.localeCompare(b.codigo));
+ const {proyectos,cargando,error,reintentar}=usePublicProjects();const ordered=[...proyectos].sort((a,b)=>Number(b.codigo==='PROY-001')-Number(a.codigo==='PROY-001')||Number(Boolean(b.destacado))-Number(Boolean(a.destacado))||(a.orden??9999)-(b.orden??9999)||a.codigo.localeCompare(b.codigo));
  const [index,setIndex]=useState(0);const i=index%Math.max(1,ordered.length),p=ordered[i];
  if(!p)return cargando?<p className="shell py-10 text-muted">Cargando proyectos…</p>:error?<section className="shell py-12 text-center"><p className="text-muted">No pudimos consultar los proyectos.</p><button type="button" className="mt-4 rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white" onClick={reintentar}>Reintentar</button></section>:null;
  return <section id="nuestros-proyectos" className="bg-white py-14 lg:py-20"><div className="shell"><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-semibold text-brand">Nuestros proyectos</p><h2 className="mt-2 font-display text-3xl text-night sm:text-4xl">Encuentra un lugar para tu futuro</h2></div>{ordered.length>1&&<div className="flex items-center gap-3 text-night"><button type="button" className={arrow} aria-label="Proyecto anterior" onClick={()=>setIndex(x=>(x-1+ordered.length)%ordered.length)}><ArrowLeftIcon size={21}/></button><span className="text-sm font-semibold">{i+1} / {ordered.length}</span><button type="button" className={arrow} aria-label="Siguiente proyecto" onClick={()=>setIndex(x=>(x+1)%ordered.length)}><ArrowRightIcon size={21}/></button></div>}</div>

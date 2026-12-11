@@ -53,6 +53,24 @@ public class ContenidoPublicService {
                 return construirPagina(pagina);
         }
 
+        /** Lectura editorial ligera: no consulta items ni multimedia de las secciones de texto. */
+        @Transactional(readOnly = true)
+        public PaginaPublicResponse obtenerEditorialInicio() {
+                Pagina pagina = paginaService.buscarPublicadaPorCodigo("INICIO")
+                        .orElseThrow(() -> new ResourceNotFoundException("Inicio no está publicado"));
+                List<SeccionPublicResponse> secciones = seccionRepository
+                        .findByIdPaginaAndVisibleTrueAndActivoTrueOrderByOrdenAsc(pagina.getIdPagina())
+                        .stream().filter(s -> estaVigente(s.getFechaDesde(),s.getFechaHasta()))
+                        .map(s -> SeccionPublicResponse.builder().idSeccion(s.getIdSeccion())
+                                .codigo(s.getCodigo()).titulo(s.getTitulo()).subtitulo(s.getSubtitulo())
+                                .contenido(s.getContenido()).orden(s.getOrden())
+                                .multimedia(java.util.Set.of("HERO_PRINCIPAL","HERO_SLIDE_2_PROMO","HERO_SLIDE_3_PROMO").contains(s.getCodigo())
+                                        ? construirMultimediaSeccion(s.getIdSeccion()) : List.of())
+                                .items(List.of()).build()).toList();
+                return PaginaPublicResponse.builder().idPagina(pagina.getIdPagina())
+                        .codigo(pagina.getCodigo()).secciones(secciones).multimedia(List.of()).build();
+        }
+
         private PaginaPublicResponse construirPagina(
                         Pagina pagina) {
 

@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { contactInfo } from '../data/site';
+import {useContactInfo} from '../contexts/EditorialContext';
 
 export function Privacy(){
+ const contactInfo=useContactInfo();
  return <main className="shell max-w-3xl py-16 sm:py-24">
   <p className="text-xs font-semibold uppercase tracking-widest text-brand">Información sobre tus datos</p>
   <h1 className="mt-3 font-display text-4xl text-night">Privacidad</h1>

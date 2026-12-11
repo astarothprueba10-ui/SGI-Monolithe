@@ -67,7 +67,7 @@ test('un flag separado deja intactos los slides comerciales', () => {
   const resultado = aplicarSlidesCmsPublicados(originales, cms, false);
   assert.equal(resultado[0].title, 'Nuevo inicio');
   assert.deepEqual(resultado.slice(1), originales.slice(1));
-  assert.equal(heroPublicadoHabilitado(undefined), false);
+  assert.equal(heroPublicadoHabilitado(undefined), true);
 });
 
 test('solo subtítulos promocionales pueden cambiar en slides 2 y 3', () => {
@@ -130,10 +130,10 @@ test('ante un error HTTP no inventa información ni consulta endpoints alternati
 });
 
 
-test('la activación promocional requiere ambos flags explícitos', () => {
-  assert.equal(promocionesCmsHabilitadas(undefined, undefined), false);
-  assert.equal(promocionesCmsHabilitadas('true', undefined), false);
-  assert.equal(promocionesCmsHabilitadas(undefined, 'true'), false);
+test('la activación promocional está habilitada por defecto y respeta una pausa explícita', () => {
+  assert.equal(promocionesCmsHabilitadas(undefined, undefined), true);
+  assert.equal(promocionesCmsHabilitadas('true', undefined), true);
+  assert.equal(promocionesCmsHabilitadas(undefined, 'true'), true);
   assert.equal(promocionesCmsHabilitadas('TRUE', 'true'), false);
   assert.equal(promocionesCmsHabilitadas('true', 'true'), true);
 });
