@@ -15,7 +15,7 @@ CREATE TABLE sgi_asesores_privado.tasas_comision_asesor (
  (NOT usar_general AND tasa_contado IS NOT NULL AND tasa_financiada IS NOT NULL AND tasa_contado BETWEEN 0 AND 100 AND tasa_financiada BETWEEN 0 AND 100))
 );
 ALTER TABLE sgi_asesores_privado.tasas_comision_asesor ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE sgi_asesores_privado.tasas_comision_asesor FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON TABLE sgi_asesores_privado.tasas_comision_asesor FROM PUBLIC,anon,authenticated,service_role,sigi_app_user,sgi_backend_user;
 
 CREATE OR REPLACE FUNCTION public.sp_asesores_tasa_personalizada_v1(p_actor bigint,p_asesor bigint,p_desde date,p_general boolean,p_contado numeric,p_financiada numeric,p_motivo text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_temp' AS $$
@@ -110,4 +110,6 @@ BEGIN
  RETURN resultado||jsonb_build_object('items',items,'totalComision',(SELECT coalesce(sum((i->>'monto')::numeric),0) FROM jsonb_array_elements(items) i));
 END $function$;
 REVOKE ALL ON FUNCTION public.sp_asesores_tasa_personalizada_v1(bigint,bigint,date,boolean,numeric,numeric,text), public.sp_asesores_fundamentos_listar_v2(bigint) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.sp_asesores_tasa_personalizada_v1(bigint,bigint,date,boolean,numeric,numeric,text) FROM service_role;
+GRANT EXECUTE ON FUNCTION public.sp_asesores_tasa_personalizada_v1(bigint,bigint,date,boolean,numeric,numeric,text) TO sigi_app_user,sgi_backend_user;
 COMMIT;
