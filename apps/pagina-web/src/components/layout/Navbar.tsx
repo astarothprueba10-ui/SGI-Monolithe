@@ -4,11 +4,13 @@ import { MenuIcon, PhoneIcon, UserRoundIcon, XIcon } from 'lucide-react';
 import { Logo } from './Logo';
 import { MobileDrawer } from '../ui/MobileDrawer';
 import { AnchorButton, LinkButton } from '../ui/Button';
-import { contactInfo, navLinks, portalClienteUrl } from '../../data/site';
+import { navLinks, portalClienteUrl } from '../../data/site';
+import {useContactInfo} from '../../contexts/EditorialContext';
 import { cn } from '../../utils/cn';
 import { usePublicProjects } from '../../contexts/PublicProjectsContext';
 
 export function Navbar() {
+ const contactInfo=useContactInfo();
   const { proyectos } = usePublicProjects();
   const losCocosVisible = proyectos.some((p) => p.codigo === 'PROY-001');
   const [open, setOpen] = useState(false);

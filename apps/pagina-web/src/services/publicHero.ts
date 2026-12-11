@@ -1,6 +1,6 @@
 /** Datos del hero ya publicados; nunca se consultan tablas de borradores. */
 export function heroPublicadoHabilitado(valor: unknown): boolean {
-  return valor === 'true';
+  return valor === undefined || valor === 'true';
 }
 
 export interface HeroPublicado {

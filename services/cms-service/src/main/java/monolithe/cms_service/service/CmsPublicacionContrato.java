@@ -208,20 +208,25 @@ public final class CmsPublicacionContrato {
                     || !pagina.getIdPagina().equals(
                             seccion.getIdPagina())
                     || !Boolean.TRUE.equals(seccion.getActivo())
-                    || !CODIGOS.contains(seccion.getCodigo())) {
+                    || !(CODIGOS.contains(seccion.getCodigo()) || CmsEditorialSections.allows(seccion.getCodigo()))) {
 
                 throw new IllegalArgumentException(
                         "La sección no pertenece al Hero autorizado");
             }
 
+            boolean somos = CmsEditorialSections.allows(seccion.getCodigo());
             boolean principal = PRINCIPAL.equals(seccion.getCodigo());
+            if (somos && (cambios.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible())
+                    || !idsImagenesValidadas.isEmpty())) {
+                throw new IllegalArgumentException("Somos MONOLITHE solo admite publicación independiente de textos");
+            }
 
             /*
              * Los slides 2 y 3 solo admiten subtítulo.
              * No se aceptan título ni descripción,
              * aunque el valor recibido sea nulo.
              */
-            if (!principal
+            if (!principal && !somos
                     && (fila.containsKey("titulo")
                             || fila.containsKey("contenido"))) {
 
@@ -285,6 +290,8 @@ public final class CmsPublicacionContrato {
              * cuando existe una imagen privada validada
              * para esa misma sección.
              */
+            if (somos) CmsEditorialSections.validate(seccion.getCodigo(), textos);
+
             if (textos.isEmpty()
                     && !idsImagenesValidadas.contains(idSeccion)) {
 

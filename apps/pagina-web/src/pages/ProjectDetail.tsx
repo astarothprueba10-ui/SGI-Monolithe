@@ -17,7 +17,8 @@ import { PublicLotMap } from '../components/public/PublicLotMap';
 import { getProject } from '../data/projects';
 import { obtenerProyectoPublicoPorCodigo, type ProyectoDto } from '../services/api';
 import type { Project } from '../types/content';
-import { contactInfo } from '../data/site';
+import {useContactInfo} from '../contexts/EditorialContext';
+import {useProjectMedia,projectGallery} from '../hooks/useProjectMedia';
 
 const docs = [
   {
@@ -37,6 +38,7 @@ const docs = [
 export function ProjectDetail() {
   const { slug = '' } = useParams();
   const [dto, setDto] = useState<ProyectoDto | null>(null);
+  const media=useProjectMedia(dto?.idProyecto??0);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(false);
 
@@ -81,10 +83,12 @@ export function ProjectDetail() {
   // La página detallada heredada contiene descripciones específicas de Los Cocos.
   // Nunca debe reutilizarse para otros proyectos.
   const plantilla = dto.codigo === 'PROY-001' ? getProject('condominio-campestre-los-cocos') : undefined;
-  if (!plantilla) return <DetalleProyectoGeneral proyecto={dto} />;
+  if (!plantilla) return <DetalleProyectoGeneral proyecto={dto} gallery={projectGallery(media.items,dto.idProyecto)}/>;
 
   const proyectoValidado: Project = {
     ...plantilla,
+    gallery:[...((media.managed&&!media.managed.includes('GALERIA'))?plantilla.gallery:projectGallery(media.items,dto.idProyecto,'GALERIA')),...projectGallery(media.items,dto.idProyecto,'AREA')],
+    cover:projectGallery(media.items,dto.idProyecto,'GALERIA')[0]?.src??(media.managed&&!media.managed.includes('GALERIA')?plantilla.cover:''),
     name: dto.nombreComercial || dto.nombre,
     description: dto.descripcionComercial || dto.descripcion || plantilla.description,
     shortDescription: dto.resumenComercial || dto.descripcion || 'Solicita información comercial actualizada al asesor.',
@@ -105,7 +109,8 @@ export function ProjectDetail() {
 }
 
 /** Ficha para proyectos sin presentación editorial propia: solo datos oficiales. */
-function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
+function DetalleProyectoGeneral({ proyecto,gallery }: { proyecto: ProyectoDto;gallery:Project['gallery'] }) {
+ const contactInfo=useContactInfo();
   return (
     <>
     <div className="shell py-16 lg:py-24">
@@ -124,12 +129,14 @@ function DetalleProyectoGeneral({ proyecto }: { proyecto: ProyectoDto }) {
         <LeadForm idProyecto={proyecto.idProyecto} />
       </div>
     </div>
+    {gallery.length>0&&<section className="shell py-10"><SectionHeading eyebrow="Galería" title="Fotografías y áreas comunes"/><div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{gallery.map(g=><figure key={g.src} className="overflow-hidden rounded-xl border border-line"><img src={g.src} alt={g.caption} loading="lazy" className="aspect-[4/3] w-full object-cover"/><figcaption className="p-3 text-sm text-muted">{g.caption}</figcaption></figure>)}</div></section>}
     <PublicLotMap key={proyecto.idProyecto} idProyecto={proyecto.idProyecto}/>
     </>
   );
 }
 
 function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; idProyecto: number }) {
+ const contactInfo=useContactInfo();
   const [activeImg, setActiveImg] = useState(0);
   const [tab, setTab] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
@@ -158,10 +165,10 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
     <>
       {/* Hero del proyecto */}
       <section className="relative isolate overflow-hidden bg-night">
-        <img
+        {project.cover&&<img
           src={project.cover}
           alt={`Vista general de ${project.name}`}
-          className="absolute inset-0 h-full w-full object-cover opacity-40" />
+          className="absolute inset-0 h-full w-full object-cover opacity-40" />}
 
         <div className="absolute inset-0 bg-night/65" aria-hidden="true" />
         <div className="shell relative py-14 lg:py-20">
@@ -235,7 +242,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
             <Tabs tabs={galleryTabs} active={tab} onChange={setTab} />
           </div>
 
-          <div className="mt-10 grid gap-4 lg:grid-cols-[2.2fr_1fr]">
+          {shown?<div className="mt-10 grid gap-4 lg:grid-cols-[2.2fr_1fr]">
             <figure className="overflow-hidden rounded-2xl bg-bone">
               <img
                 src={shown.src}
@@ -262,7 +269,7 @@ function DetalleProyectoLosCocos({ project, idProyecto }: { project: Project; id
                 </li>
               )}
             </ul>
-          </div>
+          </div>:<p className="mt-6 text-muted">Fotografías pendientes de publicación.</p>}
         </div>
       </section>
 

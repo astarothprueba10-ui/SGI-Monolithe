@@ -434,7 +434,12 @@ public class CmsBorradorService {
                     && codigoSeccion != null
                     && CODIGOS_HERO_INICIO.contains(codigoSeccion);
 
-            if (paginaInicio && !heroInicio) {
+            boolean somosInicio = paginaInicio && CmsEditorialSections.allows(codigoSeccion);
+            if (somosInicio && (textos.size() != 1 || !Boolean.TRUE.equals(seccion.getVisible()))) {
+                throw new IllegalArgumentException("La sección editorial requiere un borrador independiente");
+            }
+
+            if (paginaInicio && !heroInicio && !somosInicio) {
                 throw new IllegalArgumentException(
                         "Marketing solo puede modificar los tres slides autorizados del Hero de INICIO");
             }
@@ -459,10 +464,11 @@ public class CmsBorradorService {
                     valores,
                     "contenido",
                     cambio.contenido(),
-                    heroInicio
+                    (heroInicio || somosInicio)
                             ? MAX_DESCRIPCION_HERO
                             : MAX_DESCRIPCION_GENERAL);
 
+            if (somosInicio) CmsEditorialSections.validate(codigoSeccion, valores);
             boolean soloImagen = valores.size() == 1;
 
             boolean principal = HERO_PRINCIPAL.equals(codigoSeccion);

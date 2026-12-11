@@ -9,7 +9,8 @@ import {
   PhoneIcon } from
 'lucide-react';
 import { Logo } from './Logo';
-import { contactInfo, portalClienteUrl } from '../../data/site';
+import { portalClienteUrl } from '../../data/site';
+import {useContactInfo,useEditorial,safeHttps} from '../../contexts/EditorialContext';
 
 const columns = [
 {
@@ -43,26 +44,28 @@ const socials = [
 
 
 export function Footer() {
+ const contactInfo=useContactInfo(),c=useEditorial();
+ const links=[c.CONTACTO_SOCIALES?.titulo,c.CONTACTO_SOCIALES?.subtitulo,c.CONTACTO_SOCIALES?.contenido];
   return (
     <footer className="bg-night text-white">
       <div className="shell grid gap-12 py-16 lg:grid-cols-[1.4fr_2.6fr]">
         <div>
           <Logo light />
           <p className="mt-5 max-w-xs text-sm leading-relaxed text-white/60">
-            Desarrollamos condominios campestres y lotes urbanos en Lambayeque, con documentación
-            saneada y financiamiento directo.
+            {c.WEB_PIE?.contenido??'Desarrollamos condominios campestres y lotes urbanos en Lambayeque, con documentación saneada y financiamiento directo.'}
           </p>
           <div className="mt-6 flex gap-3">
-            {socials.map((s) =>
+            {socials.map((s,i) => safeHttps(links[i]) &&
             <a
               key={s.label}
-              href="#"
+              href={safeHttps(links[i])} target="_blank" rel="noreferrer"
               aria-label={s.label}
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-white/70 transition-colors duration-150 ease-out hover:border-gold hover:text-gold">
               
                 <s.icon className="h-4 w-4" />
               </a>
             )}
+            {([['TikTok',c.CONTACTO_SOCIALES_2?.titulo],['YouTube',c.CONTACTO_SOCIALES_2?.subtitulo],['Otra red',c.CONTACTO_SOCIALES_2?.contenido]] as const).map(([label,url])=>safeHttps(url)&&<a key={label} href={safeHttps(url)} target="_blank" rel="noreferrer" className="text-xs text-white/70 hover:text-gold">{label}</a>)}
           </div>
         </div>
 
@@ -106,7 +109,7 @@ export function Footer() {
             </span>
           </div>
           <p className="text-xs text-white/40">
-            © {new Date().getFullYear()} MONOLITHE S.A.C. · Todos los derechos reservados
+            © {new Date().getFullYear()} {c.WEB_IDENTIDAD?.contenido??'MONOLITHE S.A.C.'} · {c.WEB_PIE?.subtitulo??'Todos los derechos reservados'}
           </p>
         </div>
       </div>

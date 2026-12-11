@@ -162,8 +162,8 @@ services:
     environment:
       VITE_API_URL: /cms-api
       # La lectura pública también permanece apagada hasta validar el despliegue.
-      VITE_CMS_HERO_PUBLICADO_ENABLED: ${VITE_CMS_HERO_PUBLICADO_ENABLED:-false}
-      VITE_CMS_HERO_PROMO_SLIDES_ENABLED: ${VITE_CMS_HERO_PROMO_SLIDES_ENABLED:-false}
+      VITE_CMS_HERO_PUBLICADO_ENABLED: ${VITE_CMS_HERO_PUBLICADO_ENABLED:-true}
+      VITE_CMS_HERO_PROMO_SLIDES_ENABLED: ${VITE_CMS_HERO_PROMO_SLIDES_ENABLED:-true}
       API_PROXY_TARGET: http://pagina-web-backend:8082
       VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
       VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}

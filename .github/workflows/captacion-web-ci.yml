@@ -1,11 +1,13 @@
 name: Captación web segura - validación aislada
 on:
   push:
-    branches: [correcciones-generales]
+    branches: [correcciones-generales, gestion-de-pagina-web]
     paths:
       - 'apps/pagina-web/**'
       - 'apps/backoffice/src/components/ProjectMediaEditor.tsx'
       - 'apps/backoffice/src/pages/WebContent.tsx'
+      - 'apps/backoffice/src/components/WebContentOverview.tsx'
+      - 'apps/backoffice/src/components/WebContentVisibilidad.tsx'
       - 'database/migrations/317_galeria_publica_proyectos_v1.sql'
       - 'apps/backoffice/src/hooks/useFinanceAlertsBell.ts'
       - 'apps/backoffice/src/data/notifications.ts'
@@ -22,6 +24,8 @@ on:
       - 'apps/pagina-web/**'
       - 'apps/backoffice/src/components/ProjectMediaEditor.tsx'
       - 'apps/backoffice/src/pages/WebContent.tsx'
+      - 'apps/backoffice/src/components/WebContentOverview.tsx'
+      - 'apps/backoffice/src/components/WebContentVisibilidad.tsx'
       - 'database/migrations/317_galeria_publica_proyectos_v1.sql'
       - 'services/cms-service/**'
       - 'database/migrations/313_captacion_web_preliminar_v1.sql'

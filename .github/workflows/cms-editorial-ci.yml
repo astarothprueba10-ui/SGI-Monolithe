@@ -1,0 +1,30 @@
+name: CMS editorial - contrato de publicación
+on:
+  push:
+    paths:
+      - 'apps/backoffice/**'
+      - 'apps/pagina-web/**'
+      - 'services/cms-service/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/cms-editorial-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/backoffice/**'
+      - 'apps/pagina-web/**'
+      - 'services/cms-service/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/cms-editorial-ci.yml'
+permissions:
+  contents: read
+jobs:
+  editorial:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backoffice - borradores, revisión y verificación de publicación
+        run: node --experimental-strip-types --test apps/backoffice/tests/cmsHeroEditor.test.mjs apps/backoffice/tests/cmsHeroVisual.test.mjs apps/backoffice/tests/cmsHomeSlides.test.mjs apps/backoffice/tests/cmsPreview.test.mjs apps/backoffice/tests/cmsPublicacionTextos.test.mjs apps/backoffice/tests/cmsSlideDraft.test.mjs
+      - name: Web pública - consumo del contenido y protección de promociones
+        run: node --experimental-strip-types --test apps/pagina-web/tests/publicHero.test.mjs apps/pagina-web/tests/publicHeroSlides.test.mjs apps/pagina-web/tests/editorialWiring.test.mjs
