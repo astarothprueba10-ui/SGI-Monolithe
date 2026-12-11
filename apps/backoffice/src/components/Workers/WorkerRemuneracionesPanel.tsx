@@ -39,7 +39,7 @@ export function WorkerRemuneracionesPanel({catalogos,canEdit,onSuccess}:{catalog
  async function guardar(e:FormEvent){
   e.preventDefault();if(!trabajador||!puedeGuardar||submitting.current)return;
   const preparada=prepararCondicion(form,esAsesor,servicios,horario);
-  if('error' in preparada){setFormError(preparada.error);return;}
+  if('error' in preparada){setFormError(preparada.error??'Revise modalidad, importe y jornada.');return;}
   if(ultima&&preparada.payload.modalidad!==ultima.modalidad){setFormError('La transición a otra modalidad requiere revisión especializada. Conserva la modalidad actual.');return;}
   if(!fecha||fecha<minFecha||(!ultima&&fecha!==hoy)||motivo.trim().length<10||motivo.trim().length>500){setFormError('Revise la fecha de vigencia y el sustento (10 a 500 caracteres).');return;}
   submitting.current=true;setBusy(true);setFormError('');

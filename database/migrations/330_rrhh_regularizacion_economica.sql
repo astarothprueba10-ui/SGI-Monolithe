@@ -66,14 +66,30 @@ CREATE FUNCTION sgi_asesores_privado.proteger_condicion_integral() RETURNS trigg
  LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  PERFORM 1 FROM public.rrhh_trabajadores WHERE id_trabajador=NEW.id_trabajador FOR UPDATE;
- IF NEW.esquema IN ('GENERAL','PERSONALIZADA') AND EXISTS(
-  SELECT 1 FROM sgi_asesores_privado.condiciones_laborales c
-  WHERE c.id_trabajador=NEW.id_trabajador AND c.esquema IN ('SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS')
+ IF NEW.esquema IN ('GENERAL','PERSONALIZADA') AND (
+  NOT EXISTS(SELECT 1 FROM sgi_asesores_privado.condiciones_laborales c WHERE c.id_trabajador=NEW.id_trabajador AND c.esquema IN ('GENERAL','PERSONALIZADA'))
+  OR EXISTS(SELECT 1 FROM sgi_asesores_privado.condiciones_laborales c WHERE c.id_trabajador=NEW.id_trabajador AND c.esquema IN ('SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS'))
  ) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|Utilice la remuneración del expediente laboral.'; END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER trg_condicion_integral_rrhh BEFORE INSERT ON sgi_asesores_privado.condiciones_laborales
  FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.proteger_condicion_integral();
+
+-- La ficha no debe cambiar por separado la jornada o el vínculo de una condición integral.
+CREATE FUNCTION sgi_asesores_privado.proteger_ficha_economica_rrhh() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF EXISTS(
+  SELECT 1 FROM sgi_asesores_privado.condiciones_laborales c WHERE c.id_trabajador=OLD.id_trabajador
+  AND c.esquema IN ('SUELDO_FIJO','SOLO_COMISION','HONORARIOS_FIJOS')
+  AND (NEW.id_horario IS DISTINCT FROM OLD.id_horario OR NEW.id_tipo_vinculo_laboral IS DISTINCT FROM OLD.id_tipo_vinculo_laboral
+   OR (c.esquema='SOLO_COMISION' AND NEW.id_cargo IS DISTINCT FROM OLD.id_cargo
+    AND NOT EXISTS(SELECT 1 FROM public.rrhh_cargos ca WHERE ca.id_cargo=NEW.id_cargo AND ca.codigo='ASESOR_INMOBILIARIO')))
+ ) THEN RAISE EXCEPTION 'ASESOR_CONFLICTO|El horario, vínculo o modalidad requieren revisión económica del expediente.'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_ficha_economica_rrhh BEFORE UPDATE OF id_horario,id_tipo_vinculo_laboral,id_cargo ON public.rrhh_trabajadores
+ FOR EACH ROW EXECUTE FUNCTION sgi_asesores_privado.proteger_ficha_economica_rrhh();
 
 CREATE FUNCTION public.sp_rrhh_remuneraciones_listar_v1(p_actor bigint) RETURNS jsonb
  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
@@ -136,7 +152,7 @@ BEGIN
 EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range OR invalid_parameter_value OR check_violation OR foreign_key_violation THEN
  RAISE EXCEPTION 'ASESOR_INVALIDO|Revise importe, jornada y modalidad.';
 END $$;
-REVOKE ALL ON FUNCTION sgi_asesores_privado.insertar_condicion_rrhh(bigint,bigint,date,bigint,text,jsonb),sgi_asesores_privado.proteger_condicion_integral() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION sgi_asesores_privado.insertar_condicion_rrhh(bigint,bigint,date,bigint,text,jsonb),sgi_asesores_privado.proteger_condicion_integral(),sgi_asesores_privado.proteger_ficha_economica_rrhh() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.sp_rrhh_remuneraciones_listar_v1(bigint),public.sp_rrhh_remuneracion_version_v1(bigint,bigint,bigint,date,bigint,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sp_rrhh_remuneraciones_listar_v1(bigint),public.sp_rrhh_remuneracion_version_v1(bigint,bigint,bigint,date,bigint,text,jsonb) TO sigi_app_user,sgi_backend_user,service_role;
 COMMIT;
