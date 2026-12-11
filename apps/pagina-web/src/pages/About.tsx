@@ -2,7 +2,7 @@ import {ArrowRightIcon,EyeIcon,TargetIcon,ShieldCheckIcon,HeartHandshakeIcon,Com
 import {LinkButton} from '../components/ui/Button';
 import {IMAGES} from '../data/projects';
 import {milestones,values} from '../data/site';
-import {useEditorial,safeHttps} from '../contexts/EditorialContext';
+import {useEditorial,safeHttps,useWebAsset} from '../contexts/EditorialContext';
 import {usePublicProjects} from '../contexts/PublicProjectsContext';
 const guidance=[
  {icon:FileCheckIcon,title:'Documentación',text:'Consulta la situación registral de cada lote.'},
@@ -15,12 +15,12 @@ const valueColors=['bg-emerald-100 text-emerald-800','bg-amber-100 text-amber-80
 const historyIcons=[Building2Icon,MapPinIcon,SparklesIcon,TrendingUpIcon];
 export function About(){
  const {proyectos}=usePublicProjects();
- const c=useEditorial();
+ const c=useEditorial();const aboutCover=useWebAsset('NOSOTROS_PORTADA'),team=useWebAsset('NOSOTROS_EQUIPO');
  const losCocosVisible=proyectos.some(p=>p.codigo==='PROY-001');
  const history=milestones.filter(m=>losCocosVisible||m.year!=='Proyecto actual');
  return <>
   <section className="relative isolate overflow-hidden bg-night text-white">
-   <img src={safeHttps(c.WEB_FOTOS?.titulo)||(losCocosVisible?IMAGES.heroAvenue:IMAGES.team)} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover"/>
+   <img src={aboutCover||safeHttps(c.WEB_FOTOS?.titulo)||(losCocosVisible?IMAGES.heroAvenue:IMAGES.team)} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover"/>
    <div className="absolute inset-0 bg-gradient-to-r from-[#091d19]/95 via-[#091d19]/85 to-[#091d19]/45"/>
    <div className="shell relative py-16 sm:py-24 lg:py-32">
     <p className="text-sm text-white/70"><a href="/" className="hover:text-white">Inicio</a> <span aria-hidden="true">/</span> Nosotros</p>
@@ -28,7 +28,7 @@ export function About(){
    </div>
   </section>
   <section className="bg-white py-14 lg:py-24"><div className="shell grid items-center gap-10 lg:grid-cols-[1fr_1fr]">
-   <div className="relative"><img src={safeHttps(c.WEB_FOTOS?.subtitulo)||IMAGES.team} alt="Atención inmobiliaria · imagen institucional referencial" className="aspect-[4/3] w-full rounded-[28px] object-cover shadow-lift" loading="lazy"/><div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-[#102923]/95 p-5 text-white sm:right-auto sm:max-w-xs"><HeartHandshakeIcon className="text-emerald-300" size={26}/><p className="mt-2 font-display text-xl">Crecemos junto a ti</p><p className="mt-1 text-xs text-emerald-100">Cercanía, compromiso y confianza.</p></div></div>
+   <div className="relative"><img src={team||safeHttps(c.WEB_FOTOS?.subtitulo)||IMAGES.team} alt="Atención inmobiliaria · imagen institucional referencial" className="aspect-[4/3] w-full rounded-[28px] object-cover shadow-lift" loading="lazy"/><div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-[#102923]/95 p-5 text-white sm:right-auto sm:max-w-xs"><HeartHandshakeIcon className="text-emerald-300" size={26}/><p className="mt-2 font-display text-xl">Crecemos junto a ti</p><p className="mt-1 text-xs text-emerald-100">Cercanía, compromiso y confianza.</p></div></div>
    <div><p className="text-xs font-bold uppercase tracking-widest text-brand">{c.NOSOTROS_QUIENES?.subtitulo??"Quiénes somos"}</p><h2 className="mt-3 font-display text-3xl leading-tight text-night sm:text-4xl">{c.NOSOTROS_QUIENES?.titulo??"Una propuesta inmobiliaria que busca crecer junto a sus clientes"}</h2><p className="mt-5 text-[15px] leading-relaxed text-muted">{c.NOSOTROS_QUIENES?.contenido??"MONOLITHE desarrolla su actividad inmobiliaria con el propósito de brindar información clara, atención cercana y alternativas de adquisición adaptadas a las necesidades de sus clientes."}</p><p className="mt-4 text-[15px] leading-relaxed text-muted">{losCocosVisible?'Actualmente desarrollamos Los Cocos, ubicado en Picsi, Chiclayo. Nuestro proceso comercial comprende la orientación al cliente, coordinación de visitas, elección del lote y seguimiento durante la compra.':'Nuestro proceso comercial comprende orientación al cliente, coordinación de visitas, selección de alternativas inmobiliarias y seguimiento durante la compra.'}</p>
     <div className="mt-7 grid gap-3 sm:grid-cols-2">{guidance.map(({icon:Icon,title,text})=><div key={title} className="flex gap-3 rounded-2xl border border-line bg-bone p-4"><Icon className="shrink-0 text-brand" size={21}/><div><p className="text-sm font-bold text-night">{title}</p><p className="mt-1 text-xs leading-relaxed text-muted">{text}</p></div></div>)}</div>
    </div>

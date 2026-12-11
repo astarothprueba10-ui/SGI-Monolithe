@@ -2,16 +2,16 @@ import { ClockIcon, MailIcon, MapPinIcon, MessageCircleIcon, PhoneIcon } from 'l
 import { PageHero } from '../components/public/PageHero';
 import { LeadForm } from '../components/public/LeadForm';
 import { portalClienteUrl } from '../data/site';
-import { useContactInfo,useEditorial,safeHttps } from '../contexts/EditorialContext';
+import { useContactInfo,useEditorial,safeHttps,useWebAsset } from '../contexts/EditorialContext';
 import { IMAGES } from '../data/projects';
 
 export function Contact() {
- const contactInfo=useContactInfo(),c=useEditorial();
+ const contactInfo=useContactInfo(),c=useEditorial();const cover=useWebAsset('CONTACTO_PORTADA');
  return (<>
   <PageHero crumbs={[{label:'Inicio',to:'/'},{label:'Contacto'}]} eyebrow={c.CONTACTO_PORTADA?.subtitulo??"Contacto"}
     title={c.CONTACTO_PORTADA?.titulo??"Conversemos sobre tu próximo terreno"}
     description={c.CONTACTO_PORTADA?.contenido??"Un asesor podrá ayudarte a conocer nuestros proyectos inmobiliarios."}
-    image={safeHttps(c.WEB_FOTOS?.contenido)||IMAGES.heroHouse}/>
+    image={cover||safeHttps(c.WEB_FOTOS?.contenido)||IMAGES.heroHouse}/>
   <section className="bg-white py-12 lg:py-20">
    <div className="shell grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-start">
     <div className="space-y-5"><LeadForm/>

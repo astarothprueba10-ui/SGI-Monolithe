@@ -4,6 +4,7 @@ import { WebContentOverview, type WebWorkspace } from '../components/WebContentO
 import { HomeInstitutionalEditor } from '../components/HomeInstitutionalEditor';
 import { EditorialHistory } from '../components/EditorialHistory';
 import { ProjectPresentationEditor } from '../components/ProjectPresentationEditor';
+import { WebAssetsEditor } from '../components/WebAssetsEditor';
 import { useAuth } from '../contexts/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
@@ -765,6 +766,7 @@ export function WebContent() {
       {galeriaVisitada && <div id="editor-galeria" className={panelActivo === 'galeria' ? '' : 'hidden'}><ProjectMediaEditor canPublish={puedeEditar && puedePublicar}/></div>}
       {(panelActivo === 'somos' || panelActivo === 'valores' || panelActivo === 'nosotros' || panelActivo === 'contacto' || panelActivo === 'configuracion') && <HomeInstitutionalEditor key={panelActivo} group={panelActivo} canEdit={puedeEditar} canPublish={puedePublicar && PUBLICACION_TEXTOS_HABILITADA} onBlockedChange={setSomosBloqueado}/>}
       {panelActivo === 'historial' && <EditorialHistory canEdit={puedeEditar}/>}
+      {panelActivo === 'configuracion' && <WebAssetsEditor canEdit={puedeEditar} canPublish={puedeEditar&&puedePublicar}/>}
       <div id="editor-inicio" className={panelActivo === 'inicio' ? '' : 'hidden'}>
       <section aria-label="Guía de publicación" className="mb-4 rounded-xl border border-brand-100 bg-white px-5 py-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-brand-500">Página pública · Inicio</p>
