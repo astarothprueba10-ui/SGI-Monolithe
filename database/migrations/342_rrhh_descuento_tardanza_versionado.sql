@@ -140,12 +140,12 @@ END $patch$;
 REVOKE ALL ON FUNCTION sgi_asesores_privado.calcular_descuento_tardanza(numeric,integer,integer,integer,integer,integer),sgi_asesores_privado.tardanza_economica(bigint,date),sgi_asesores_privado.descuento_laboral(sgi_asesores_privado.asistencias) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
 -- Estado de reserva solamente para consultas; nunca altera la huella del concepto.
 CREATE FUNCTION sgi_asesores_privado.tardanza_visual(p_trabajador bigint,p_fecha date)
-RETURNS jsonb LANGUAGE sql STABLE SET search_path TO 'pg_catalog','pg_temp' AS $
+RETURNS jsonb LANGUAGE sql STABLE SET search_path TO 'pg_catalog','pg_temp' AS $$
  SELECT CASE WHEN t IS NULL THEN NULL ELSE t||jsonb_build_object('incorporado',EXISTS(
  SELECT 1 FROM sgi_asesores_privado.liquidacion_conceptos x WHERE x.tipo='DESCUENTO' AND x.origen=(t->>'idAsistencia')::bigint AND x.activo
  AND x.detalle->>'motivo'='TARDANZA')) END
  FROM (SELECT sgi_asesores_privado.tardanza_economica(p_trabajador,p_fecha) t) q
-$;
+$$;
 REVOKE ALL ON FUNCTION sgi_asesores_privado.tardanza_visual(bigint,date) FROM PUBLIC,anon,authenticated,sigi_app_user,sgi_backend_user,service_role;
 DO $patch$
 DECLARE d text;
